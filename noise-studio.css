@@ -1,0 +1,81 @@
+.noise-studio {color:var(--navy);font:1rem/1.65 var(--sans);min-width:0;}
+.noise-studio *, .noise-studio *:before {box-sizing:border-box;}
+.noise-studio h2 {font:500 clamp(1.6rem,2.8vw,2.4rem)/1.15 var(--serif);margin:.4rem 0 .8rem;}
+.noise-studio h3 {font:650 1.05rem/1.35 var(--sans);margin:0 0 .55rem;}
+.noise-studio p {max-width:76ch;margin:.55rem 0 1rem;}
+.ns-intro {padding:.1rem 0 .7rem;border-bottom:1px solid var(--line);}
+.ns-intro h2 {font-size:clamp(1.4rem,2vw,1.9rem);}
+.ns-origin {border-left:4px solid var(--blue);padding:.75rem 1rem;background:#eaf1fc;display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:1.2rem 0;}
+.ns-origin[data-linked=false] {border-color:var(--red);background:#fff1f4;}
+.ns-origin p {margin:0;max-width:80ch;font-size:.9rem;}
+.noise-studio .cwb-kicker {display:none;}
+.page:has(.noise-studio) .mast {padding-block:1rem .55rem;}
+.page:has(.noise-studio) .mast h1 {font-size:clamp(2.2rem,3.5vw,3.7rem);}
+.ns-section {padding:clamp(1rem,2vw,1.8rem);background:white;border:1px solid var(--line);border-radius:.5rem;margin:1rem 0;}
+.ns-section>.eyebrow {color:var(--blue);}
+.ns-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin:1.2rem 0;}
+.ns-note {padding:1rem 1.2rem;border-left:3px solid #2359a4;background:#eff5ff;margin:.9rem 0;}
+.ns-note p {margin:0;max-width:70ch;}
+.ns-note.red {background:#fff3f4;border-color:#ad2f49;}
+.ns-note.white {background:white;border-color:#96aac4;}
+.ns-steps .ns-note {margin:0;}
+.ns-channel-explanation {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;}
+.ns-controls {display:flex;align-items:end;flex-wrap:wrap;gap:1rem;margin:1rem 0;}
+.noise-studio :is(input,select,button) {font:500 .94rem var(--sans);padding:.6rem .7rem;min-height:2.7rem;max-width:100%;color:var(--navy);border:1px solid #8aa0bd;border-radius:.35rem;background:white;}
+.noise-studio input {width:11rem;}
+.noise-studio input[name=scales] {width:19rem;}
+.ns-controls label {display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem;min-width:0;max-width:100%;font:650 .87rem/1.4 var(--sans);}
+.noise-studio button {cursor:pointer;font-weight:650;}
+.noise-studio button.primary {background:var(--blue);color:white;border-color:var(--blue);}
+.noise-studio button:disabled {opacity:.55;cursor:default;}
+.ns-jumps {display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0;}
+.ns-jumps button {font-size:.85rem;background:#f4f8ff;border-color:#bdcee4;}
+.ns-starter {padding:1rem 1.2rem;background:white;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:.4rem;}
+.ns-starter p {white-space:pre-line;}
+.ns-starter>p:last-child {font-size:.85rem;color:#526785;}
+.ns-section {scroll-margin-top:1rem;}
+.noise-studio :focus-visible {outline:3px solid #be3c53;outline-offset:3px;}
+.ns-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;}
+.ns-pair figure {margin:0;padding:.8rem;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:.4rem;background:radial-gradient(ellipse at center,#edf5ff,white 75%);}
+.ns-pair figure+figure {border-top-color:var(--red);}
+.ns-pair figcaption {font-weight:650;text-align:center;}
+.ns-mono {font:.85rem/1.5 var(--mono);text-align:center;}
+.ns-result-line {border-block:1px solid var(--line);padding:.8rem 0;font-weight:600;}
+.ns-table {overflow-x:auto;max-width:100%;margin:1rem 0;border:1px solid var(--line);border-radius:.4rem;}
+.ns-table table {width:100%;border-collapse:collapse;font:.88rem/1.5 var(--mono);}
+.ns-table :is(th,td) {padding:.7rem .8rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;}
+.ns-table thead {background:#edf3fd;}
+.ns-table caption {text-align:left;font:650 1rem var(--sans);padding:.9rem;}
+.ns-plot {max-width:50rem;margin:1rem auto;}
+.ns-plot svg {display:block;width:100%;font:12px var(--mono);fill:var(--navy);}
+.noise-studio details>summary {font-weight:650;cursor:pointer;}
+.noise-studio [hidden] {display:none!important;}
+/* Reading rhythm shared by the algorithm and exercise panels. */
+.design-intro p {font-size:1rem;line-height:1.65;margin:.9rem 0;max-width:70ch;}
+.design-intro p:has(b) {padding:.75rem 1rem;border-left:3px solid var(--blue);background:#edf3fc;}
+.design-intro p:last-child {border-left-color:var(--red);background:#fff3f4;}
+.guide-body>p,.notes>p,.course p {line-height:1.7;max-width:70ch;}
+.teach-page p {margin:.9rem 0;line-height:1.7;}
+.run-card {padding:1.25rem;margin-block:1rem 1.6rem;}
+.run-card p {line-height:1.6;margin:.6rem 0;}
+#run-summary {color:var(--navy);font-weight:600;}
+@media(max-width:800px){.ns-steps,.ns-channel-explanation{grid-template-columns:minmax(0,1fr);}.ns-origin{align-items:start;flex-direction:column;}}
+@media(max-width:550px){.ns-pair{grid-template-columns:minmax(0,1fr);}.ns-controls{gap:.7rem;}.ns-section{padding:.85rem;}}
+.ns-reading {margin:.9rem 0 .2rem;padding:.7rem 1rem;border-left:3px solid var(--red);background:#fff3f4;max-width:none;}
+/* Explore noise channels: every channel on the same circuit, and the live ZNE fit weights. */
+.ns-lineup .ns-table :is(th,td) {padding:.55rem .65rem;}
+.ns-lineup .ns-table :is(thead th,tbody th,td:nth-child(2)) {white-space:normal;}
+.ns-lineup .ns-table tbody th {min-width:7rem;}
+/* On a phone the numbers scroll sideways: the channel names stay in view and the caption wraps inside the visible box. */
+.ns-lineup .ns-table {container-type:inline-size;}
+.ns-lineup .ns-table caption {max-width:100cqi;position:sticky;left:0;}
+.ns-lineup .ns-keep {white-space:nowrap;}
+.ns-lineup .ns-table :is(tbody th,thead th:first-child) {position:sticky;left:0;z-index:1;background:white;box-shadow:inset -1px 0 var(--line);}
+.ns-lineup .ns-table thead th:first-child {background:#edf3fd;}
+.ns-table tr[data-selected=true] {background:var(--light);}
+.ns-table tr[data-selected=true] th {color:var(--blue);background:var(--light);}
+@media(max-width:550px){.ns-lineup .ns-table table{font-size:.8rem;}.ns-lineup .ns-table :is(th,td){padding:.45rem .5rem;}}
+.ns-lineup-summary {margin:.8rem 0;padding-left:1.2rem;max-width:76ch;}
+.ns-lineup-summary li {margin:.3rem 0;}
+.noise-studio .ns-lineup-note,.noise-studio .ns-fit {font-size:.9rem;color:var(--muted);}
+.noise-studio .ns-fit {margin:.1rem 0 .8rem;}

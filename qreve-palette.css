@@ -1,0 +1,322 @@
+/* Last-loaded palette only: retain component geometry, typography and data colours.
+   Leave the existing system high-contrast rules in charge in forced-colours mode. */
+@media (forced-colors: none) {
+  :root {
+    color-scheme: light;
+    --qreve-blue: #28558C;
+    --qreve-navy: #142D4E;
+    --qreve-board: #183653;
+    --qreve-deck: #21415F;
+    --qreve-board-hover: #2B4C6D;
+    --qreve-white: #FFFFFF;
+    --qreve-red: #DE0000;
+    --blue: var(--qreve-blue);
+    --navy: var(--qreve-navy);
+    --deep-blue: var(--qreve-navy);
+    --red: var(--qreve-red);
+    --sea: var(--blue);
+    --coral: var(--red);
+    --paper: var(--qreve-white);
+    --card: var(--qreve-white);
+    --light: color-mix(in srgb, var(--blue) 4%, var(--card));
+    --rail: var(--light);
+    --rose: color-mix(in srgb, var(--red) 4%, var(--card));
+    --line: color-mix(in srgb, var(--blue) 18%, var(--card));
+    --control: color-mix(in srgb, var(--blue) 48%, var(--card));
+    /* Neutral reading ink is separate from the three brand pigments. */
+    --ink: #20334D;
+    --muted: #52637B;
+    --qreve-hover: color-mix(in srgb, var(--blue) 88%, var(--card));
+    --qreve-board-ink: color-mix(in srgb, var(--card) 88%, var(--qreve-board));
+    --qreve-board-edge: color-mix(in srgb, var(--card) 45%, var(--qreve-board));
+    --qreve-grid: rgb(255 255 255 / 12%);
+    --qreve-red-line: color-mix(in srgb, var(--red) 28%, var(--card));
+    --lift: 0 2px 4px rgb(20 45 78 / 6%);
+  }
+
+  /* Shell: white paper, blue navigation and the original blue/white/red rule. */
+  body, .top { background: var(--paper); }
+  body { color: var(--ink); }
+  .rail { background: var(--qreve-navy); border-color: var(--qreve-navy); scrollbar-color: var(--qreve-board-edge) var(--qreve-navy); }
+  .rail-group, .rail-end, .rail-group:has(#library) { border-color: var(--qreve-board-edge); }
+  .rail .eyebrow, .module-picker, .lesson-no,
+  .rail nav a span, .rail nav a, .rail button, .rail .journal-link { color: var(--qreve-board-ink); }
+  .rail nav a:hover, .rail button:enabled:hover, .rail .journal-link:hover { background: var(--qreve-board-hover); }
+  .rail nav a.active, .rail button[aria-current=true] {
+    background: var(--card); color: var(--blue); box-shadow: none;
+  }
+  .rail nav a.active span, .rail button[aria-current=true] .lesson-no { color: var(--blue); }
+  .rail nav a.active:hover, .rail button[aria-current=true]:enabled:hover { background: var(--light); }
+  .rail .journal-link { text-decoration-color: var(--qreve-board-ink); }
+  #library { scrollbar-color: var(--qreve-board-edge) var(--qreve-navy); }
+  .tricolor-rule { background: linear-gradient(to right, var(--blue) 0 33.333%, var(--card) 33.333% 66.666%, var(--red) 66.666%); }
+  .lamp { background: var(--blue); box-shadow: 0 0 0 3px var(--light); }
+  .local-download, .local-download:hover { background: var(--card); color: var(--blue); }
+  .local-download:hover { background: var(--light); }
+
+  /* Component-local tokens would otherwise shadow the root palette. */
+  .fd-chapter { --fd-ink: var(--ink); --fd-rule: var(--line); --fd-faint: var(--light); --fd-accent: var(--red); }
+  .sp-lab {
+    --sp-ink: var(--ink); --sp-blue: var(--blue); --sp-red: var(--red);
+    --sp-dim: var(--muted); --sp-line: var(--line); --sp-paper: var(--card); --sp-wash: var(--light);
+  }
+  .majority-lesson { --mv-blue: var(--blue); --mv-red: var(--red); color: var(--ink); }
+  .qb-lesson { --qb-blue: var(--blue); --qb-red: var(--red); }
+  .opt-panel { --op-trace: var(--blue); --op-ref: var(--red); }
+  .oc-view { --oc-wire: var(--control); }
+  #mitigation-panel { --mp-ink: var(--ink); --mp-line: var(--line); --mp-accent: var(--blue); }
+
+  .card, .detail, .guide, .course, .teach-page, .fd-lab,
+  .sp-calculations > section, .sp-lead, .hw-problem-picture,
+  .qmon-path, .qmon-complete, #class-journal { background: var(--card); }
+  .sphere-card { background: radial-gradient(ellipse at 54% 48%, var(--light), transparent 65%), var(--card); }
+  .notes { background: var(--card); border-top-color: var(--red); }
+  .fd-bench {
+    background-color: var(--light);
+    background-image: linear-gradient(90deg, var(--line) 1px, transparent 1px), linear-gradient(var(--line) 1px, transparent 1px);
+  }
+  .fd-coordinates, .fd-preparation, .fd-pair-measure, .fd-angle-controls,
+  .fd-gate-inspector .qm-equation, .teach-controls, .decay-card, .practice-circuit,
+  .ns-origin, .ns-note, .ns-table thead, .ns-lineup .ns-table thead th:first-child,
+  .design-intro p:has(b), .hw-equation, .hw-formula, .hw-panel .hw-worked,
+  .hw-panel :is(.hw-model, .hw-settings, .hw-block-demo)[open],
+  .hw-panel .hw-chain > li, .hw-panel .hw-problem-design .instance-editor,
+  .hw-picture-result, .sp-calculations .sp-math, .sp-diagnosis,
+  .sp-state-pair > section, .sp-mutations, .sp-method-rules,
+  .oc-view .oc-register, .oc-view .oc-cap, .oc-view .oc-ledger thead,
+  .oc-view .oc-ledger tbody tr[aria-current=true], .detail[open] > summary {
+    background: var(--light); border-color: var(--line);
+  }
+  .ns-pair figure, .teach-twins figure { background: radial-gradient(ellipse at center, var(--light), var(--card) 75%); }
+  .fd-cap, .fd-coordinates, .fd-axis-key, .fd-challenge, .fd-controls > p,
+  .fd-run-hint, .fd-hist-axis, .fd-hist-legend, .fd-run-stats, .fd-results dt,
+  .fd-source, .fd-counts thead th { color: var(--muted); }
+  .fd-degree, .fd-gate-inspector .fd-angle-error { color: var(--red); }
+  .fd-preparation, .fd-pair-measure, .fd-pair-intro, .ns-note,
+  .sp-diagnosis, .qm-read-lesson .sp-section, .sp-state-pair > section,
+  .sp-method-rules, .qmon-path { border-color: var(--blue); }
+  .fd-local-state, .fd-pair-outcome, .qmon-complete { border-color: var(--red); }
+  .qb-lesson a, .cwb-inspector summary { color: var(--blue); }
+  .cwb-inspector, .cwb-inspector-body p, .sp-method-rules { color: var(--ink); }
+  .cwb-inspector { background: var(--card); border-color: var(--line); }
+  .cwb-gate-matrix, .fd-gate-inspector, .sp-rule-grid > section { border-color: var(--line); }
+  .fd-gate-inspector { border-top-color: var(--red); }
+  .oc-view .oc-viewport { background: radial-gradient(var(--line) .7px, transparent .9px) 0 0 / 12px 12px, var(--card); }
+  .oc-view .oc-input { background: var(--light); }
+  .opt-panel .op-plot { background: var(--card); }
+  #mitigation-panel figure { background: repeating-linear-gradient(90deg, var(--card) 0 23px, var(--light) 23px 24px); }
+  .lf-limit { border-color: var(--qreve-red-line); }
+  .lesson-path { background-color: var(--card); }
+  .noise-studio, .qec-introduction, .ml-lesson, .fl-lesson { color: var(--ink); }
+  .qec-introduction, .sl-section, .mv-card { border-color: var(--line); border-top-color: var(--blue); }
+  .qec-card, .qec-selection, .qec-vote-bit, .sl-cards > section,
+  .sl-state, .sl-scroll th, .qec-table thead, .notes-private {
+    background: var(--light); border-color: var(--blue);
+  }
+  .qec-card p, .qec-source, .qec-scope, .qec-vote-probability small { color: var(--muted); }
+  .qec-source a, .sl-step { color: var(--blue); }
+  .qec-goal { background: var(--card); border-color: var(--red); }
+  .qec-warning, .sl-verdict, .sl-outcome, .sl-cards > section:last-child {
+    background: var(--rose); border-color: var(--red); color: var(--ink);
+  }
+  .qec-blocks .qec-card, .state-lesson pre { background: var(--qreve-board); color: var(--card); }
+  .qec-blocks .qec-card { border-color: var(--red); }
+  .qec-blocks .qec-card p, .fd-control-wire { color: var(--qreve-board-ink); }
+  .qec-vote-bit[data-fault=true] { background: var(--rose); color: var(--red); }
+  .qec-vote-branch { border-color: var(--blue); }
+  .qec-vote-branch[data-correct=false], .sl-section:nth-of-type(even), .qec-majority { border-top-color: var(--red); }
+  .qec-majority { background: var(--card); }
+  .qec-vote-probability input { accent-color: var(--blue); }
+  .notes-private { border-color: var(--line); }
+  .qb-feature-settings, .qb-hist-bars { background: var(--light); }
+  .qb-histogram { background: var(--card); }
+  .qb-lesson .qb-model-flow .ns-note:nth-child(2) { background: var(--rose); }
+  .notes-actions button:disabled { color: var(--muted); background: var(--light); border-color: var(--line); }
+  .sl-actions button, .sl-actions select, .mv-presets button, .mv-faults button {
+    color: var(--blue); background: var(--card); border-color: var(--control);
+  }
+  .sl-actions button:enabled:hover, .mv-presets button:enabled:hover, .mv-faults button:enabled:hover {
+    color: var(--blue); background: var(--light); border-color: var(--blue);
+  }
+
+  /* Selection uses blue/white contrast, without decorative accent edges. */
+  .teach-controls button, .ns-controls button, .sp-actions button, .sp-form button,
+  .sp-nav button, .fd-controls button, .fd-landmarks button, .fd-angle-presets button,
+  .fd-run-again button, .ns-jumps button {
+    color: var(--blue); background: var(--card); border-color: var(--control);
+  }
+  .teach-controls button:enabled:hover, .ns-controls button:enabled:hover,
+  .sp-actions button:enabled:hover, .sp-form button:enabled:hover, .sp-nav button:enabled:hover,
+  .fd-controls button:enabled:hover, .fd-landmarks button:enabled:hover,
+  .fd-angle-presets button:enabled:hover, .fd-run-again button:enabled:hover, .ns-jumps button:enabled:hover {
+    color: var(--blue); background: var(--light); border-color: var(--blue);
+  }
+  .primary, .guide form button, .predict-actions .primary, .run-card .primary,
+  .teach-controls button[type=submit], .ns-controls button[type=submit],
+  .sp-form button[type=submit], .opt-panel button[data-opt-next],
+  #record, #test-run, #mitigation-panel button {
+    background: var(--blue); color: var(--card); border-color: var(--blue);
+  }
+  .primary:enabled:hover, .guide form button:enabled:hover, .predict-actions .primary:enabled:hover,
+  .run-card .primary:enabled:hover, .teach-controls button[type=submit]:enabled:hover,
+  .ns-controls button[type=submit]:enabled:hover, .sp-form button[type=submit]:enabled:hover,
+  .opt-panel button[data-opt-next]:enabled:hover, #record:enabled:hover, #test-run:enabled:hover,
+  #mitigation-panel button:enabled:hover { background: var(--qreve-hover); color: var(--card); }
+  .fd-controls button[aria-pressed=true], .fd-controls button[aria-pressed=true]:enabled:hover,
+  .qm-read-lesson button[aria-pressed=true],
+  .sp-method-cards button[aria-pressed=true], .practice-wire [data-active] {
+    color: var(--card); background: var(--blue); border-color: var(--blue); box-shadow: none;
+  }
+  #stages button[aria-current=true] { box-shadow: none; }
+  .lesson-path button[data-state=next] { border-color: var(--blue); }
+  .lesson-path button[data-state=next] b { background: var(--blue); }
+  .workflow li[data-state=current] { border-top-color: var(--blue); background: var(--light); }
+  .workflow li[data-state=next] { border-top-color: var(--control); }
+  .fd-controls select, .fd-angle-controls input[type=text] { color: var(--ink); background: var(--card); border-color: var(--control); }
+  .hw-problem-design :is(input, textarea)[readonly], .hw-panel select:disabled { background: var(--light); }
+  input, select, textarea, .qmon-path input[type=range], .qmon-complete input[type=range] { accent-color: var(--blue); }
+
+  .qb-lesson .qb-caution, .ns-origin[data-linked=false], .ns-note.red, .ns-reading,
+  .design-intro p:last-child, .teach-prompt, .hw-draft-warning,
+  .sp-calculations [data-fidelity-output], .sp-calculations [data-timing-output],
+  .sp-state-pair > section + section, .sp-alert, .sp-state:nth-child(2),
+  .sp-check-verdict.sp-check-reject, .sp-wire-roles, .sp-flag-status, .sp-rule-live {
+    background: var(--rose); border-color: var(--red); color: var(--ink);
+  }
+  .ns-note.white { background: var(--card); border-color: var(--control); }
+  .fd-gate-inspector input[aria-invalid=true], input[aria-invalid=true] { border-color: var(--red); }
+  .cwb-preview .cwb-inspector-status { color: var(--blue); border-color: var(--line); }
+
+  /* Blue instruments: white gate faces and a light current-step outline. */
+  .board, .cwb {
+    --board: var(--qreve-board); --board-edge: var(--qreve-board-edge);
+    --cwb-deck: var(--qreve-deck); --cwb-label: var(--qreve-board-ink); --cwb-accent: var(--card);
+    background: var(--board); border-color: var(--qreve-board); color: var(--card);
+  }
+  .board-head, .transport, .toggle, .fd-gate-actions, .fd-gate-run,
+  .cwb .cwb-head, .cwb .cwb-tools, .cwb .cwb-timeline, .cwb .cwb-status, .cwb .cwb-modes {
+    background: var(--qreve-deck); border-color: var(--qreve-board-edge);
+  }
+  .board-head .eyebrow, #board-hint, .ke-hint, .fd-frame, .fd-gate-label,
+  .fd-gate-run label, .cwb .cwb-frame, .ke-band-label, .ke-fault-index { color: var(--qreve-board-ink); }
+  .ke-editor, .cwb .cwb-board, .sp-checker-board.ke-editor {
+    --ke-board: var(--qreve-board); --ke-ink: var(--card);
+    --ke-wire: var(--qreve-board-edge); --ke-accent: var(--card);
+  }
+  .wire-scroll, .fd-gate-board, .cwb .cwb-board {
+    background-color: var(--qreve-board);
+    background-image: none;
+  }
+  .ke-track { background-image: radial-gradient(var(--qreve-grid) .7px, transparent .8px); }
+  .ke-viewport { scrollbar-color: var(--qreve-board-edge) var(--qreve-board); }
+  .ke-track .ke-initial { border-right-color: var(--qreve-board-edge); }
+  .ke-mark { color: var(--blue); }
+  .ke-swap { color: var(--ke-ink); }
+  .ke-editor .ke-track [aria-current=step] {
+    --ke-ink: var(--card); color: var(--card); border-color: var(--card);
+    background-color: rgb(255 255 255 / 12%); box-shadow: none;
+  }
+  .ke-editor .ke-track .ke-initial[aria-current=step] { background-color: var(--qreve-board); }
+  .ke-track [aria-current=step]:not(.ke-fault) .ke-mark:not(.ke-swap) { color: var(--blue); background: var(--card); }
+  .ke-slot::before { border-color: var(--qreve-board-edge); }
+  .ke-track .ke-slot:is(:hover, :focus-visible, .ke-over) { color: var(--card); }
+  .ke-layered .ke-column .ke-slot:hover::before, .ke-slot.ke-over::before,
+  .ke-track .ke-slot:focus-visible::before { background: rgb(255 255 255 / 12%); border-color: var(--card); }
+  .ke-column[data-band=encode] { background: rgb(255 255 255 / 8%); }
+  .ke-column[data-band=recover] { background: rgb(222 0 0 / 16%); }
+  /* Match the editor's existing important band declarations without altering their meaning. */
+  .ke-stage[data-band=encode] { background: rgb(255 255 255 / 8%) !important; }
+  .ke-stage[data-band=recover] { background: rgb(222 0 0 / 16%) !important; }
+  .ke-editor .ke-track .ke-fault, .ke-fault-bank { border-color: var(--qreve-red-line); }
+  .ke-fault-bank { background: rgb(222 0 0 / 10%); }
+  .ke-fault .ke-band-label { color: var(--rose); }
+  .ke-fault[aria-pressed=false] .ke-mark { background: var(--qreve-board); color: var(--card); border-color: var(--qreve-board-edge); }
+  .ke-fault[aria-pressed=true] .ke-mark { background: var(--red); color: var(--card); outline: 1px solid var(--card); }
+  #unitary-lab.qec-page .circuit-story-steps [data-active=true] { outline-color: var(--blue); }
+  .ke-editor .ke-track .ke-preview { background: var(--qreve-deck); color: var(--card); }
+  .ke-editor .ke-track .ke-preview.ke-invalid { --ke-ink: var(--card); background: var(--red); color: var(--card); border-color: var(--card); }
+
+  .ke-palette .ke-token, #edit-tools .ke-palette .ke-token, .transport button, #edit-tools button,
+  .fd-gate-size button, .fd-gate-actions button, .fd-gate-run button,
+  .cwb .cwb-button, .cwb .ke-palette .ke-token {
+    background: var(--qreve-deck); color: var(--card); border-color: var(--qreve-board-edge);
+  }
+  .transport button:enabled:hover, #edit-tools button:enabled:hover,
+  .fd-gate-actions button:enabled:hover, .fd-gate-run button:enabled:hover,
+  .fd-gate-size button:enabled:hover, .cwb .cwb-button:enabled:hover,
+  .ke-palette .ke-token:enabled:hover { background: var(--qreve-board-hover); color: var(--card); border-color: var(--card); }
+  .toggle button { color: var(--qreve-board-ink); }
+  .toggle button[aria-pressed=true], .fd-gate-size button[aria-pressed=true],
+  .fd-gate-size button[aria-pressed=true]:enabled:hover,
+  .cwb .cwb-modes button[aria-pressed=true], .cwb .cwb-modes button[aria-pressed=true]:enabled:hover,
+  .transport .play, .fd-gate-run .fd-play {
+    background: var(--card); color: var(--blue); border-color: var(--card);
+  }
+  .toggle button[aria-pressed=true], .fd-gate-size button[aria-pressed=true],
+  .cwb .cwb-modes button[aria-pressed=true] { box-shadow: none; }
+  .ke-palette .ke-token[aria-pressed=true], .ke-palette .ke-token[aria-pressed=true]:enabled:hover,
+  #edit-tools .ke-token[aria-pressed=true], #edit-tools .ke-token[aria-pressed=true]:enabled:hover,
+  .cwb .ke-palette .ke-token[aria-pressed=true], .cwb .ke-palette .ke-token[aria-pressed=true]:enabled:hover {
+    background: var(--card); color: var(--blue); border-color: var(--card); box-shadow: none;
+  }
+  .fd-gate-run .fd-play:enabled:hover, .transport .play:enabled:hover { background: var(--light); color: var(--blue); }
+  .cwb .cwb-field select, .cwb .cwb-field input:not([type=range]),
+  .fd-gate-run :is(input, select), #edit-tools select, #edit-tools input {
+    background: var(--card); color: var(--blue); border-color: var(--qreve-board-edge);
+  }
+  .transport input, .cwb input[type=range] { accent-color: var(--card); }
+  .fd-gate-notice:not(:empty), .cwb .cwb-error { color: var(--rose); }
+  .qb-graph, .qmon-replay-board, .qmon-complete-diagram { background: var(--qreve-board); color: var(--card); }
+  .qmon-complete-diagram .qmon-active .qmon-selection { stroke: var(--qreve-board-edge); }
+  .qmon-complete-diagram .qmon-instruction:focus-visible .qmon-selection { stroke: var(--card); }
+  .oc-view .oc-gate[aria-pressed=true] .oc-number { background: var(--blue); }
+  .oc-view button.oc-gate[aria-pressed=true], .oc-view .oc-inspected { color: var(--blue); }
+  .oc-view .oc-gate[aria-pressed=true] :is(.oc-box, .oc-plus) { background: var(--light); }
+  .oc-view .oc-inspector { border-color: var(--line); }
+  .oc-view .oc-ledger tbody tr[aria-current=true], .sp-lab .sp-truth td[aria-current=true] { box-shadow: none; }
+
+  /* The existing expanded-figure UI uses its own high-specificity colours. */
+  #workspace .vf-open-button, #workspace .vf-tools button {
+    background: var(--card); color: var(--blue); border-color: var(--control);
+  }
+  #workspace :is(.board, .cwb) .vf-open-button {
+    background: var(--qreve-deck); color: var(--card); border-color: var(--qreve-board-edge);
+  }
+  #workspace .vf-expanded { background: var(--card); color: var(--ink); }
+  #workspace .vf-expanded:is(.board, .cwb) { background: var(--qreve-board); color: var(--card); }
+  #workspace .vf-expanded > .vf-tools {
+    background: var(--qreve-deck); color: var(--card); border-color: var(--qreve-board-edge); box-shadow: 0 3px 12px rgb(20 45 78 / 12%);
+  }
+  .vf-exit-hint { color: var(--qreve-board-ink); }
+  .vf-expanded::backdrop { background: rgb(20 45 78 / 85%); }
+  #workspace .vf-tools .vf-close-button { background: var(--red); color: var(--card); border-color: var(--card); }
+  #workspace .vf-open-button:focus-visible { outline-color: var(--blue) !important; }
+  #workspace :is(.board, .cwb) .vf-open-button:focus-visible,
+  #workspace .vf-tools :focus-visible { outline-color: var(--card) !important; }
+
+  /* Do not recolour SVG series, Bloch axes, heatmaps or graph-node semantics. */
+  .meter { background: var(--rose); }
+  .bars, .fd-hist-bars {
+    background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%);
+  }
+  .sample-key, .fd-bar-sample { background: repeating-linear-gradient(135deg, var(--red) 0 4px, var(--qreve-red-line) 4px 5px); }
+  dialog { box-shadow: 0 20px 80px rgb(20 45 78 / 24%); }
+  dialog::backdrop { background: rgb(20 45 78 / 45%); }
+  #notice { background: var(--qreve-navy); color: var(--card); box-shadow: 0 4px 24px rgb(20 45 78 / 22%); }
+
+  /* The dual-colour ring survives both light reading sheets and dark instruments. */
+  :is(a, button, select, input, textarea, summary, [tabindex]):focus-visible,
+  #lesson-page :is(a, button, select, input, textarea, summary, [tabindex]):focus-visible,
+  .rail .mq-brand:focus-visible {
+    outline: 3px solid var(--blue); outline-offset: 2px; box-shadow: 0 0 0 2px var(--card);
+  }
+  .rail :is(a, button, select):focus-visible,
+  #lesson-page :is(.board, .cwb) :is(button, select, input):focus-visible {
+    outline-color: var(--card); box-shadow: 0 0 0 2px var(--blue);
+  }
+  .rail nav a.active:focus-visible, .rail button[aria-current=true]:focus-visible { outline-color: var(--blue); }
+  #lesson-page .ke-track button:focus-visible { outline-offset: -3px; }
+  #lesson-page .cwb-inspector :is(button, select, input, summary):focus-visible { outline-color: var(--blue); box-shadow: 0 0 0 2px var(--card); }
+  button:disabled, .cwb button:disabled, .fd-controls button:disabled,
+  .fd-gate-run button:disabled { opacity: .55; cursor: not-allowed; }
+}

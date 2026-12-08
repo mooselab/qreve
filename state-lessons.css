@@ -1,0 +1,36 @@
+.state-lesson { color:var(--ink,#142b4d); min-width:0; }
+.state-lesson,.fl-lesson { container-type:inline-size; }
+.state-lesson *,.fl-lesson * { box-sizing:border-box; }
+.sl-header { padding:26px 0; max-width:1000px; }
+.sl-header h2 { font-family:Georgia,serif; font-size:clamp(30px,4vw,54px); line-height:1.1; margin:14px 0; }
+.state-lesson p { line-height:1.7; max-width:96ch; }
+.sl-section { margin:22px 0; padding:24px; border:1px solid #c9d7ea; border-top:3px solid #1c4d98; border-radius:10px; background:white; min-width:0; }
+.sl-section:nth-of-type(even) { border-top-color:#b72642; }
+.sl-section>h2 { font:30px/1.2 Georgia,serif; margin:12px 0 20px; }
+.sl-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.sl-cards>section { padding:16px; background:#f0f5fe; border-left:3px solid #1c4d98; min-width:0; }
+.sl-cards>section:last-child { border-color:#b72642; background:#fff4f6; }
+.sl-actions { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:16px 0; }
+.sl-actions label { font-size:14px; font-weight:700; }
+.sl-actions button,.sl-actions select { padding:9px 13px; border:1px solid #8ba2c2; border-radius:5px; background:white; color:#17345e; }
+.sl-actions button:hover { background:#e9f1ff; border-color:#1c4d98; }
+.sl-actions button:focus-visible { outline:3px solid #b72642; outline-offset:2px; }
+.sl-verdict,.sl-outcome { padding:18px; border-left:4px solid #b72642; background:#fff3f5; }
+.sl-step { font-weight:700; color:#1c4d98; }
+.sl-state { padding:18px; background:#eef4ff; overflow:auto; max-height:290px; }
+.sl-state p { overflow-wrap:anywhere; }
+.sl-spheres,.sl-matrices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin:20px 0; }
+.sl-spheres>section,.sl-matrices>section { border:1px solid #c9d7ea; padding:16px; min-width:0; }
+.sl-spheres .bp-svg { width:100%; max-height:330px; }
+.sl-scroll { max-width:100%; max-height:450px; overflow:auto; }
+.sl-scroll table { width:100%; border-collapse:collapse; font-size:14px; }
+.sl-scroll th { background:#eaf1fc; }
+.sl-scroll th,.sl-scroll td { padding:12px; border-bottom:1px solid #d1dcec; text-align:left; }
+.state-lesson pre { padding:18px; background:#112b50; color:#edf4ff; overflow:auto; border-radius:6px; }
+.state-lesson .qm-equation,.sl-matrices>section { overflow:auto; }
+.fd-control-wire { color:#d4e5ff; font-size:12px; }
+.fd-control-wire select { padding:6px; }
+.fd-gate-size { flex-wrap:wrap; }
+.fd-run-grid { max-height:620px; overflow:auto; }
+@media(max-width:900px) { .sl-cards { grid-template-columns:1fr; } }
+@media(max-width:600px) { .sl-spheres,.sl-matrices { grid-template-columns:1fr; } .sl-section { padding:14px; } .sl-section>h2 { font-size:26px; } }

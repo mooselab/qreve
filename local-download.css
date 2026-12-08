@@ -1,0 +1,17 @@
+/* Keep the local edition available from every lesson without changing its layout. */
+.top { flex-wrap: wrap; }
+.site-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.2rem; margin-left: auto; }
+.local-download {
+  display: grid; gap: .12rem; padding: .55rem .9rem; max-width: 100%;
+  border: 1px solid var(--blue); border-left: 3px solid var(--red);
+  border-radius: .35rem; background: var(--light); color: var(--navy);
+  font: 700 .9rem/1.35 var(--sans); text-decoration: none;
+}
+.local-download small { font: 500 .75rem/1.35 var(--mono); color: var(--muted); }
+.local-download:hover { background: #e4edff; border-color: var(--blue); border-left-color: var(--red); }
+.local-download:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+@media (max-width: 640px) {
+  .site-actions { width: 100%; justify-content: space-between; margin-left: 0; }
+  .local-download { padding: .5rem .6rem; font-size: .85rem; }
+  .local-download small { font-size: .7rem; }
+}

@@ -1,0 +1,28 @@
+#class-journal { padding: clamp(1rem, 2.3vw, 2rem); }
+.notes-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.notes-heading p { margin: .35rem 0 0; color: var(--muted); max-width: 60ch; }
+.notes-private { flex: none; padding: .25rem .6rem; border: 1px solid #b8cce7; border-radius: 4px; color: var(--blue); background: #eef5ff; font: 600 .7rem/1.5 var(--sans); }
+.notes-label { display: block; margin: 1rem 0 .4rem; font: 650 .85rem/1.4 var(--sans); }
+.notes-label span { font-weight: 400; color: var(--muted); }
+#notes-title, #notes-body { width: 100%; border: 1px solid var(--control); border-radius: 5px; background: #fff; color: var(--ink); padding: .8rem 1rem; font: 1rem/1.6 var(--sans); }
+#notes-title { max-width: 48rem; font-weight: 600; }
+#notes-body { display: block; min-height: 19rem; resize: vertical; tab-size: 4; }
+#notes-title:focus-visible, #notes-body:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.notes-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; margin: .5rem 0 1rem; }
+#class-journal #notes-draft-status, #notes-count { color: var(--muted); font: .75rem/1.5 var(--sans); }
+.notes-actions { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: end; gap: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.notes-save-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.notes-save-controls label { display: grid; gap: .3rem; font-size: .8rem; font-weight: 650; }
+.notes-actions button, .notes-actions select { border: 1px solid var(--control); border-radius: 4px; min-height: 2.7rem; padding: .55rem .8rem; background: #fff; color: var(--navy); font: 650 .85rem/1.4 var(--sans); cursor: pointer; }
+.notes-actions button.primary { color: #fff; background: var(--blue); border-color: var(--blue); }
+.notes-actions button:disabled { color: #6b7586; background: #e9edf3; border-color: #c8d2df; cursor: not-allowed; }
+#notes-format-help { margin-block: .7rem; font-size: .8rem; line-height: 1.6; color: var(--muted); }
+#class-journal #notes-export-status { color: var(--blue); font: 600 .85rem/1.5 var(--sans); overflow-wrap: anywhere; }
+#class-journal .notes-privacy { max-width: 95ch; font-size: .75rem; line-height: 1.6; color: var(--muted); margin: 1rem 0 0; }
+.notes-print-frame { position: fixed; top: 0; left: -10000px; width: 816px; height: 1056px; border: 0; }
+@media(max-width: 640px) {
+  .notes-heading { flex-direction: column; gap: .5rem; }
+  .notes-save-controls, .notes-save-controls label, .notes-save-controls select { width: 100%; }
+  .notes-save-controls button { width: 100%; }
+  #notes-body { min-height: 16rem; }
+}

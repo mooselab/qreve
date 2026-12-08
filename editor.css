@@ -1,0 +1,248 @@
+/* Keep the drawing at instrument scale; long circuits scroll inside the board. */
+/* Routing must not keep moving an editable canvas underneath a new gesture. */
+html:has(#unitary-lab:not([hidden]) #edit-tools:not([hidden])),
+html:has(#course-panel:not([hidden]) .cwb) {scroll-behavior:auto;}
+.ke-editor {
+  --ke-ink: #d6e7ff;
+  --ke-accent: #ffb3bc;
+  --ke-board: #122e54;
+  --ke-wire: #7d9ac1;
+  --ke-row-h: 46px;
+  --ke-head: 28px;
+  display: flex;
+  flex-flow: column;
+  justify-content: center;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ke-ink);
+  font: 600 12px/1 var(--mono, monospace);
+}
+.ke-viewport {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: #8ba99b #1a3933;
+}
+.ke-track {
+  box-sizing: border-box;
+  display: flex;
+  isolation: isolate;
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+  height: calc(var(--ke-head) + var(--ke-rows) * var(--ke-row-h) + 4px);
+  padding-right: 12px;
+  background-image:radial-gradient(#6383ad66 .7px,transparent .8px);
+  background-size:14px 14px;
+}
+.ke-track::before {
+  content: "";
+  position: absolute;
+  inset: var(--ke-head) 0 4px;
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--ke-row-h) / 2 - 1px),
+    var(--ke-wire) 0 calc(var(--ke-row-h) / 2), transparent 0 var(--ke-row-h));
+  pointer-events: none;
+}
+.ke-editor .ke-track button {
+  box-sizing: border-box;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  min-height:0;
+  max-width:none;
+  background: transparent;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ke-stage, .ke-gap, .ke-initial { position: relative; flex: 0 0 58px; }
+.ke-column { position:relative; flex:0 0 64px; }
+.ke-layered .ke-column > .ke-stage {
+  position:absolute;
+  left:0; width:100%;
+  top:calc(var(--ke-head) + var(--ke-low) * var(--ke-row-h));
+  height:calc(var(--ke-height) * var(--ke-row-h));
+}
+.ke-layered .ke-column > .ke-stage :is(.ke-mark,.ke-link,.ke-arrow,.ke-gate-index) {
+  top:calc((var(--ke-row) + .5) * var(--ke-row-h));
+}
+.ke-gate-index { position:absolute; left:2px; transform:translateY(-50%); font-size:8px; pointer-events:none; }
+.ke-layered .ke-column .ke-slot {
+  position:absolute; left:50%; transform:translate(-50%,-50%);
+  top:calc(var(--ke-head) + (var(--ke-row) + .5) * var(--ke-row-h));
+  width:100%; height:var(--ke-row-h);
+}
+.ke-layered .ke-column .ke-slot:hover::before,.ke-slot.ke-over::before {
+  opacity:1; border-color:var(--ke-accent); background:#ffb3bc12;
+}
+.ke-column[data-band="encode"] { background:#26519d35; }
+.ke-column[data-band="recover"] { background:#b51d4030; }
+.ke-column[data-band="test"] { background:#ffffff12; }
+.ke-annotated { --ke-head:48px; }
+.ke-annotated .ke-number { padding-top:18px; }
+.ke-band-label { position:absolute; top:5px; left:0; right:0; font-size:8px; letter-spacing:.035em; color:#bcd6ff; text-align:center; pointer-events:none; }
+.ke-stage[data-band="encode"] { background:#26519d35!important; }
+.ke-stage[data-band="recover"] { background:#b51d4030!important; }
+.ke-stage[data-band="test"] { background:#ffffff12!important; }
+.ke-editor .ke-track .ke-fault { border-inline:1px dashed #ed91a755; }
+.ke-fault .ke-band-label { color:#ffb3bc; }
+.ke-fault[aria-pressed="false"] .ke-mark { border:2px dashed #9db9dd; background:#122e54; color:#d6e7ff; }
+.ke-fault[aria-pressed="true"] .ke-mark { background:#ffb3bc; color:#5c132b; }
+.ke-fault:hover .ke-mark,.ke-fault:focus-visible .ke-mark { outline:2px solid white; outline-offset:3px; }
+.ke-fault-bank{position:relative;flex:0 0 66px;background:#bf315012;border-inline:1px dashed #ed91a755}
+.ke-editor .ke-track .ke-fault-bank .ke-fault{position:absolute;top:calc(var(--ke-head) + (var(--ke-row) + .5) * var(--ke-row-h));left:50%;transform:translate(-50%,-50%);width:48px;height:40px;border:0}
+.ke-fault-bank .ke-fault .ke-mark{position:static;transform:none;width:34px;margin:auto;height:26px;min-width:0}
+.ke-fault-index{display:block;font-size:9px;line-height:11px;color:#bcd6ff;pointer-events:none}
+.ke-fault-bank .ke-fault[aria-pressed=false] .ke-mark{opacity:.65}
+.ke-gap { flex-basis: 26px; }
+/* The temporary drag-preview button must not shrink the trailing drop area. */
+.ke-gap:last-of-type { flex:1 0 96px; }
+.ke-editor .ke-track .ke-initial {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex-basis: 42px;
+  background: var(--ke-board);
+  border-right-color: #577b6c;
+}
+.ke-number {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--ke-head);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ke-wire-label, .ke-mark, .ke-link, .ke-arrow, .ke-gap .ke-slot {
+  position: absolute;
+  top: calc(var(--ke-head) + (var(--ke-row) + .5) * var(--ke-row-h));
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.ke-mark {
+  display: grid;
+  place-items: center;
+  background: var(--ke-ink);
+  color: #15362e;
+  pointer-events: none;
+}
+.ke-target { min-width: 34px; height: 30px; padding:2px 4px; border-radius: 5px; font-size: 14px; }
+.ke-parameterized { min-width:48px; height:36px; gap:1px; }
+.ke-angle { font:500 9px/1 var(--mono,monospace); white-space:nowrap; }
+.ke-control { width: 14px; height: 14px; border-radius: 50%; }
+/* The circled plus is drawn, so it stays legible at any font; the glyph remains as text for assistive technology. */
+.ke-target.ke-xor { min-width: 0; width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 0; }
+.ke-target.ke-xor::before, .ke-target.ke-xor::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 3px; border-radius: 1px;
+  background: currentColor; transform: translate(-50%, -50%);
+}
+.ke-target.ke-xor::after { transform: translate(-50%, -50%) rotate(90deg); }
+.ke-swap { background: var(--ke-board); color: var(--ke-ink); font: bold 24px/18px monospace; }
+.ke-link {
+  width: 3px;
+  height: calc(var(--ke-span) * var(--ke-row-h));
+  transform: translateX(-50%);
+  background: var(--ke-ink);
+  pointer-events: none;
+}
+.ke-arrow {
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  border-inline: 6px solid transparent;
+}
+/* The arrowhead ends at the edge of the target mark (half its height from the wire). */
+.ke-down { transform: translate(-50%, -24px); border-top: 9px solid var(--ke-ink); }
+.ke-up { transform: translate(-50%, 15px); border-bottom: 9px solid var(--ke-ink); }
+.ke-editor .ke-track [aria-current="step"] {
+  --ke-ink: var(--ke-accent);
+  color: var(--ke-accent);
+  border-color: #a19162;
+  background-color: #eedca412;
+}
+.ke-track .ke-initial[aria-current="step"] { background-color: #354c3c; }
+.ke-editor .ke-track .ke-stage[draggable=true], .ke-palette .ke-token { cursor: grab; touch-action:none; user-select:none; }
+.ke-track .ke-stage.ke-armed { border: 2px dashed var(--ke-accent); }
+.ke-gap .ke-slot {
+  width: 100%;
+  height: var(--ke-row-h);
+  display: grid;
+  place-content: center;
+  color: var(--ke-ink);
+  border: none;
+  font-size: 14px;
+  isolation: isolate;
+}
+.ke-slot::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 28px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+  z-index: -1;
+  border: 1px dashed transparent;
+  border-radius: 4px;
+  background: transparent;
+  opacity:0;
+}
+.ke-track .ke-slot:focus-visible::before {
+  background: #ffb3bc18;
+  border-color:var(--ke-accent);
+  opacity:1;
+}
+.ke-editor .ke-track .ke-preview {
+  position:absolute;top:0;bottom:0;width:58px;transform:translateX(-50%);z-index:4;
+  pointer-events:none;border:1px dashed var(--ke-accent);border-radius:5px;
+  background:#17365be8;color:var(--ke-accent);--ke-ink:var(--ke-accent);
+  box-shadow:0 0 0 4px #ffffff0c;
+}
+.ke-editor .ke-track .ke-preview.ke-invalid { --ke-ink:#ff8597;border-color:#ff8597;background:#532534eb;color:#ffc4ce; }
+.ke-editor .ke-track :is(.ke-stage,.ke-slot):not([aria-current]):hover {background:transparent;}
+.ke-preview .ke-number { font-size:10px; }
+.ke-dragging .ke-stage { opacity:.6; }
+.ke-track button:focus-visible, .ke-palette button:focus-visible {
+  outline: 2px solid #ffc97d;
+  outline-offset: -2px;
+}
+.ke-stage:hover { border-color: #8eaa98; }
+.ke-hint {
+  padding: 8px 14px;
+  color: #d1e0d5;
+  font: 14px/1.45 var(--sans, sans-serif);
+}
+.ke-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 0;
+}
+.ke-palette[hidden] { display: none; }
+#gate-palette > .ke-palette { padding: 4px 14px 10px; }
+.ke-palette .ke-token, #edit-tools .ke-palette .ke-token {
+  min-width: 36px;
+  min-height: 30px;
+  border: 1px solid #709183;
+  border-radius: 5px;
+  background: #24483e;
+  color: #edf3e3;
+  padding: 4px 7px;
+  font: 600 12px/1 var(--mono, monospace);
+}
+.ke-palette .ke-token[aria-pressed=true], #edit-tools .ke-token[aria-pressed=true] {
+  background: #ffe39c;
+  border-color: #ffe39c;
+  color: #243d30;
+}
+@media (pointer: coarse) {
+  .ke-editor { --ke-row-h: 42px; }
+  .ke-gap { flex-basis: 38px; }
+  .ke-palette .ke-token, #edit-tools .ke-palette .ke-token { min-height: 40px; }
+}

@@ -1,0 +1,37 @@
+.qmon-path,.qmon-complete {min-width:0;margin:1.5rem 0;padding:1rem;border:1px solid #c3d4e9;border-top:3px solid #215bb2;background:#f5f8ff}
+.qmon-complete {border-top-color:#b1324a}
+.qmon-path > p,.qmon-complete > p {line-height:1.65;max-width:95ch}
+.qmon-path input[type=range],.qmon-complete input[type=range] {max-width:100%;flex:1 1 12rem;accent-color:#2055a3}
+.qmon-complete .sp-diagnosis > .qm-math {display:block;max-width:100%;overflow:auto}
+.qmon-complete-diagram {margin:1rem 0;padding:.75rem;background:#112c53;color:#e5efff;max-width:100%;border-radius:8px}
+.qmon-diagram-scroll {max-width:100%;overflow:auto;overscroll-behavior-inline:contain}
+.qmon-complete-diagram figcaption {font:600 .87rem/1.5 var(--sans,sans-serif);margin:.25rem 0 .8rem;max-width:90ch}
+.qmon-scan-figure > p {color:inherit;font:500 .87rem/1.5 var(--sans,sans-serif);max-width:90ch}
+.qmon-scan-figure > :is(figcaption,p) {margin:.5rem}
+.qmon-complete-diagram svg {display:block;max-width:none;font:600 12px var(--mono,monospace)}
+.qmon-wire {stroke:#7194bf;stroke-width:1}.qmon-classical {stroke:#b1bed0;stroke-width:1}
+.qmon-wire-label,.qmon-index,.qmon-source {fill:#c8dbf6}.qmon-source {font-size:10px}
+.qmon-separator {stroke:#51709a;stroke-dasharray:3 5}
+.qmon-selection {fill:transparent;stroke:transparent}
+.qmon-active .qmon-selection {fill:#ffffff12;stroke:#ffb0bf;stroke-width:2}
+.qmon-in-cone .qmon-gate {fill:#a8d7ff;stroke:#fff;stroke-width:2}
+.qmon-outside {opacity:.32}.qmon-instruction {cursor:pointer}
+.qmon-instruction:focus {outline:none}.qmon-instruction:focus-visible .qmon-selection {stroke:#fff;stroke-width:3}
+.qmon-gate {fill:#d4e5ff;stroke:#d4e5ff}.qmon-reset {fill:#fff;stroke:#b9ccdf;stroke-dasharray:4 2}
+.qmon-read {fill:#ffafbf;stroke:#ffafbf}.qmon-control {fill:#d4e5ff}
+.qmon-symbol,.qmon-angle {fill:#112c53}.qmon-angle {font-size:9px}
+.qmon-control-line {stroke:#d4e5ff;stroke-width:2;fill:none}.qmon-plus,.qmon-dial {stroke:#112c53;stroke-width:2;fill:none}
+.qmon-record {stroke:#ffafbf;stroke-width:1.8;fill:none}
+.qmon-reconstruct-actions {padding:.9rem 0;border-top:1px solid #c3d4e9;align-items:center}
+.qmon-reconstruct-actions .sp-run {min-height:44px;font-weight:700}
+.qmon-reconstruct-actions .sp-status {flex-basis:100%;margin:.25rem 0}
+.qmon-continuation {min-width:0;margin:1rem 0;border-left:3px solid #215bb2;padding-left:1rem}
+.qmon-continuation > .sp-section {margin:0 0 1rem}
+.qmon-continuation .qmon-complete {margin:0;padding:.8rem}
+.qmon-continuation .ml-caution {font-size:.9rem;line-height:1.5}
+.qmon-details {margin:1rem 0;padding:.75rem;border:1px solid #c3d4e9;border-radius:8px;min-width:0}
+.qmon-details > summary {cursor:pointer;font-weight:650;line-height:1.5}
+.qmon-comparison .practice-table {margin:.75rem 0}
+.qmon-comparison th,.qmon-comparison td {white-space:normal;overflow-wrap:anywhere}
+@media(max-width:640px){.qmon-continuation{padding-left:.5rem}.qmon-reconstruct-actions .sp-run{width:100%}}
+@media(max-width:640px){.qmon-path,.qmon-complete{padding:.7rem}.qmon-complete-diagram{padding:.5rem}}

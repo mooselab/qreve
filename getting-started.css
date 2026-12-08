@@ -1,0 +1,44 @@
+#setup-help, #getting-started button, #getting-started .setup-download {
+  border: 1px solid var(--blue); border-radius: 5px; background: var(--card);
+  color: var(--blue); padding: .55rem .75rem; font: 650 .85rem/1.4 var(--sans);
+}
+#getting-started {
+  margin-top: 1.5rem; padding: clamp(16px,2.2vw,28px); border: 1px solid var(--line);
+  border-top: 3px solid var(--blue); border-radius: 9px; color: var(--ink);
+  background: linear-gradient(115deg,var(--card) 50%,var(--light));
+}
+#getting-started .setup-heading { display:flex; align-items:start; justify-content:space-between; gap:1rem; }
+#getting-started h2 { margin:.4rem 0 1rem; font-size:clamp(24px,2.2vw,34px); }
+#getting-started h3 { font:700 1rem/1.5 var(--sans); margin:0 0 .5rem; }
+#getting-started p { line-height:1.65; margin:.5rem 0; max-width:100ch; }
+#getting-started .setup-heading button { flex:none; }
+#getting-started .setup-editions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.3rem; }
+#getting-started .setup-editions article { padding:1rem; border:1px solid var(--line); background:var(--card); border-radius:6px; }
+#getting-started .setup-core { font-size:.88rem; padding:.65rem 0; }
+#getting-started details { border-top:1px solid var(--line); margin-top:.5rem; }
+#getting-started summary { padding:.85rem 0; color:var(--blue); font-weight:700; cursor:pointer; }
+#getting-started .setup-instructions { padding:.3rem 0 1rem; }
+#getting-started .setup-instructions h3:not(:first-child) { margin-top:1.5rem; }
+#getting-started a:not(.setup-download) { color:var(--blue); text-decoration:underline; text-underline-offset:3px; }
+#getting-started .setup-download { display:inline-block; background:var(--blue); color:white; }
+#getting-started code { font: .9em/1.6 var(--mono); overflow-wrap:anywhere; }
+#getting-started .setup-command-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; margin:1rem 0 .5rem; }
+#getting-started .setup-command-tools label { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; font-weight:650; }
+#getting-started .setup-command-tools select { font:inherit; max-width:100%; }
+#getting-started pre { max-width:100%; overflow:auto; margin:.5rem 0; padding:1rem; background:var(--card); border:1px solid var(--line); border-radius:6px; }
+#getting-started pre code { white-space:pre; overflow-wrap:normal; font-size:.85rem; }
+#getting-started .setup-note, #setup-copy-status { color:var(--muted); font-size:.85rem; }
+#getting-started .setup-table-scroll { max-width:100%; overflow:auto; }
+#getting-started table { font: .9rem/1.6 var(--sans); }
+#getting-started th, #getting-started td { padding:.65rem; vertical-align:top; }
+#getting-started th { min-width:9rem; }
+#getting-started kbd { font:inherit; font-weight:650; }
+@media(max-width:800px) {
+  #getting-started .setup-heading { flex-direction:column; gap:0; margin-bottom:1rem; }
+  #getting-started .setup-editions { grid-template-columns:1fr; gap:.75rem; }
+}
+@media(max-width:640px) {
+  .top { height:auto; min-height:46px; padding-top:.6rem; padding-bottom:.6rem; gap:.5rem; }
+  #getting-started { margin-top:1rem; }
+  #getting-started pre { padding:.75rem; }
+}

@@ -1,0 +1,85 @@
+/* The board, palette and transport share the main circuit studio's blueprint colours.
+   CircuitEditor owns wire layout, block geometry and keyboard drop targets. */
+.cwb {
+  --board:#112c53; --board-edge:#607ea5; --cwb-deck:#102748; --cwb-label:#c5d8f2;
+  --cwb-accent:#ffb3bc;
+  min-width:0; max-width:100%; margin:.75rem 0; overflow:hidden; container-type:inline-size;
+  border:1px solid #35557c; border-radius:12px; background:var(--board); color:white; text-align:left;
+}
+.cwb *, .cwb *::before, .cwb *::after { box-sizing:border-box; }
+.cwb [hidden] { display:none!important; }
+.cwb .cwb-head, .cwb .cwb-fields, .cwb .cwb-timeline, .cwb .cwb-templates,
+.cwb .cwb-nav, .cwb .cwb-commands, .cwb .cwb-modes {
+  display:flex; align-items:center; flex-wrap:wrap; gap:.4rem .55rem;
+}
+.cwb .cwb-head {
+  padding:.65rem .85rem; background:var(--cwb-deck); color:#fff; border-bottom:1px solid #3e5b80;
+}
+.cwb .cwb-heading { min-width:0; margin-right:auto; }
+.cwb .cwb-heading h3 { margin:0; color:white; font:600 1.15rem/1.25 var(--serif,Georgia,serif); }
+.cwb .cwb-meta { display:block; color:var(--cwb-label); font:.78rem/1.45 var(--mono,monospace); overflow-wrap:anywhere; }
+.cwb .cwb-field { display:inline-flex; align-items:center; gap:.35rem; min-width:0; margin:0; color:var(--cwb-label); font:600 14px/1.35 var(--sans,sans-serif); }
+.cwb .cwb-field select, .cwb .cwb-field input:not([type=range]) {
+  width:auto; max-width:100%; min-height:32px; padding:.2rem .42rem; margin:0; border-radius:5px;
+  color:#102748; background:#fafcff; border:1px solid #9bb2cd; font:550 14px/1.3 var(--mono,monospace);
+}
+.cwb .cwb-field input:not([type=range]) { width:7rem; }
+.cwb .cwb-button, .cwb .ke-palette .ke-token {
+  min-height:32px; padding:.3rem .55rem; margin:0; border-radius:5px;
+  background:#203f67; border:1px solid var(--board-edge); color:white; font:600 14px/1.25 var(--sans,sans-serif);
+}
+.cwb .cwb-button { cursor:pointer; }
+.cwb .cwb-modes { flex-wrap:nowrap; gap:0; padding:2px; border:1px solid var(--board-edge); border-radius:6px; background:#0b2142; }
+.cwb .cwb-modes button { border:0; background:transparent; }
+.cwb .cwb-modes button[aria-pressed=true] { color:#102748; background:white; }
+.cwb .cwb-templates { gap:.25rem; }
+.cwb .cwb-templates button { background:transparent; }
+.cwb .cwb-tools { padding:.35rem .8rem; border-bottom:1px solid #3e5b80; background:#152f52; }
+.cwb .cwb-context { font:650 .86rem/1.35 var(--mono,monospace); color:white; }
+.cwb .cwb-fields { padding:.14rem 0 .35rem; }
+.cwb .ke-palette { padding:.2rem 0; gap:.3rem; }
+.cwb .ke-palette .ke-token { min-width:2.5rem; font-family:var(--mono,monospace); }
+.cwb .ke-palette .ke-token[aria-pressed=true] { color:#102748; background:var(--cwb-accent); border-color:var(--cwb-accent); }
+.cwb .cwb-button:enabled:hover, .cwb .ke-palette .ke-token:hover { border-color:#d6e7ff; }
+.cwb button:disabled, .cwb input:disabled, .cwb select:disabled { opacity:.55; cursor:not-allowed; }
+.cwb .cwb-board {
+  --ke-board:var(--board); --ke-ink:#d6e7ff; --ke-wire:#7d9ac1; --ke-accent:var(--cwb-accent);
+  min-width:0; min-height:7rem;
+  background:radial-gradient(#456387 .85px,transparent .95px) 0 0/12px 12px,var(--board);
+}
+.cwb .ke-viewport { overflow-x:auto; overscroll-behavior-inline:contain; }
+.cwb .ke-hint { color:var(--cwb-label); font-size:14px; }
+.cwb .cwb-timeline {
+  padding:.4rem .8rem; background:var(--cwb-deck); color:white; border-top:1px solid #3e5b80;
+}
+.cwb .cwb-timeline > .cwb-field { flex:1 1 9rem; }
+.cwb input[type=range] { min-width:3rem; width:100%; min-height:30px; margin:0; accent-color:#a9caff; }
+.cwb .cwb-frame { flex-basis:100%; margin:.05rem 0; color:#f2f6fc; font:550 .85rem/1.4 var(--mono,monospace); overflow-wrap:anywhere; }
+.cwb .cwb-status { margin:0; padding:.35rem .8rem .5rem; background:var(--cwb-deck); color:var(--cwb-label); font-size:.87rem; overflow-wrap:anywhere; }
+.cwb .cwb-status:empty { padding:0; }
+.cwb .cwb-error { color:var(--cwb-accent); font-weight:650; }
+.cwb :is(button,select,input):focus-visible { outline:3px solid #ffcad1; outline-offset:1px; }
+.cwb .ke-track button:focus-visible { outline-offset:-2px; }
+.cwb-inspector { margin:0; border-block:1px solid #a8bdd8; background:#f4f8ff; color:#112c53; min-width:0; }
+.cwb-inspector summary { padding:.6rem .85rem; cursor:pointer; font:650 .88rem/1.45 var(--sans,sans-serif); color:#164b96; }
+.cwb-inspector summary:focus-visible { outline:3px solid #a9253d; outline-offset:-3px; }
+.cwb-inspector-body { padding:0 .85rem .8rem; min-width:0; }
+.cwb-inspector-body p { margin:.35rem 0; font:400 .87rem/1.6 var(--sans,sans-serif); color:#203b59; overflow-wrap:anywhere; }
+.cwb-inspector .cwb-inspector-context { font-weight:650; }
+.cwb-gate-matrix { max-width:100%; overflow-x:auto; background:#fff; border:1px solid #c2d2e8; padding:.65rem; margin:.6rem 0; }
+.cwb-gate-matrix .katex-display { margin:.1rem 0; }
+.cwb-gate-matrix .katex { font-size:1.3em; }
+.cwb-gate-matrix .katex-display > .katex { text-align:left; }
+.cwb-inspector .cwb-matrix-order { font-size:.78rem; }
+.cwb-preview .cwb-inspector-status { border-left:3px solid #b12a42; padding-left:.55rem; color:#8d2035; }
+@container (max-width:450px) {
+  .cwb .cwb-head, .cwb .cwb-timeline, .cwb .cwb-tools { padding-inline:.55rem; }
+  .cwb .cwb-heading { flex:1 1 9rem; }
+  .cwb .cwb-commands { flex-wrap:wrap; }
+}
+@media (pointer:coarse) {
+  .cwb .cwb-button, .cwb .ke-palette .ke-token, .cwb .cwb-field select { min-height:40px; }
+}
+@media (forced-colors:active) {
+  .cwb [aria-pressed=true] { outline:2px solid Highlight; outline-offset:-3px; }
+}

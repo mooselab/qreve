@@ -1,0 +1,20 @@
+/* Keep math selectable, accessible and usable without downloaded fonts. */
+.qm-math {font-family:"STIX Two Math","Cambria Math",math;font-size:1.08em;line-height:normal;white-space:normal;text-transform:none;letter-spacing:normal;color:inherit}
+.qm-tex {font-family:inherit;font-size:1em}
+.qm-tex .katex {font-size:1.12em;text-align:initial}
+.qm-tex .katex-display {margin:.25em 0;text-align:left}
+.qm-tex .katex-display>.katex {text-align:left}
+.qm-adjoint {display:inline-block;white-space:nowrap;text-transform:none;letter-spacing:normal}
+.qm-adjoint sup {font-size:.72em;line-height:0;vertical-align:super;position:static}
+.qm-equation {max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.8rem .4rem;text-align:left}
+.qm-equation>math,.qm-equation>.qm-tex {margin:0;font-size:1.2rem;text-align:left;display:block;width:max-content;min-width:0}
+.qm-worked-equation {margin:.85rem 0;padding:.7rem 1rem;border-left:3px solid #1c4d97;background:#edf3ff;border-radius:0 5px 5px 0}
+.fd-explain .qm-tex {line-height:1.8}
+.qm-formula-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.85rem;margin:.85rem 0}
+.qm-formula-card {min-width:0;border:1px solid #cbd8ea;border-top:3px solid #1c4d97;background:#f5f8fe;border-radius:6px;padding:.85rem 1rem}
+.qm-formula-card:nth-child(2n) {border-top-color:#a92b43;background:#fff8fa}
+.qm-formula-card h4 {margin:0 0 .45rem;font:650 1rem/1.4 var(--sans,sans-serif);color:#142c50}
+.qm-formula-card:first-child {grid-column:1/-1}
+.qm-formula-card p {margin:.4rem 0;font-size:.95rem;line-height:1.6}
+.fd-results .qm-equation {white-space:normal}
+@media(max-width:640px){.qm-equation>math,.qm-equation>.qm-tex {font-size:1.03rem}.qm-formula-card {padding:.75rem}}

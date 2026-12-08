@@ -1,0 +1,63 @@
+.qi-lesson {min-width:0;--qi-blue:var(--blue,#2458a6);--qi-red:var(--red,#b02e46);--qi-line:var(--line,#cbd9e9)}
+.qi-lesson .qi-section {min-width:0;padding:clamp(.85rem,2vw,1.4rem);background:linear-gradient(130deg,#fff,#f5f9ff);border-color:var(--qi-line)}
+.qi-lesson .qi-section>p {max-width:85ch}
+.qi-lesson .qi-section>.eyebrow {color:var(--qi-blue);margin-bottom:.35rem}
+.qi-lesson .qi-terms,.qi-lesson .qi-comparison {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin:.8rem 0}
+.qi-lesson .qi-comparison {grid-template-columns:minmax(0,1fr)}
+.qi-lesson .qi-example-legend,.qi-lesson .qi-example-picture {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin:1rem 0}
+.qi-lesson [data-qi-playground]>h3 {margin:1.3rem 0 .55rem}
+.qi-lesson .qi-triangle {min-width:0;margin:0;padding:.75rem;border:1px solid var(--qi-line);border-radius:.35rem;background:radial-gradient(ellipse at top,#fff,#edf4ff)}
+.qi-lesson .qi-triangle svg {display:block;width:100%;max-width:25rem;height:auto;margin:auto;overflow:visible}
+.qi-lesson .qi-triangle line {stroke:#6a7686;stroke-width:3;stroke-dasharray:7 5}
+.qi-lesson .qi-triangle line[data-qi-cut=true] {stroke:var(--qi-blue);stroke-width:5;stroke-dasharray:none}
+.qi-lesson .qi-triangle text {fill:#142d4e;text-anchor:middle;font:650 15px var(--mono,monospace)}
+.qi-lesson .qi-triangle .qi-edge-label {paint-order:stroke;stroke:#f5f9ff;stroke-width:7px;stroke-linejoin:round;font-size:13px}
+.qi-lesson .qi-triangle circle {fill:#edf4ff;stroke:var(--qi-blue);stroke-width:2}
+.qi-lesson .qi-triangle [data-qi-side=B] circle {fill:#fff0f3;stroke:var(--qi-red)}
+.qi-lesson .qi-triangle [data-qi-node] {cursor:pointer}
+.qi-lesson .qi-triangle [data-qi-node]:focus-visible circle {stroke:#142d4e;stroke-width:4;stroke-dasharray:4 3}
+.qi-lesson .qi-triangle .qi-node-side {font:600 11px var(--sans,sans-serif)}
+.qi-lesson .qi-triangle .qi-node-math {display:flex;align-items:center;justify-content:center;height:100%;font-size:15px;line-height:1;color:#142d4e;pointer-events:none}
+.qi-lesson .qi-grouping {display:grid;align-content:center;gap:.8rem}
+.qi-lesson .qi-results {display:grid;gap:.65rem}
+.qi-lesson .qi-tile {min-width:0;padding:.8rem;border:1px solid var(--qi-line);border-top:3px solid var(--qi-blue);border-radius:.35rem;background:#fff}
+.qi-lesson .qi-tile h3 {font-size:.94rem}
+.qi-lesson .qi-tile p {font-size:.9rem;margin:.35rem 0}
+.qi-lesson .qi-red {border-top-color:var(--qi-red);background:linear-gradient(120deg,#fff,#fff6f7)}
+.qi-lesson .qi-math-scroll {min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;padding:.35rem .15rem;margin:.3rem 0}
+.qi-lesson .qi-math-scroll>.qm-math {display:block;width:max-content;min-width:100%}
+.qi-lesson .katex-display {margin:.3em 0;text-align:left}
+.qi-lesson .katex-display>.katex {text-align:left}
+.qi-lesson .qi-controls {display:flex;flex-wrap:wrap;align-items:end;gap:.7rem;margin:.8rem 0}
+.qi-lesson label {display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;min-width:0;max-width:100%;font-size:.85rem;font-weight:650}
+.qi-lesson :is(input,select) {min-width:0;width:100%;max-width:100%}
+.qi-lesson .qi-controls>label {flex:1 1 12rem}
+.qi-lesson .qi-coefficients {display:grid;grid-template-columns:minmax(7rem,.65fr) repeat(2,minmax(0,1fr));gap:.65rem;margin:1rem 0}
+.qi-lesson fieldset {min-width:0;padding:.65rem;border:1px solid var(--qi-line);border-radius:.35rem;display:grid;align-content:start;gap:.65rem;background:#fff}
+.qi-lesson legend {padding:0 .3rem;font-size:.82rem;font-weight:650}
+.qi-lesson [data-qi-bitstring] {max-width:18rem;font-family:var(--mono,monospace)}
+.qi-lesson .qi-note {padding:.65rem .85rem;background:#edf4ff;border-left:3px solid var(--qi-blue);font-size:.9rem}
+.qi-lesson .qi-error {padding:.65rem .85rem;background:#fff0f3;border-left:3px solid var(--qi-red);color:var(--qi-red)}
+.qi-lesson [aria-invalid=true] {border-color:var(--qi-red)}
+.qi-lesson .qi-status {font-weight:650;font-size:.9rem;margin:.7rem 0}
+.qi-lesson .qi-caption {font-size:.82rem;line-height:1.55;margin:.5rem 0}
+.qi-lesson .qi-table-scroll {min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--qi-line);border-radius:.35rem;margin:.7rem 0;container-type:inline-size}
+.qi-lesson table {width:100%;border-collapse:collapse;font:.85rem/1.5 var(--mono,monospace);background:#fff}
+.qi-lesson caption {position:sticky;left:0;max-width:100cqi;padding:.65rem;text-align:left;white-space:normal;font:650 .85rem/1.5 var(--sans,sans-serif)}
+.qi-lesson :is(th,td) {padding:.6rem .7rem;white-space:nowrap;border-bottom:1px solid var(--qi-line);text-align:left}
+.qi-lesson thead {background:#edf4ff}
+.qi-lesson tr[data-qi-optimal=true] {background:#eaf2ff}
+.qi-lesson tr[data-qi-optimal=true] th {color:var(--qi-blue);font-weight:800}
+.qi-lesson tr[data-qi-selected=true] {box-shadow:inset 4px 0 var(--qi-red)}
+.qi-lesson .qi-matrix {margin:.75rem 0;border-top:1px solid var(--qi-line);padding-top:.6rem;min-width:0}
+.qi-lesson summary {min-height:44px;align-content:center;font-size:.9rem;cursor:pointer}
+.qi-lesson a {display:inline-block;color:var(--qi-blue);text-decoration:underline;text-underline-offset:.18em;overflow-wrap:anywhere;margin:.4rem 0;font-size:.9rem}
+.qi-lesson .qi-next {display:flex;flex-wrap:wrap;gap:.5rem 1.5rem}
+.qi-lesson .qi-next a {font-weight:700;min-height:44px;align-content:center}
+.qi-lesson :focus-visible {outline:3px solid var(--qi-red);outline-offset:2px}
+@media(max-width:550px){.qi-lesson .qi-terms,.qi-lesson .qi-coefficients{grid-template-columns:minmax(0,1fr)}.qi-lesson .qi-section{padding:.8rem}.qi-lesson .qi-controls>label{flex-basis:100%}.qi-lesson .qi-tile{padding:.65rem}.qi-lesson .katex{font-size:1.03em}}
+@media(max-width:700px){.qi-lesson .qi-example-legend,.qi-lesson .qi-example-picture{grid-template-columns:minmax(0,1fr)}}
+.qi-small-example { margin:1.5rem 0; border:1px solid #c5d4e6; border-radius:8px; background:#fff; }
+.qi-small-example > summary { padding:1rem; color:#174b91; font-weight:700; cursor:pointer; }
+.qi-small-example > summary:focus-visible { outline:3px solid #a9253d; outline-offset:-3px; }
+.qi-small-example > .qi-section { border:0; margin:0; }

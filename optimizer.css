@@ -1,0 +1,90 @@
+.opt-panel {
+  --op-trace: #246b5c;
+  --op-ref: #a24b32;
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 1rem;
+  padding: clamp(.85rem, 2.8vw, 2rem);
+  border: 1px solid var(--line, #d9dcd2);
+  border-radius: 15px;
+  background: var(--card, #fffef9);
+  color: var(--ink, #1d3431);
+  font: .94rem/1.5 var(--sans, sans-serif);
+}
+.opt-panel * { box-sizing: border-box; }
+.opt-panel h2, .opt-panel h3 { font-family: var(--serif, Georgia, serif); font-weight: 500; }
+.opt-panel h2 { margin: .25rem 0 .95rem; }
+.opt-panel h3 { margin: 0 0 .45rem; font-size: 1.3rem; }
+.opt-panel p, .opt-panel ol { margin: .3rem 0; }
+.opt-panel ol { padding-left: 1.35rem; }
+.opt-panel li + li { margin-top: .24rem; }
+.opt-panel .op-kicker {
+  color: var(--op-trace);
+  font: 650 .69rem/1.4 var(--mono, monospace);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.opt-panel .op-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .85rem 2rem;
+  padding: 1rem;
+  border-inline-start: 3px solid #81a390;
+  background: linear-gradient(115deg, #eaf0e5, #f7f5e9);
+}
+.opt-panel > section { margin-top: 1.3rem; }
+.opt-panel .op-note, .opt-panel .op-source { font-size: .83rem; color: var(--muted, #576863); }
+.opt-panel .op-note { margin-top: .65rem; }
+.opt-panel .op-source { margin-top: 1rem; overflow-wrap: anywhere; }
+.opt-panel .op-fields, .opt-panel .op-actions, .opt-panel .op-legend {
+  display: flex; flex-wrap: wrap; gap: .55rem 1rem; align-items: end; margin-top: .7rem;
+}
+.opt-panel .op-fields label { display: grid; gap: .2rem; min-width: 0; font-size: .82rem; font-weight: 600; }
+.opt-panel input, .opt-panel button {
+  border: 1px solid #a7b8aa;
+  border-radius: 5px;
+  background: var(--card, #fffef9);
+  color: inherit;
+  padding: .4rem .65rem;
+  font: inherit;
+}
+.opt-panel input { width: 9ch; min-width: 0; font: .88rem var(--mono, monospace); }
+.opt-panel button { min-height: 2.2rem; cursor: pointer; font-size: .83rem; font-weight: 600; }
+.opt-panel button[data-opt-next] { background: #234d3f; color: white; border-color: #234d3f; }
+.opt-panel button:disabled { opacity: .5; cursor: default; }
+.opt-panel :is(button, input, summary, .op-scroll):focus-visible { outline: 3px solid #bd7030; outline-offset: 2px; }
+.opt-panel .op-error { color: #8d3421; font-weight: 600; }
+.opt-panel .op-status { font: .84rem/1.6 var(--mono, monospace); }
+.opt-panel .op-plot {
+  padding: .35rem; margin-top: .5rem;
+  border: 1px solid var(--line, #d9dcd2); border-radius: 8px;
+  background: linear-gradient(180deg, #f6f8f0, #fffcf5);
+}
+.opt-panel .op-plot svg { display: block; width: 100%; height: auto; max-height: 15rem; }
+.opt-panel .op-plot text { fill: #435c51; font: 12px var(--mono, monospace); }
+.opt-panel .op-gridline { stroke: #dbe3d7; }
+.opt-panel .op-axis { stroke: #8da093; }
+.opt-panel .op-line, .opt-panel .op-reference { fill: none; stroke-width: 2; }
+.opt-panel .op-line { stroke: var(--op-trace); }
+.opt-panel .op-point { fill: var(--op-trace); }
+.opt-panel .op-reference { stroke: var(--op-ref); stroke-dasharray: 6 4; }
+.opt-panel .op-legend { align-items: center; font-size: .8rem; }
+.opt-panel .op-key::before, .opt-panel .op-refkey::before {
+  content: ""; display: inline-block; width: 1.45rem; margin-right: .4rem;
+  vertical-align: middle; border-top: 2px solid var(--op-trace);
+}
+.opt-panel .op-refkey::before { border-top: 2px dashed var(--op-ref); }
+.opt-panel .op-scroll { max-width: 100%; overflow-x: auto; margin-top: .65rem; }
+.opt-panel table { width: 100%; border-collapse: collapse; font: .8rem/1.5 var(--mono, monospace); }
+.opt-panel :is(th, td) { padding: .45rem .6rem; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line, #d9dcd2); }
+.opt-panel thead { background: var(--rail, #efeee6); }
+.opt-panel tbody tr:last-child { background: #f0f5eb; }
+.opt-panel td button { white-space: nowrap; font-family: var(--sans, sans-serif); }
+.opt-panel td details { max-width: 25rem; white-space: normal; min-width: 7rem; }
+.opt-panel td summary { cursor: pointer; }
+.opt-panel .op-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 550px) {
+  .opt-panel .op-actions { gap: .45rem; }
+  .opt-panel :is(button, input) { min-height: 44px; }
+  .opt-panel .op-plot text { font-size: 16px; }
+}

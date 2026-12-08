@@ -1,0 +1,176 @@
+/* Teaching layer, loaded last: the lesson frame on every page, the predict / run / explain
+   cycle of the circuit studio, and the readings that tie one wire to the whole register. */
+
+/* ---- Lesson frame: why, do, watch, means, and the limit that is never folded away ---- */
+.lesson-frame {
+  margin: 0 0 1rem; border: 1px solid var(--line); border-top: 3px solid var(--blue);
+  border-radius: var(--radius); background: #fff; box-shadow: var(--lift); overflow: hidden;
+}
+.lf-body > summary {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; padding: .55rem 1rem;
+  cursor: pointer; color: var(--blue); font: 650 .76rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase;
+}
+.lf-body > summary::marker { color: var(--red); }
+.lesson-frame { position: relative; }
+.lf-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--line); }
+.lf-cell { min-width: 0; padding: .7rem 1rem .85rem; border-inline-start: 1px solid var(--line); }
+.lf-cell:first-child { border-inline-start: 0; }
+.lf-cell dt { display: flex; align-items: center; gap: .45rem; margin-bottom: .3rem; color: var(--navy); font: 700 .82rem/1.3 var(--sans); }
+.lf-cell dt b {
+  display: grid; place-items: center; flex: none; width: 1.3rem; height: 1.3rem; border-radius: 50%;
+  background: var(--blue); color: #fff; font: 700 .7rem/1 var(--mono);
+}
+.lf-cell dd { margin: 0; color: var(--ink); font-size: .89rem; line-height: 1.5; overflow-wrap: anywhere; }
+/* "What it tells you" waits for the run on pages with a prediction. */
+.lf-cell dd.lf-held { color: var(--muted); }
+.lf-show, #explain-show {
+  min-height: 2rem; margin-top: .3rem; padding: .2rem .65rem; border: 1px solid var(--control); border-radius: 5px;
+  background: #fff; color: var(--navy); font: 650 .8rem/1.2 var(--sans); cursor: pointer;
+}
+#explain-show { margin: 0 0 0 .3rem; }
+.lf-show:hover, #explain-show:hover { border-color: var(--blue); background: var(--light); }
+.lf-terms { border-top: 1px solid var(--line); }
+.lf-terms > summary { padding: .5rem 1rem; cursor: pointer; color: var(--deep-blue); font: 650 .84rem/1.4 var(--sans); }
+.lf-terms > summary::marker { color: var(--blue); }
+.lf-words { display: grid; grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); gap: .3rem 1rem; margin: 0; padding: .2rem 1rem .8rem; }
+.lf-words dt { color: var(--navy); font: 700 .86rem/1.5 var(--sans); }
+.lf-words dd { margin: 0; color: var(--ink); font-size: .87rem; line-height: 1.5; }
+.lf-tools-title { margin: 0 1rem; padding: .5rem 0 .25rem; border-top: 1px dashed var(--line); color: var(--muted); font: 650 .78rem/1.4 var(--sans); }
+.readout-tools .register-note { flex: 1 0 100%; margin: 0; }
+.lf-limit { margin: 0; padding: .55rem 1rem; border-top: 1px solid #efc9cf; background: var(--rose); color: var(--ink); font-size: .87rem; line-height: 1.5; }
+.lf-limit b { margin-right: .3rem; color: var(--red); font: 700 .72rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.page:has(.lesson-frame:not([hidden])) .mast { padding-bottom: .85rem; }
+
+/* ---- Step strip of the circuit studio ---- */
+.lesson-path { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .85rem; padding: .45rem 0; }
+.lesson-path button {
+  display: inline-flex; align-items: center; gap: .45rem; min-height: 2.2rem; padding: .28rem .8rem .28rem .4rem;
+  border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--navy);
+  font: 650 .84rem/1.2 var(--sans); cursor: pointer;
+}
+.lesson-path button b {
+  display: grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%;
+  background: var(--rail); color: var(--navy); font: 700 .74rem/1 var(--mono);
+}
+.lesson-path button[data-state=done] { border-color: #9db8dd; background: var(--light); }
+.lesson-path button[data-state=done] b { background: var(--blue); color: #fff; }
+.lesson-path button[data-state=next] { border-color: var(--red); }
+.lesson-path button[data-state=next] b { background: var(--red); color: #fff; }
+.lesson-path button:hover { border-color: var(--blue); }
+@media (min-width: 801px) {
+  .lesson-path {
+    position: sticky; top: 0; z-index: 3; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter);
+    background: rgb(250 251 253 / 94%); border-bottom: 1px solid var(--line); backdrop-filter: blur(4px);
+  }
+  /* Anything scrolled to the top of the circuit studio must clear the sticky strip. */
+  html:has(#unitary-lab:not([hidden]) .lesson-path) { scroll-padding-top: 4.25rem; }
+}
+
+/* ---- Predict before running ---- */
+.predict-card { align-items: center; border-inline-start-color: var(--red); }
+#exercise .question-label { margin: .55rem 0 0; color: var(--muted); font: 650 .78rem/1.4 var(--sans); letter-spacing: .02em; }
+#predict-form { display: grid; gap: .45rem; min-width: 0; }
+#predict-label { color: var(--navy); font: 650 .9rem/1.4 var(--sans); }
+#predict-wrap :is(select, input) {
+  width: 100%; min-height: 2.3rem; padding: .35rem .5rem; border: 1px solid var(--control); border-radius: 5px;
+  background: #fff; color: var(--navy); font: .95rem var(--mono);
+}
+#predict-wrap :is(select, input):disabled { background: var(--light); opacity: 1; }
+.predict-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.predict-actions button, .explain-actions > button, #explain-change {
+  min-height: 2.25rem; padding: .4rem .75rem; border: 1px solid var(--control); border-radius: 5px;
+  background: #fff; color: var(--navy); font: 650 .87rem var(--sans); cursor: pointer;
+}
+.predict-actions .primary { margin: 0; background: var(--blue); border-color: var(--blue); color: #fff; }
+.predict-actions button:hover, .explain-actions > button:hover, #explain-change:hover { border-color: var(--blue); background: var(--light); color: var(--navy); }
+.predict-actions .primary:hover { background: var(--deep-blue); color: #fff; }
+#predict-status { color: var(--deep-blue); font-size: .85rem; line-height: 1.45; }
+
+/* ---- The four stages of a quantum algorithm, tied to the timeline ---- */
+.workflow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin: .9rem 0 0; padding: 0; list-style: none; counter-reset: wf; }
+.workflow::before {
+  content: "Workflow of a quantum algorithm"; grid-column: 1 / -1;
+  color: var(--muted); font: 650 .7rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+}
+.workflow li {
+  counter-increment: wf; min-width: 0; padding: .45rem .6rem; border: 1px solid var(--line); border-top: 3px solid var(--line);
+  background: #fff; color: var(--muted); font-size: .8rem; line-height: 1.4;
+}
+.workflow li b { display: block; color: var(--navy); font-size: .84rem; }
+.workflow li b::before { content: counter(wf) " · "; }
+.workflow li[data-state=done] { border-top-color: var(--blue); }
+.workflow li[data-state=current] { border-top-color: var(--red); background: var(--rose); color: var(--ink); }
+.workflow li[data-state=next] { border-top: 3px dashed var(--red); }
+
+/* ---- Shots at this step, told apart from the whole-circuit run ---- */
+.step-shots-note { margin: .45rem 0 0; max-width: 70ch; color: var(--muted); font-size: .8rem; line-height: 1.45; }
+
+/* ---- One wire versus the whole register ---- */
+.wire-strip { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .6rem; }
+.wire-strip button {
+  min-height: 1.9rem; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: 4px;
+  background: #fff; color: var(--navy); font: 600 .76rem/1.2 var(--mono); cursor: pointer;
+}
+.wire-strip button[data-mixed=true] { border-color: #e3a9b3; background: var(--rose); }
+.wire-strip button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--blue); }
+.sphere-bridge {
+  margin: 16px 0 0; padding: .8rem 1.1rem .95rem; border: 1px solid var(--line); border-inline-start: 4px solid var(--red);
+  border-radius: var(--radius); background: #fff; box-shadow: var(--lift);
+}
+.sphere-bridge .eyebrow { color: var(--red); }
+.sphere-reading { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: auto auto; gap: .15rem 1.4rem; margin: .35rem 0 0; }
+.sphere-reading:has(dt:nth-of-type(2):last-of-type) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sphere-reading dt { color: var(--navy); font: 700 .8rem/1.4 var(--sans); }
+.sphere-reading dd { margin: 0; color: var(--ink); font-size: .86rem; line-height: 1.5; }
+
+/* ---- Explain after running ---- */
+.explain-card {
+  margin: 0 0 1.2rem; padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-inline-start: 4px solid var(--blue);
+  border-radius: var(--radius); background: linear-gradient(115deg, var(--light), #fff 70%); box-shadow: var(--lift);
+}
+.explain-card h2 { margin: .2rem 0 .5rem; font: 500 clamp(1.3rem, 2vw, 1.7rem)/1.2 var(--serif); }
+.explain-card p { max-width: 82ch; margin: .45rem 0; line-height: 1.6; }
+#explain-verdict { color: var(--navy); font-weight: 600; }
+#explain-verdict[data-state=waiting] { color: var(--muted); font-weight: 400; }
+#explain-verdict[data-state=differs] { color: var(--red); }
+.explain-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem 1rem; margin: .6rem 0; }
+.explain-actions details { flex: 1 1 18rem; min-width: 0; }
+.explain-actions summary { display: flex; align-items: center; min-height: 2.25rem; color: var(--deep-blue); font-weight: 650; cursor: pointer; }
+.explain-actions summary::before { content: "▸"; margin-right: .4rem; color: var(--blue); }
+.explain-actions details[open] summary::before { content: "▾"; }
+#explain-next { padding: .6rem .8rem; border-left: 3px solid var(--red); background: var(--rose); }
+#explain-change { margin-left: .4rem; }
+
+/* ---- Circuit matrix ---- */
+#unitary-view { margin: 10px 20px 16px; overflow: auto; }
+#unitary-view table { width: auto; min-width: 60%; }
+#unitary-view :is(td, th) { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1180px) {
+  .lf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lf-cell:nth-child(3) { border-inline-start: 0; }
+  .lf-cell:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
+@media (max-width: 800px) {
+  .workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #unitary-lab :is(.sphere-bridge) { padding: .7rem .85rem; }
+}
+@media (max-width: 640px) {
+  .lf-grid { grid-template-columns: minmax(0, 1fr); }
+  .lf-cell { border-inline-start: 0; border-top: 1px solid var(--line); }
+  .lf-cell:first-child { border-top: 0; }
+  .lf-words { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lf-words dd { margin-bottom: .45rem; }
+  .lesson-path button { padding-right: .6rem; font-size: .78rem; }
+  .wire-strip, .sphere-help { grid-column: 1 / -1; }
+  .sphere-reading, .sphere-reading:has(dt:nth-of-type(2):last-of-type) { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
+  .sphere-reading dt { margin-top: .45rem; }
+  .explain-card { padding: .9rem; }
+  #explain-change { margin: .4rem 0 0; }
+}
+@media (pointer: coarse) {
+  .lesson-path button, .wire-strip button, .predict-actions button, #explain-change, .explain-actions > button, .lf-show, #explain-show { min-height: 2.75rem; }
+}
+@media (forced-colors: active) {
+  .lesson-path button[data-state=next], .workflow li[data-state=current] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
