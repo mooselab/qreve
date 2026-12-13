@@ -235,9 +235,18 @@ function learningPath(item){
     const a=document.createElement("a");a.href=addressOf(sibling);a.textContent=dir+": "+(sibling.short||sibling.title);bar.append(a);
   }
 }
+const libraryModules=["Foundations","Quantum algorithms","Quantum noise","Quantum error correction","Software engineering","Optimization","Machine learning","Open circuits"].filter(m=>library.some(l=>moduleOf(l)===m));
+function buildQuickIndex(){
+  for(const name of libraryModules){
+    const entry=library.find(l=>name==="Software engineering"?l.key==="assertions":moduleOf(l)===name);
+    const a=document.createElement("a");
+    a.href=addressOf(entry);a.textContent=name;
+    $("module-links").append(a);
+  }
+}
+buildQuickIndex();
 function paintLibrary(){
-  const modules=["Foundations","Quantum algorithms","Quantum noise","Quantum error correction","Software engineering","Optimization","Machine learning","Open circuits"].filter(m=>library.some(l=>moduleOf(l)===m));
-  $("lab-module").replaceChildren(...options(modules));$("lab-module").value=moduleOf(lesson);
+  $("lab-module").replaceChildren(...options(libraryModules));$("lab-module").value=moduleOf(lesson);
   $("library").replaceChildren(...library.filter(item=>moduleOf(item)===moduleOf(lesson)).map(item=>{
     const b=document.createElement("button");b.textContent=item.short||item.title;
     b.onclick=()=>visit(item);b.setAttribute("aria-current",item.key===lesson.key);return b;
@@ -251,7 +260,16 @@ document.querySelector('nav a[href="#workspace"]').onclick=e=>{
   if(lesson?.course||lesson?.method||lesson?.optimizer){visit(blank);circuitHost().scrollIntoView({block:"center"});}
   else{$("workspace").scrollIntoView({block:"start"});markNav("#workspace");}
 };
-document.querySelector('a.brand[href="#workspace"]').onclick=e=>{e.preventDefault();$("workspace").scrollIntoView({block:"start"});};
+const homeLink=document.querySelector("a.mq-brand");
+const publicHome=homeLink.href;
+if(location.origin!==homeLink.origin)homeLink.href=location.pathname;
+homeLink.onclick=e=>{
+  if(e.button||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  e.preventDefault();
+  // Keep this tab's notes and imported circuit when returning home.
+  if(location.href!==homeLink.href)history.pushState(null,"",homeLink.href);
+  openLabLink();markNav();window.scrollTo(0,0);
+};
 $("back-to-trace").onclick=()=>{selectLesson(lesson.parentLab);$("optimizer-panel").scrollIntoView({block:"start"})};
 function buildInput(){
   elText("input-error","");const input=lesson.input;if(!input)return;
@@ -659,6 +677,60 @@ $("checkpoint").onclick=()=>{stop();go(lesson.at);circuitHost().scrollIntoView({
 $("unitary").ontoggle=drawUnitary;$("density").ontoggle=drawMatrix;$("component").onchange=drawMatrix;$("history").ontoggle=drawHistory;
 $("history-rows").onclick=e=>{const b=e.target.closest("button");if(b){stop();go(+b.dataset.step)}};
 document.querySelector('a.journal-link[href="#class-journal"]').onclick=e=>{e.preventDefault();$("class-journal").scrollIntoView({block:"start"});};
+function setupFeedback(){
+  const dialog=$("feedback-dialog"),form=$("feedback-form"),fields=form.elements;
+  const status=$("feedback-status"),manual=$("feedback-manual"),to=$("feedback-to").textContent;
+  let page;
+  $("open-feedback").onclick=()=>{
+    // Only share the public lesson, never a local path, file name or custom input.
+    const item=library.find(l=>l.key===lesson.key);
+    const local=lesson.key==="upload"||lesson.key.startsWith("notebook-");
+    $("feedback-activity").textContent=local?"Open circuits / Local circuit":
+      moduleOf(item)+" / "+(item.short||item.title);
+    page=publicHome+addressOf(local?blank:item);
+    dialog.showModal();
+  };
+  $("feedback-close").onclick=()=>dialog.close();
+  function clearStatus(){
+    status.textContent="";manual.hidden=true;manual.value="";
+  }
+  dialog.onclose=()=>{form.reset();clearStatus();};
+  form.oninput=e=>{e.target.setCustomValidity("");clearStatus();};
+  function draft(){
+    for(const field of form.querySelectorAll("[required]")){
+      field.setCustomValidity(field.value&&!field.value.trim()?"Please enter a value.":"");
+    }
+    if(!form.reportValidity())return;
+    const value=name=>fields.namedItem(name).value.trim();
+    const subject="[QReve] "+value("subject");
+    const body=[
+      "Full name: "+value("fullname"),"Email: "+value("email"),
+      "Institution: "+value("institution"),"Role: "+value("role"),"",
+      "Feedback type: "+value("category"),"Activity: "+$("feedback-activity").textContent,
+      "Page: "+page,"",value("message")
+    ].join("\n").replace(/\r?\n/g,"\r\n");
+    return {subject,body};
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const mail=draft();if(!mail)return;
+    status.textContent="Send the draft in your email app. If it did not open, use Copy feedback and paste into a new email.";
+    location.href="mailto:"+to+"?subject="+encodeURIComponent(mail.subject)+"&body="+encodeURIComponent(mail.body);
+  };
+  $("feedback-copy").onclick=async()=>{
+    const mail=draft();if(!mail)return;
+    const text="To: "+to+"\r\nSubject: "+mail.subject+"\r\n\r\n"+mail.body;
+    try{
+      await navigator.clipboard.writeText(text);
+      status.textContent="Copied. Paste into a new email and send it to "+to+".";
+    }catch{
+      if(!dialog.open)return;
+      status.textContent="Copy the text below and send it from your email app.";
+      manual.value=text;manual.hidden=false;manual.focus();manual.select();
+    }
+  };
+}
+setupFeedback();
 for(const [link,target] of [['nav a[href="#analysis"]',"analysis"],['nav a[href="#history"]',"history"]]){
   document.querySelector(link).onclick=e=>{
     e.preventDefault();if(target==="history")$("history").open=true;
@@ -666,6 +738,7 @@ for(const [link,target] of [['nav a[href="#analysis"]',"analysis"],['nav a[href=
   };
 }
 function markNav(chosen){
+  $("quick-index").hidden=!!location.hash||lesson!==library[0];
   const circuit=lesson&&!lesson.course&&!lesson.method&&!lesson.optimizer;
   const dest=chosen||(location.hash.startsWith("#lab=")||location.hash==="#imported"||!location.hash?"#workspace":location.hash);
   for(const a of document.querySelectorAll("nav a"))a.classList.toggle("active",!!circuit&&a.hash===dest);
@@ -714,8 +787,12 @@ function openLabLink(){
   return true;
 }
 window.addEventListener("hashchange",()=>{
-  if(openLabLink())$("lesson-page").scrollIntoView({block:"start"});
+  const opened=openLabLink();
   markNav();
+  if(opened){
+    const target=location.hash==="#lab=qubit"?document.querySelector(".mast"):$("lesson-page");
+    target.scrollIntoView({block:"start"});
+  }
 });
 $("shots").onchange=drawSamples;$("resample").onclick=()=>{cache.clear();drawSamples()};
 $("import").onclick=()=>$("file").click();$("file").onchange=async()=>{

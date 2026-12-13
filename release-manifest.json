@@ -94,8 +94,8 @@
       "bytes": 84031
     },
     "getting-started.css": {
-      "sha256": "fdd904400bfc19ccb2fda6a964135d152cc4d473c68b0e7bef6f311713211e38",
-      "bytes": 3170
+      "sha256": "e6a50fd00cc5628247aaed6c99c12c2738bfeb2bf91c0ff8efd3ea73ebd26b94",
+      "bytes": 6492
     },
     "getting-started.js": {
       "sha256": "b5d2cdf04df3d2a6a421e3fff12abaa5b932c86423ef98ba3452864d5621bcd0",
@@ -106,8 +106,8 @@
       "bytes": 13993
     },
     "index.html": {
-      "sha256": "c01b6f67c4282c009f348edadc333e22f495aea28192b1e95e3b8e8a61aa5530",
-      "bytes": 101946
+      "sha256": "c53e33ba509f72393ebdae9b638a2d906eb7d398eb9dd491c63f8d8715560cf1",
+      "bytes": 104379
     },
     "katex-local.css": {
       "sha256": "e4d6519bfbc1a66a1160f8d78f5a5ca7a2d20658ddf339816ca8b3ca5e7fd2fd",
@@ -374,8 +374,8 @@
       "bytes": 14999
     },
     "studio.js": {
-      "sha256": "e75d096020c1d75bca02484c5ce9d4f5997fa8b88d01e23c002670f80a12b445",
-      "bytes": 58404
+      "sha256": "a7f897108c1f5b3e116a8b10d1af2c9867d15eabb1b105444a50c84191fe4747",
+      "bytes": 61712
     },
     "teaching.css": {
       "sha256": "32386fe7fb3e4597b428ae803b24d387f0c7781641ac0e7c7f6965f03f2476fb",
