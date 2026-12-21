@@ -203,6 +203,8 @@ const Foundation = (() => {
   // A matrix entry or amplitude within 1e-12 of zero is floating-point residue: print 0.
   const exact = x => Math.abs(x)<=1e-12 ? 0 : x;
   const complex = ([r,i]) => K.format.complex(exact(r),exact(i));
+  // Keep matrix and amplitude indices intact; only the labels read q0 first.
+  const basisLabels = n => Array.from({length:2**n},(_,i)=>K.display.bits(i,n));
   const ket = v => "["+pairs(v).map(complex).join(", ")+"]ᵀ";
   const matrix = m => {const D=Math.round(Math.sqrt(m.length));return Array.from({length:D},(_,r)=>"[ "+m.slice(r*D,r*D+D).map(complex).join(" , ")+" ]").join("\n");};
   const pct = p => fmt(100*clamp(p))+"%";
@@ -359,7 +361,7 @@ const Foundation = (() => {
       ["Squared magnitude",()=>M.row(M.power(M.row(M.op("|"),M.id("a"),M.op("+"),M.id("b"),M.id("i",true),M.op("|")),M.num(2)),M.op("="),M.power(M.id("a"),M.num(2)),M.op("+"),M.power(M.id("b"),M.num(2))),"For real a and b, this gives the probability weight of the amplitude a + bi. A normalized qubit satisfies |α|² + |β|² = 1."]
     ]);
     definitions.append(p(
-      "A statevector is a column of complex amplitudes, one per possible bit string. A pure register of n qubits has 2ⁿ entries. Read displayed bits left to right as q0, q1, and so on. The two-qubit matrix columns follow the labelled order 00, 10, 01, 11. Squaring each magnitude gives its measurement probability, but probabilities alone discard the relative phases.",
+      "A statevector is a column of complex amplitudes, one per possible bit string. A pure register of n qubits has 2ⁿ entries. Read displayed bits left to right as q0, q1, and so on. The two-qubit matrix columns follow the labelled order "+basisLabels(2).join(", ")+". Squaring each magnitude gives its measurement probability, but probabilities alone discard the relative phases.",
     ),p("Removing coherence means preparing 0 or 1 at random with the same Z probabilities. It averages states, not amplitudes. At the equator this puts the point at the center; at a pole nothing changes."));
     const notes={
       start:"Nothing yet. Move a slider or press a button, then read this line.",
@@ -424,7 +426,7 @@ const Foundation = (() => {
     notice.setAttribute("role","status");card.append(notice);
     const panel=el("section","fd-run");panel.setAttribute("aria-label","Measurement results");panel.setAttribute("aria-live","polite");card.append(panel);
     const wires=()=>Array.from({length:n},(_,q)=>q);
-    const basisKets=()=>Array.from({length:2**n},(_,i)=>K.display.bits(i,n));
+    const outcomeLabels=(b,k)=>basisLabels(k).map(bits=>"|"+[...bits].map(bit=>outcomes[b][bit]).join(b==="Y"?", ":"")+"⟩");
     // A two-wire gate dropped on wire q takes the other wire as its control (or partner).
     const wiresFor=(name,q)=>twoWire(name)?[n===2?1-q:controlWire===q?(q+1)%n:controlWire,q]:[q];
     const gateLabel=g=>(!twoWire(g.name)?g.name+(n>1?"(q"+g.q[0]+")":""):
@@ -566,7 +568,8 @@ const Foundation = (() => {
       numeric.replaceChildren(el("h4","",parameterized(g.name)?"Matrix at this angle":"Gate matrix"),equation(M.matrix(entries),g.name.toUpperCase()+" matrix, rows "+entries.map(r=>r.join(", ")).join("; ")));
       numeric.dataset.gateMatrix=JSON.stringify(m.u);numeric.dataset.gateAngle=String(g.a??"");numeric.dataset.gateName=g.name;
       matrixChecks.textContent="";QuantumMath.setText(matrixChecks,"Unitary: U†U = I "+(m.unitary?"✓":"✗")+" · Hermitian: U† = U "+(m.hermitian?"yes":"no"));
-      matrixNote.textContent=size===1?"Rows and columns: |0⟩, |1⟩ on the selected wire. This is the local 2 × 2 gate; other wires are unchanged.":"Rows and columns: |00⟩, |10⟩, |01⟩, |11⟩. Read each label from left to right: "+ordered.map(q=>"q"+q).join(", ")+". Other wires are unchanged.";
+      const axes="Rows and columns: "+outcomeLabels("Z",size).join(", ");
+      matrixNote.textContent=axes+(size===1?" on the selected wire. This is the local 2 × 2 gate; other wires are unchanged.":". Read each label from left to right: "+ordered.map(q=>"q"+q).join(", ")+". Other wires are unchanged.");
       showSymbolicMatrix(symbolic,{...g,q:qs});
     }
     function showSymbolicMatrix(host,g){
@@ -605,7 +608,6 @@ const Foundation = (() => {
       }
       const frame=el("div","fd-hist-frame");frame.append(axis,plotBox);figure.append(frame,legend);if(labels.length>32)figure.append(p("Chart: 32 most probable outcomes. The table includes every outcome."));return figure;
     }
-    const outcomeLabels=(b,k)=>Array.from({length:2**k},(_,i)=>"|"+Array.from({length:k},(_,j)=>outcomes[b][(i>>j)&1]).join(k>1&&b==="Y"?", ":"")+"⟩");
     function drawRun() {
       const shots=shotCount(),count=program.length,gates=count+" gate"+(count===1?"":"s"),read=n===1?"read":"every wire read";
       panel.dataset.state=run?"done":running?"running":"waiting";
@@ -638,6 +640,7 @@ const Foundation = (() => {
       const layout=el("div","fd-run-grid");layout.append(histogram(labels,run.counts,run.odds,stats.shots),table);
       panel.replaceChildren(el("p","fd-run-kicker","Measurement"),title,layout,numbers,meaning,again.parentElement);
     }
+    const basisTex=basisLabels(2).map(bits=>"|"+bits+"\\rangle").join(",");
     const seq=readout(ui.results,"Circuit in time order"), multiplication=readout(ui.results,"Column update: U × input = output"),
       truth=readout(ui.results,"From truth table to matrix"), matrices=readout(ui.results,"Matrix check"),
       verdict=readout(ui.results,"Two different tests"), length=readout(ui.results,"Length is preserved"), spheres=readout(ui.results,"What the spheres show");
@@ -646,7 +649,7 @@ const Foundation = (() => {
       p(String.raw`The phase gate \(S=\operatorname{diag}(1,\mathrm{i})\) leaves \(|0\rangle\) alone and multiplies the amplitude of \(|1\rangle\) by \(\mathrm{i}\).`),
       p(String.raw`A gate's matrix can be read off its truth table: the outputs for \(|0\rangle\) and \(|1\rangle\) are its two columns. Writing \(|\mathrm{out}(b)\rangle=U|b\rangle\),`),
       workedEquation(String.raw`U=|\mathrm{out}(0)\rangle\langle0|+|\mathrm{out}(1)\rangle\langle1|`,"The two output columns reconstruct U as a sum of outer products"),
-      p(String.raw`With two wires there are four basis states, \(|00\rangle,|01\rangle,|10\rangle,|11\rangle\), ordered as \(q_1q_0\). A two-qubit gate is therefore a \(4\times4\) matrix.`),
+      p(String.raw`Read each two-qubit label from left to right as \(q_0q_1\). For example, \(|10\rangle\) means \(q_0=1\) and \(q_1=0\). The amplitudes and the rows and columns of the \(4\times4\) gate matrix follow the same order: \(${basisTex}\).`),
       p(String.raw`A unitary gate can be undone by applying \(U^{\dagger}\). It also preserves the statevector's length, so probabilities still add to one:`),
       workedEquation(String.raw`U^{\dagger}U=I\qquad\|U|\psi\rangle\|^2=\langle\psi|U^{\dagger}U|\psi\rangle=1`,"Unitary gates preserve a normalized state's squared length"),
       p(String.raw`CX (CNOT) flips its target only when its control is \(|1\rangle\). Starting from \(|00\rangle\), an \(H\) on the control followed by CX creates a Bell pair. The joint state is pure, but both local Bloch arrows shrink to the centre.`));
@@ -700,7 +703,8 @@ const Foundation = (() => {
       inv.disabled=!editing||!index||program.length>=limit;del.disabled=!editing||!index;
       undo.disabled=!editing||!history.length;reset.disabled=!editing||!program.length;
       showInspector();
-      const norm2=v=>fmt(K.probabilities(v).reduce((sum,x)=>sum+x,0)), order=n===1?"":"Amplitude order: "+basisKets().join(", ")+" (left to right within each label: q0 q1).\n";
+      const labels=basisLabels(n);
+      const norm2=v=>fmt(K.probabilities(v).reduce((sum,x)=>sum+x,0)), order=n===1?"":"Amplitude order: "+labels.join(", ")+" (left to right within each label: q0 q1).\n";
       if (!index) {multiplication(order+"Initial column "+ket(current));truth("Place or select a gate to read its columns.");matrices("Place or select a gate to inspect its matrix.");verdict("No gate applied.");length("The initial column has squared length "+norm2(current)+".");return;}
       const g=program[index-1], name=gateLabel(g), m=audit(g.name,g.q,n,g.a), column=c=>Array.from({length:m.size},(_,r)=>m.u[r*m.size+c]);
       // A basis state mapped to one basis state is written as a ket, otherwise as a column. The
@@ -711,12 +715,12 @@ const Foundation = (() => {
         const [[re,im],j]=hits[0], negative=complex([re,im]).startsWith("−");
         let factor=complex(negative?[-re,-im]:[re,im]);
         if (factor.includes(" + ")||factor.includes(" − ")) factor="("+factor+")";
-        return (negative?"−":"")+(factor==="1"?"":factor)+"|"+basisKets()[j]+"⟩";
+        return (negative?"−":"")+(factor==="1"?"":factor)+"|"+labels[j]+"⟩";
       };
       multiplication(order+matrix(m.u)+"\n× "+ket(states.at(-2))+" = "+ket(current));
       truth(n===1?
         g.name+"|0⟩ = ["+complex(m.u[0])+", "+complex(m.u[2])+"]ᵀ   ·   "+g.name+"|1⟩ = ["+complex(m.u[1])+", "+complex(m.u[3])+"]ᵀ\nThese outputs are the two columns of "+g.name+".":
-        basisKets().map((bits,c)=>name+"|"+bits+"⟩ = "+image(column(c))).join("\n")+"\nThese outputs are the four columns of the matrix.");
+        labels.map((bits,c)=>name+"|"+bits+"⟩ = "+image(column(c))).join("\n")+"\nThese outputs are the four columns of the matrix.");
       length("Squared length before "+name+": "+norm2(states.at(-2))+"   →   after: "+norm2(current)+". Probabilities still add to 1.");
       const checks=el("div"),M=QuantumMath,toRows=values=>Array.from({length:m.size},(_,r)=>values.slice(r*m.size,(r+1)*m.size).map(complex));
       checks.append(equation(M.row(M.dagger("U"),M.op("="),M.matrix(toRows(m.dagger))),"Adjoint matrix"),

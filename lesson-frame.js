@@ -9,6 +9,8 @@
 const LessonFrame = (() => {
   const F = (why, action, watch, means, limit, next) =>
     ({why, do:action, watch, means, limit, ...(next ? {next} : {})});
+  const groverAction = targets =>
+    `The built search marks ${targets}. Pause after “Phase inversion 1” and after “Inversion about the mean 1”, then run shots.`;
   const frames = {
     qubit: F(
       "Every circuit manipulates amplitudes. First learn which changes to one qubit a measurement can see, and which are only bookkeeping.",
@@ -98,9 +100,9 @@ const LessonFrame = (() => {
       "Switch the oracle style to kickback (CNOTs onto a |−⟩ target, as in the Deutsch circuit) and compare the two circuits."),
     grover: F(
       "Search with a quadratic speed-up, and the standard example of amplitude amplification.",
-      "The built search marks 11. Pause after “Phase inversion 1” and after “Inversion about the mean 1”, then run shots.",
-      "The amplitude bars and their mean in the joint state, and P(target) in the metric line.",
-      "Phase inversion flips one bar below zero without changing any probability. Inversion about the mean turns that sign into probability: one marked item among four is found with certainty.",
+      groverAction("11"),
+      "Track the probability of measuring a marked string in the metric line. With two or three address bits, also watch the amplitude bars and their mean in the joint state.",
+      "Phase inversion flips the sign of each marked amplitude without changing any probability. The first inversion about the mean makes marked strings more likely: one marked item among four is found with certainty.",
       "Ideal gates and 2 to 6 address bits. Most searches peak below 100%, and too many rounds make the result worse.",
       "Search for 010 among eight items and find the number of rounds that passes 90%. Then mark two strings: 010,101."),
     simon: F(
@@ -290,8 +292,8 @@ const LessonFrame = (() => {
       "Set β to −22.5° and predict the expected cut."),
     "qubo-ising": F(
       "Binary optimization chooses yes/no decisions to minimize a cost or maximize a reward. QUBO and Ising are two equivalent ways to write that score, not two different optimization algorithms.",
-      "Choose an example, edit its coefficients, and select a bitstring. Follow the conversion from binary variables to spin values and compare the two scores in the table.",
-      "The selected assignment has the same score in both representations. The minimum and maximum rows identify the best answers for the chosen direction.",
+      "In section 04, choose the number of devices. Press “Next assignment” twice to compare two channel assignments, then “Run to completion” to find the best ones.",
+      "Add the fixed weights of the solid blue edges in the graph. The QUBO and Ising energies both equal the negative of that sum, so the largest cut gives the lowest energy.",
       "Replacing each bit x by (1-z)/2 changes the coefficients but not the score of any assignment. Keep the constant offset when comparing energies.",
       "Exact enumeration of a small classical objective. No quantum optimizer or shot sampling runs on this page; VQE and QAOA show the next steps."),
     "train-vqe": F(
@@ -498,11 +500,21 @@ const LessonFrame = (() => {
   const toolTerms = key => tools.filter(word => !own(key).includes(word)).map(word => [word,glossary[word]]);
   const labels = [["why","Why learn this"],["do","Do this first"],["watch","Where to look"],["means","What it tells you"]];
   const HELD = "Shown after you run this circuit; compare the explanation with the measured results.";
-  const get = key => Object.hasOwn(frames, key) ? frames[key] : imported;
+  function get(key, lesson) {
+    const frame = Object.hasOwn(frames, key) ? frames[key] : imported;
+    if (key !== "grover" || !lesson) return frame;
+    // The built input can also come from a link, with spaces around the commas.
+    const targets = lesson.input.value.split(",").map(word => word.trim());
+    if (lesson.stages.length > 1) return {...frame, do:groverAction(targets.join(", "))};
+    return {...frame,
+      do:`Target${targets.length === 1 ? "" : "s"}: ${targets.join(", ")}. With 0 rounds, pause at “${lesson.stages[0].title}” and run shots for a baseline.`,
+      watch:"Compare the exact address probabilities with the recorded counts in “Run this circuit”.",
+      means:"With no oracle call, every address is equally likely. Differences in the counts come from sampling."};
+  }
   let preference = null;
   // `circuit` is true when the page shows the circuit studio: its words are defined too.
-  function render(host, key, circuit) {
-    const frame = get(key), doc = host.ownerDocument;
+  function render(host, key, circuit, lesson) {
+    const frame = get(key, lesson), doc = host.ownerDocument;
     const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined) {if(typeof QuantumMath!=="undefined")QuantumMath.setText(n,text);else n.textContent=text;} return n; };
     const narrow = typeof doc.defaultView.matchMedia === "function" && doc.defaultView.matchMedia("(max-width: 640px)").matches;
     const body = el("details", "lf-body"), summary = el("summary", "", "Lesson overview");

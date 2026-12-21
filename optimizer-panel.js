@@ -516,7 +516,7 @@ function problemPicture(key,spec){
   if(key==="vqe")show();
   return {panel,show};
 }
-function instanceEditor(key,config,spec,apply,onDraft=()=>{}){
+function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
   const box=el("details",undefined,"hw-model instance-editor");box.open=key==="qaoa"||key==="vqe";
   box.append(el("summary","Define your "+({qaoa:"problem variables",vqe:"spins and Hamiltonian",classifier:"labeled dataset",kernel:"labeled dataset"})[key]));
   const form=el("form"),wrap=el("div",undefined,"instance-fields");let read,onEdit=()=>{};
@@ -640,6 +640,9 @@ function instanceEditor(key,config,spec,apply,onDraft=()=>{}){
     read=()=>{const data={train:decode(train.value),held:decode(held.value)};return {example:config.example,data:raw?Optimization.parcelData(data):data};};
     form.append(el("p",raw?"Separate parcels with commas, for example: 1 0, 8 1. Use 0-10 kg, both training classes, and no repeated masses across or within the splits. Known toy labels: below 5 kg is 0; otherwise 1.":"Legacy radians are preserved exactly; this editor does not infer masses from angles.","hw-intro"));
   }
+  // Compare parsed values, not the raw text: retyping a weight or adding spaces
+  // must not turn a textbook graph into a custom one with different defaults.
+  const builtProblem=key==="qaoa"?JSON.stringify(read().problem):null;
   const go=el("button","Build my instance");go.type="submit";
   const status=el("output");status.setAttribute("role","status");
   const textbook=Optimization.examples(key).some(e=>e.id===config.example)?config.example:Optimization.examples(key)[0].id;
@@ -650,7 +653,20 @@ function instanceEditor(key,config,spec,apply,onDraft=()=>{}){
     catch(err){go.disabled=true;status.textContent=err.message;status.dataset.invalid="true";}
   }
   form.oninput=form.onchange=e=>{onEdit(e);validate()};
-  form.onsubmit=e=>{e.preventDefault();try{const next=read();Optimization.spec(key,next);apply(next);}catch(err){status.textContent=err.message;}};
+  form.onsubmit=e=>{
+    e.preventDefault();
+    try{
+      const next=read();
+      if(key==="qaoa"&&JSON.stringify(next.problem)===builtProblem){
+        delete box.dataset.draft;
+        status.textContent="Same problem. Kept the starting angles and learning rate.";
+        rebuild();
+        return;
+      }
+      Optimization.spec(key,next);
+      apply(next);
+    }catch(err){status.textContent=err.message;}
+  };
   box.append(form);return box;
 }
 function render(root,key,onInspect,onContext){
@@ -793,10 +809,16 @@ function render(root,key,onInspect,onContext){
     const picture=key==="qaoa"||key==="vqe"?problemPicture(key,spec):null;
     const design=el("div",undefined,"hw-problem-design"),pending=el("p",undefined,"hw-draft-warning");pending.hidden=true;pending.setAttribute("role","status");
     let rows=[],selected=0,draftPending=false;
-    const editor=instanceEditor(key,config,spec,next=>{binding.config=next;mountExperiment()},()=>{
-      draftPending=true;next.disabled=run.disabled=reset.disabled=round.disabled=true;
-      for(const f of [...starts,rate,...pickers.querySelectorAll("[data-hybrid-layers], [data-hybrid-ansatz]")])f.disabled=true;
-      pending.hidden=false;pending.textContent="You have unbuilt problem edits. "+(key==="vqe"?"The diagram and calculations":"The diagram and results below")+" still describe the last built instance. Build my instance to synchronize everything and restart the optimizer.";
+    function setDraft(dirty){
+      draftPending=dirty;next.disabled=run.disabled=reset.disabled=round.disabled=dirty;
+      for(const f of [...starts,rate,...pickers.querySelectorAll("[data-hybrid-layers], [data-hybrid-ansatz]")])f.disabled=dirty;
+      pending.hidden=!dirty;
+    }
+    pending.textContent="You have unbuilt problem edits. "+(key==="vqe"?"The diagram and calculations":"The diagram and results below")+" still describe the last built instance. Build my instance to synchronize everything and restart the optimizer.";
+    const editor=instanceEditor(key,config,spec,{
+      apply(next){binding.config=next;mountExperiment()},
+      onDraft(){setDraft(true)},
+      rebuild(){setDraft(false);execute(restart)}
     });
     if(picture)design.append(editor,picture.panel);
     const help=el("div",undefined,"hw-help");if(!picture&&!isML)help.append(editor);help.append(model,settingsBox);

@@ -134,7 +134,7 @@ function selectLesson(l){
   const dedicated=!!(l.method||l.optimizer||l.course);
   $("course-panel").replaceChildren();$("course-panel").hidden=!l.course;
   $("unitary-lab").hidden=dedicated;$("mitigation-panel").hidden=!l.method;$("optimizer-panel").hidden=!l.optimizer;
-  learningPath(l);LessonFrame.render($("lesson-frame"),l.key,!dedicated);importNotes(l);
+  learningPath(l);LessonFrame.render($("lesson-frame"),l.key,!dedicated,l);importNotes(l);
   if(MLTeaching.supports(l.key))MLTeaching.render($("lesson-frame"),l.key);
   if(QecTeaching.supports(l.key)||l.key==="majority-voting"||["train-classifier","train-kernel"].includes(l.key))$("lesson-frame").hidden=true;
   $("back-to-trace").hidden=!l.parentLab;
@@ -534,7 +534,7 @@ function outcomeMeaning(bits){
   return lesson.meaning(bits)||"";
 }
 function paintExplain(){
-  const r=journey.result,frame=LessonFrame.get(lesson.key),verdict=$("explain-verdict");
+  const r=journey.result,frame=LessonFrame.get(lesson.key,lesson),verdict=$("explain-verdict");
   if(!r){
     verdict.dataset.state="waiting";
     verdict.textContent="Run the circuit above to compare its exact probabilities with recorded counts.";
