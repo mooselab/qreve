@@ -57,6 +57,18 @@
   }
   // Dropping a gate's target on one of its control wires exchanges that control and the target.
   const retarget = (q, wire) => [...q.slice(0, -1).map(c => c === wire ? q[q.length - 1] : c), wire];
+  // Dragging an endpoint rewires just that operand. The connector moves both
+  // wires together; dropping the target onto the control still reverses CX.
+  function moveWires(q, wire, part, n, distance) {
+    if(q.length!==2 || !part || part==="target")return retarget(q,wire);
+    const [a,b]=q;
+    if(part==="first")return wire===b?[b,a]:[wire,b];
+    const low=Math.min(a,b),high=Math.max(a,b);
+    const shift=Math.max(-low,Math.min(n-1-high,Math.round(distance)));
+    // A short drag from the link to the control is the original flip gesture.
+    if(wire===a&&(!shift||Math.abs(distance)<0.75))return [b,a];
+    return [a+shift,b+shift];
+  }
   // CZ and CP act alike on both wires (only |11⟩ gets a phase): no direction arrow, and putting the
   // box on the other wire gives the same gate. CZ is drawn as two joined dots; CP keeps its box,
   // which carries the angle.
@@ -192,7 +204,7 @@
     root.classList.add("ke-editor");
     root.replaceChildren(viewport, hint);
     let model, signature, palette, paletteSignature, tray, drag, hot, armed = null, lastStep;
-    let preview, pointer = null, suppressClick = 0, feedback = "";
+    let preview, pointer = null, mouseStart, suppressClick = 0, feedback = "";
     let cursor, row = 0;
     const pick = e => e.target.closest("button");
     const cells = () => [...track.children].filter(el => !el.classList.contains("ke-preview"));
@@ -223,7 +235,9 @@
       const msg = !model.edit ? "Select a numbered gate to inspect. Shared columns contain independent gates; the timeline applies one numbered gate at a time."
         : armed === null ? (model.onReplace?"Drop a palette gate on an occupied gate to replace it in place with the same number of wires. Or select a palette gate, then click a gate or press Enter. ":"")+"Drop on an empty wire in a column to run gates in parallel. Drop between columns to add a new column. Drag placed gates to move; arrow keys and Enter also work."
         : "Stage " + (armed + 1) + " selected. Drag to move it, or select a wire position with the keyboard. Escape cancels.";
-      if (hint.textContent !== (feedback || msg)) hint.textContent = feedback || msg;
+      const tip=model.edit&&model.rewire&&model.ops.some(op=>op.q.length===2)
+        ?" Drag either end to rewire, the link to move both wires, or one end onto the other to reverse.":"";
+      if (hint.textContent !== (feedback || msg+tip)) hint.textContent = feedback || msg+tip;
       for (const el of track.querySelectorAll("[data-from]")) {
         el.classList.toggle("ke-armed", +el.dataset.from === armed);
         if (model.edit) el.setAttribute("aria-pressed", +el.dataset.from === armed);
@@ -416,7 +430,7 @@
         if (checked.replacement !== undefined) model.onReplace(checked.replacement,source.gate);
         else {
           arrange(model.ops,checked.op,{...destination,from:source.from});
-          if (source.from !== undefined) model.onMove(source.from, slot, q, destination);
+          if (source.from !== undefined) model.onMove(source.from, slot, checked.op.q.at(-1), {...destination,wires:checked.op.q});
           else model.onInsert(slot, q, source.gate, destination);
         }
       } catch (err) { feedback = err.message; describe(); }
@@ -489,13 +503,22 @@
       }
       return {slot:model.ops.length,q};
     }
-    // A placed gate keeps its controls and takes the drop wire as its target. Only a host that
-    // passes `exchange: true`, because its onMove does the same, lets a drop on one of the gate's
-    // control wires exchange that control and the target; elsewhere that drop is refused.
+    function dragSource(el,y) {
+      if(el.dataset.gate!==undefined)return {gate:el.dataset.gate};
+      const from=+el.dataset.from;
+      if(!model.rewire || model.ops[from].q.length!==2)return {from};
+      const centers=Array.from(el.querySelectorAll(".ke-mark"),mark=>{
+        const r=mark.getBoundingClientRect();return (r.top+r.bottom)/2;
+      });
+      if(Math.abs(centers[0]-y)<=16)return {from,part:"first"};
+      if(Math.abs(centers[1]-y)<=16)return {from,part:"target"};
+      const [a,b]=model.ops[from].q;
+      return {from,part:"link",y,pitch:Math.abs((centers[1]-centers[0])/(b-a))};
+    }
     function proposal(source,q) {
       const placed=source.from===undefined ? null : model.ops[source.from];
       const op=!placed ? (model.previewGate?.(source.gate,q) || {g:source.gate,q:[q]}) :
-        {...placed,q:model.exchange ? retarget(placed.q,q) : [...placed.q.slice(0,-1),q]};
+        {...placed,q:model.exchange ? moveWires(placed.q,q,source.part,model.n,source.distance) : [...placed.q.slice(0,-1),q]};
       if (new Set(op.q).size!==op.q.length || op.q.some(w=>w<0||w>=model.n)) throw Error("Control and target wires must be different.");
       return op;
     }
@@ -523,15 +546,20 @@
       preview.style.left=(container.offsetLeft+Math.min(container.offsetWidth/2,32))+"px";
       track.append(preview);
       // A directed gate dropped on its own control wire: say that the two roles exchange.
-      const exchanged=!invalid && model.exchange && drag.from!==undefined && op.g!=="swap" && !symmetric(op.g) && model.ops[drag.from].q.slice(0,-1).includes(q);
-      hint.textContent=invalid || (replacement!==undefined?"Replace gate "+(replacement+1)+" with "+op.g.toUpperCase()+" in place; keep operand wires and column. Release to replace; Escape cancels.":op.g.toUpperCase()+" on q"+q+(exchanged?", control and target exchanged":"")+" · "+
+      const exchanged=!invalid && model.exchange && drag.from!==undefined && op.g!=="swap" && !symmetric(op.g) &&
+        model.ops[drag.from].q.slice(0,-1).includes(op.q.at(-1)) && op.q.includes(model.ops[drag.from].q.at(-1));
+      const wires=exchanged?"q"+op.q.at(-1)+", control and target exchanged":op.q.map(w=>"q"+w).join(", ");
+      hint.textContent=invalid || (replacement!==undefined?"Replace gate "+(replacement+1)+" with "+op.g.toUpperCase()+" in place; keep operand wires and column. Release to replace; Escape cancels.":op.g.toUpperCase()+" on "+wires+" · "+
         (column!==undefined?"place in column "+(column+1):slot===model.ops.length?"append a new column":"insert a new column before gate "+(slot+1))+". Release to place; Escape cancels.");
       hot.valid=!invalid;
       hot.reason=invalid;
     }
     function hover(x,y) {
+      if(drag.part==="link")drag.distance=(y-drag.y)/drag.pitch;
       const view=viewport.getBoundingClientRect();
-      if (y>=view.top && y<=view.bottom) {
+      // A vertical rewire in the first or last visible column must not scroll
+      // the drop target out from under the pointer.
+      if (y>=view.top && y<=view.bottom && (drag.from===undefined||Math.abs(x-drag.x)>14)) {
         if (x>view.right-34 && x<=view.right) viewport.scrollLeft+=16;
         if (x<view.left+65 && x>=view.left) viewport.scrollLeft-=16;
       }
@@ -544,7 +572,9 @@
     function start(e) {
       const el = pick(e);
       if (!model.edit || !el || el.disabled || !el.draggable || !e.dataTransfer) { e.preventDefault(); return; }
-      const source = el.dataset.gate !== undefined ? {gate: el.dataset.gate} : {from: +el.dataset.from};
+      const origin=mouseStart?.el===el?mouseStart:{x:e.clientX,y:e.clientY};
+      const source = {...dragSource(el,origin.y),x:origin.x};
+      mouseStart=null;
       begin(source);
       e.dataTransfer.effectAllowed = source.gate ? "copy" : "move";
       e.dataTransfer.setData("text/plain", source.gate || model.ops[source.from].g);
@@ -566,8 +596,9 @@
     }
     function touchStart(e) {
       const el=pick(e);
-      if(e.pointerType==="mouse" || !model.edit || !el?.draggable || el.disabled || pointer) return;
-      pointer={id:e.pointerId,x:e.clientX,y:e.clientY,el,source:el.dataset.gate!==undefined?{gate:el.dataset.gate}:{from:+el.dataset.from}};
+      if(!model.edit || !el?.draggable || el.disabled || pointer) return;
+      if(e.pointerType==="mouse"){mouseStart={el,x:e.clientX,y:e.clientY};return;}
+      pointer={id:e.pointerId,x:e.clientX,y:e.clientY,el,source:{...dragSource(el,e.clientY),x:e.clientX}};
       el.setPointerCapture?.(e.pointerId);
       el.addEventListener("pointermove",touchMove);
       el.addEventListener("pointerup",touchEnd);
@@ -615,7 +646,7 @@
       render(options);
     },
     // Shared with hosts so that their own move and label code agrees with the drawing.
-    angleText, retarget, symmetric, columns, packColumns, arrange, overlaps
+    angleText, retarget, moveWires, symmetric, columns, packColumns, arrange, overlaps
   };
   if (typeof window !== "undefined") window.CircuitEditor = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

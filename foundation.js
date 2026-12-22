@@ -40,9 +40,15 @@ const Foundation = (() => {
     const candidate=Float64Array.of(1/divisor,0,0,1/divisor), norm2=K.probabilities(candidate).reduce((s,x)=>s+x,0);
     return {candidate,norm2,valid:Math.abs(norm2-1)<1e-12};
   }
-  function stateFromBloch(r){
+  function blochAngles(r){
     if(r.length!==3||r.some(x=>!Number.isFinite(x))||Math.abs(Math.hypot(...r)-1)>1e-8)throw Error("A pure preparation needs a unit Bloch vector.");
-    return qubit(Math.acos(Math.max(-1,Math.min(1,r[2])))*180/Math.PI,Math.atan2(r[1],r[0])*180/Math.PI);
+    const radius=Math.hypot(r[0],r[1]),azimuth=Math.atan2(r[1],r[0])*180/Math.PI;
+    return {theta:Math.atan2(radius,r[2])*180/Math.PI,
+      phi:radius<=Number.EPSILON?null:azimuth<0?azimuth+360:azimuth};
+  }
+  function stateFromBloch(r){
+    const {theta,phi}=blochAngles(r);
+    return qubit(theta,phi??0);
   }
   function bell() { return K.evolve(2,[gate("h"),{g:"cx",q:[0,1]}]); }
   function density([x,y,z]) {
@@ -495,7 +501,7 @@ const Foundation = (() => {
     }
     function move(from,slot,q,placement) {
       if(!editing || !Number.isInteger(q) || q<0 || q>=n)return;
-      const g=program[from],target=twoWire(g.name)&&n>2?[g.q[0]===q?g.q[1]:g.q[0],q]:wiresFor(g.name,q);
+      const g=program[from],target=placement?.wires??CircuitEditor.retarget(g.q,q);
       try{const arranged=CircuitEditor.arrange(program,{...g,q:target},{...(placement||{slot}),from});edit(arranged.ops,arranged.index+1);}
       catch(err){notice.textContent=err.message;}
     }
@@ -702,8 +708,7 @@ const Foundation = (() => {
       sizeButtons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i+1===n)));
       controlLabel.hidden=n<3;controlWire=Math.min(controlWire,n-1);
       controlSelect.replaceChildren(...wires().map(q=>new Option("q"+q,q)));controlSelect.value=controlWire;
-      // exchange: move() takes the other wire as control, so a drop on the control wire exchanges the two.
-      CircuitEditor.mount({root:board,palette:paletteBox,gateOptions:palette,gate:selected,n,ops:program.map(g=>({...g,g:g.name})),step:index,edit:editing,exchange:true,
+      CircuitEditor.mount({root:board,palette:paletteBox,gateOptions:palette,gate:selected,n,ops:program.map(g=>({...g,g:g.name})),step:index,edit:editing,exchange:true,rewire:true,
         previewGate:(name,q)=>({g:name,q:n>1?wiresFor(name,q):[q],...(parameterized(name)?{a:paletteAngles[name]}:{})}),
         onGate:name=>{selected=name;inspectorSource="palette";angleTransaction=false;clearAngleError();stop();notice.textContent=twoWire(name)&&n<2?name.toUpperCase()+" acts on two wires: place it and a second wire is added.":"";update();},
         onInsert:insert,onMove:move,onStep:seek,onDelete:remove});
@@ -791,14 +796,17 @@ const Foundation = (() => {
     preparationControls.append(el("h4","","Prepare your input"),p("Drag the red handle, choose a reference state, or set the angles. A new preparation clears the old shot counts; rotating the camera does not."));
     const presets=group(preparationControls,"fd-actions"),referenceStates=[["|0⟩",[0,0,1]],["|1⟩",[0,0,-1]],["|+⟩",[1,0,0]],["|−⟩",[-1,0,0]],["|+i⟩",[0,1,0]],["|−i⟩",[0,-1,0]]];
     for(const [name,r] of referenceStates)button(presets,name,()=>prepareVector(r));
-    const polar=slider(preparationControls,"Polar angle θ",0,180,90,()=>fromAngles());
-    const phase=slider(preparationControls,"Relative phase φ",0,360,0,()=>fromAngles());
-    function fromAngles(){prepare(qubit(Number(polar.input.value),Number(phase.input.value)));}
+    // Range inputs snap to whole degrees. Only the edited angle comes from the slider.
+    let theta=90,phi=0;
+    const polar=slider(preparationControls,"Polar angle θ",0,180,theta,x=>{theta=x;prepare(qubit(theta,phi));});
+    const phase=slider(preparationControls,"Relative phase φ",0,360,phi,x=>{phi=x;prepare(qubit(theta,phi));});
     function prepareVector(r){
-      // Only external preparations need to set the sliders. A pole has no longitude.
-      polar.set(Math.round(Math.acos(Math.max(-1,Math.min(1,r[2])))*180/Math.PI*100)/100);
-      if(Math.hypot(r[0],r[1])>1e-12)phase.set(Math.round((Math.atan2(r[1],r[0])*180/Math.PI+360)%360*100)/100);
-      prepare(stateFromBloch(r));
+      const angles=blochAngles(r);
+      theta=angles.theta;
+      phi=angles.phi??phi; // A pole has no longitude; remember it for the next tilt.
+      polar.set(Math.round(theta*100)/100);
+      phase.set(Math.round(phi*100)/100);
+      prepare(qubit(theta,angles.phi??0));
     }
     function prepare(state){
       preparation=state;v=prep();
@@ -824,7 +832,7 @@ const Foundation = (() => {
     }
     button(actions,"Measure this qubit",()=>sample(false));
     const freshButton=button(actions,"Measure a fresh |+⟩",()=>sample(true));
-    button(actions,"Reset experiment",()=>{polar.set(90);phase.set(0);preparation=qubit(90,0);preparationName="|+⟩";v=prep();basis="Z";chooser.value=basis;shot=1;reads=0;lastBasis=null;history.length=trail.length=0;clearTally();event="Nothing measured yet. The qubit is a fresh |+⟩.";update();});
+    button(actions,"Reset experiment",()=>{theta=90;phi=0;polar.set(theta);phase.set(phi);preparation=qubit(theta,phi);preparationName="|+⟩";v=prep();basis="Z";chooser.value=basis;shot=1;reads=0;lastBasis=null;history.length=trail.length=0;clearTally();event="Nothing measured yet. The qubit is a fresh |+⟩.";update();});
     const happened=readout(ui.results,"What just happened?"), identity=readout(ui.results,"Current preparation"), chances=readout(ui.results,"Next read of this qubit"),
       input=readout(ui.results,"Prepared input (before measurement)"),state=readout(ui.results,"Current amplitudes (computational basis)"), counts=readout(ui.results,"Counts over shots · first reading of each fresh qubit"),
       log=readout(ui.results,"Read record · last "+kept+" reads, most recent first");

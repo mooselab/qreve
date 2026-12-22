@@ -384,7 +384,7 @@ function drawCircuit(){
   $("gate-palette").hidden=!edit;
   const qec=!modified&&QecTeaching.describe(lesson);
   const algorithm=!modified&&!edit&&AlgorithmLessons.layout(lesson);
-  QecTeaching.mount({root:$("wires"),palette:$("gate-palette"),n,ops,step,edit,exchange:true,gate:$("gate").value,
+  QecTeaching.mount({root:$("wires"),palette:$("gate-palette"),n,ops,step,edit,exchange:true,rewire:true,gate:$("gate").value,
     ...(algorithm?{columnGroups:algorithm.columnGroups,bands:algorithm.bands}:{}),
     ...(qec?{faultRegion:qec.faultRegion,bands:qec.bands,onFault:(g,q)=>{
       const form=$("problem-design");if(!form.reportValidity())return;
@@ -422,11 +422,11 @@ function insertGate(slot,t,g,placement){
 function moveGate(from,slot,t,placement){
   // A drop on one of the gate's control wires exchanges that control and the target, as the
   // editor's preview shows (exchange:true in drawCircuit). SWAP, CZ and CP act alike on both wires.
-  const op=ops[from],q=CircuitEditor.retarget(op.q,t);
+  const op=ops[from],q=placement?.wires??CircuitEditor.retarget(op.q,t);
   try{
     const arranged=CircuitEditor.arrange(ops,{...op,q},{...(placement||{slot}),from});
     editCircuit(n,arranged.ops,arranged.index+1);
-    const exchanged=op.g!=="swap"&&!CircuitEditor.symmetric(op.g)&&op.q.slice(0,-1).includes(t);
+    const exchanged=op.g!=="swap"&&!CircuitEditor.symmetric(op.g)&&op.q.slice(0,-1).includes(t)&&q.includes(op.q.at(-1));
     if(exchanged)notice("Exchanged control and target: q"+t+" is now the target.");
     else if(q.length>1)notice(op.g.toUpperCase()+" placed on "+q.map(w=>"q"+w).join(" → ")+".");
   }catch(e){notice(e.message)}
@@ -861,6 +861,10 @@ function evidence(){
     const root=$("course-panel");
     if(lesson.key==="performance"||lesson.key==="bell-fidelity"){
       const result=FidelityLesson.evidence(root);
+      if(result)return {context:moduleOf(lesson)+" / "+title,observation:result};
+    }
+    if(lesson.key==="noise-compare"){
+      const result=NoiseStudio.evidence(root);
       if(result)return {context:moduleOf(lesson)+" / "+title,observation:result};
     }
     const parts=lesson.module==="Quantum noise"?[".ns-origin",".ns-channel-explanation","[data-evidence]"]:

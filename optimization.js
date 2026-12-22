@@ -379,7 +379,12 @@ const Optimization = (() => {
   function spec(key,config={}) {
     config=configuration(key,config);
     const s=definition(key,config);
-    const extra={...(key==="kernel"?kernelFeatures(config.data):{}),...(["classifier","kernel"].includes(key)?{inputDomain:config.data?config.data.domain||"encoded-radians":"parcel-mass-kg"}:{})};
+    const extra={...(["classifier","kernel"].includes(key)?{inputDomain:config.data?config.data.domain||"encoded-radians":"parcel-mass-kg"}:{})};
+    if(key==="kernel"){
+      const {train,held}=kernelFeatures(config.data);
+      extra.gram=train.map(row=>row.values);
+      extra.validationGram=held.map(row=>row.values);
+    }
     return copy({source:sources[key],...s,...extra,key,config});
   }
   function parameters(s,p) {
@@ -501,9 +506,42 @@ const Optimization = (() => {
   let features;
   function kernelFeatures(data) {
     // Fixed feature maps: changing classical alphas never requires new quantum overlaps.
-    const overlaps=rows=>rows.map(({x})=>(data?.train||training).map(ref=>probs(overlap(x,ref.x))[0]));
-    if(data)return {gram:overlaps(data.train),validationGram:overlaps(data.held)};
-    return features??={gram:overlaps(training),validationGram:overlaps(validation)};
+    if(!data&&features)return features;
+    const refs=data?.train||training;
+    // Test angle identities in the original units, before rounding kg to radians.
+    const parcel=!data||data.domain==="parcel-mass-kg", half=parcel?10:pi;
+    const coordinate=r=>parcel?r.z:r.x;
+    const turn=d=>Math.abs(d)%(2*half);
+    function overlaps(query){
+      const offsets=refs.map(ref=>coordinate(query)-coordinate(ref));
+      const values=refs.map((ref,i)=>{
+        const k=probs(overlap(query.x,ref.x))[0], d=turn(offsets[i]);
+        if(d===0)return 1;
+        if(d===half)return 0;
+        if(d===half/2||d===3*half/2)return 0.5;
+        return k;
+      });
+      // cos²(a/2) + cos²(b/2) = 1 when a +/- b is an odd half-turn.
+      // Keep the smaller probability to avoid cancellation near an orthogonal state.
+      const terms=[], used=new Set();
+      for(let i=0;i<refs.length;i++){
+        if(used.has(i))continue;
+        const j=refs.findIndex((ref,k)=>k>i&&!used.has(k)&&
+          (turn(coordinate(ref)-coordinate(refs[i]))===half||turn(offsets[i]+offsets[k])===half));
+        if(j<0){terms.push([i]);continue;}
+        used.add(j);
+        const [small,large]=values[i]<values[j]?[i,j]:[j,i];
+        values[large]=1-values[small];
+        terms.push([small,large]);
+      }
+      // Interpolate a complementary pair instead of rounding two products separately.
+      const score=p=>terms.reduce((sum,[i,j])=>sum+(j===undefined?values[i]*p[i]:
+        p[j]+values[i]*(p[i]-p[j])),0);
+      return {values,score};
+    }
+    const result={train:refs.map(overlaps),held:(data?.held||validation).map(overlaps)};
+    if(!data)features=result;
+    return result;
   }
   function evaluator(key,config) {
     if (key==="vqe") return p=>spinEnergy(p,config);
@@ -515,9 +553,8 @@ const Optimization = (() => {
       const score=(rows,p)=>rows.map(({x})=>probs(model(p,x))[1]);
       return p=>classifierMetrics(score(config.data?.train||training,p),score(config.data?.held||validation,p),config.data,p);
     }
-    const {gram,validationGram}=kernelFeatures(config.data);
-    const score=(matrix,p)=>matrix.map(row=>row.reduce((s,k,j)=>s+k*p[j],0));
-    return p=>classifierMetrics(score(gram,p),score(validationGram,p),config.data);
+    const {train,held}=kernelFeatures(config.data);
+    return p=>classifierMetrics(train.map(row=>row.score(p)),held.map(row=>row.score(p)),config.data);
   }
   function gradient(evaluate,p,value) {
     const h=1e-5;

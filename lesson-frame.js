@@ -251,7 +251,7 @@ const LessonFrame = (() => {
       "Apply X to q0+q1 with no Z and predict the syndrome."),
     mutation: F(
       "Mutation testing evaluates your tests: deliberately edit a circuit, then ask whether the same tests detect the edit.",
-      "Keep the original circuit, generate one changed copy, choose inputs and a final-output comparison rule, then run the tests. Try a replacement, a deletion and an angle change.",
+      "Keep the original circuit, generate one changed copy, choose inputs and a final-output comparison rule, then run the tests. Try a same-arity replacement or change a rotation angle.",
       "The changed gates, the selected test rule, each input's result, and the final killed / survived verdict.",
       "Killed means a test noticed this change. Survived means these tests did not; it is not proof that the change is equivalent.",
       "One mutant at a time, using exact simulation. Assertions and QMon can support detection; debugging investigates deviations. They are not limited to mutation experiments."),

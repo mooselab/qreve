@@ -64,19 +64,31 @@ const StateLessons=(()=>{
     const entropy=Math.max(0,-weights.reduce((s,x)=>s+(x>0?x*Math.log2(x):0),0));
     return {amplitudes,weights,epsilon,entangled:rank===2,entropy};
   }
+  function displayedPartition(v,q){
+    const split=partition(v,q);
+    // Use the branch probability floor for display, not the larger Schmidt rank tolerance.
+    return split.weights[1]<P().branchFloor?{...split,amplitudes:[1,0],weights:[1,0]}:split;
+  }
   function matrixBlock(ens,indices){return indices.map(i=>indices.map(j=>ens.reduce((z,{w,v})=>[z[0]+w*(v[2*i]*v[2*j]+v[2*i+1]*v[2*j+1]),z[1]+w*(v[2*i+1]*v[2*j]-v[2*i]*v[2*j+1])],[0,0])));}
   function predictions(v,basis,wire,partner){
-    const bins=P().binsIn(v,basis,[wire,partner]),joint=[0,0,0,0];
+    const {binsIn,branchFloor}=P(),bins=binsIn(v,basis,[wire,partner]),joint=[0,0,0,0];
     bins.forEach((x,i)=>joint[2*((i>>wire)&1)+((i>>partner)&1)]+=x);
     const m=[joint[0]+joint[1],joint[2]+joint[3]],b=[joint[0]+joint[2],joint[1]+joint[3]];
     return Array.from({length:4},(_,i)=>{
       const first=i&1,second=i>>1,x=joint[2*first+second];
-      return {first,second,joint:x,independent:m[first]*b[second],
-        conditional:m[first]<P().branchFloor?null:x/m[first]};
+      // Check the two branches, not their product: two resolved rare events can
+      // have a joint probability smaller than the single-branch cutoff.
+      if(m[first]<branchFloor)return {first,second,joint:0,independent:0,conditional:null};
+      const partnerMarginal=b[second]<branchFloor?0:b[second],conditional=x/m[first];
+      const resolved=partnerMarginal>0&&conditional>=branchFloor;
+      return {first,second,joint:resolved?x:0,independent:m[first]*partnerMarginal,
+        conditional:resolved?conditional:0};
     });
   }
   function stateDisplay(v,n,approximate=false){
-    const host=document.createElement("div"),support=Array.from({length:v.length/2},(_,i)=>i).filter(i=>Math.hypot(v[2*i],v[2*i+1])>1e-12),shown=support.slice(0,32),approx=approximate||K().display.state(v,n,shown,support.length>32).includes("≈");
+    const {branchFloor}=P(),host=document.createElement("div");
+    const support=Array.from({length:v.length/2},(_,i)=>i).filter(i=>v[2*i]**2+v[2*i+1]**2>=branchFloor);
+    const shown=support.slice(0,32),approx=approximate||K().display.state(v,n,shown,support.length>32).includes("≈");
     for(let start=0;start<shown.length;start+=4){
       const terms=shown.slice(start,start+4).map((i,j)=>{
         let c=K().format.complex(v[2*i],v[2*i+1]).replace(/^≈\s*/,""),negative=c.startsWith("−")&&!c.includes(" + ")&&!c.includes(" − ");if(negative)c=c.slice(1);
@@ -141,7 +153,7 @@ const StateLessons=(()=>{
     function draw(){
       const n=snapshot.program.n,prepared=[{w:1,v:snapshot.state}],locals=Array.from({length:n},(_,q)=>local(ens,q)),global=whole(ens),selectedState=locals[wire];
       const representative=global.dominant?.v,approximate=!!representative&&ens.length>1;
-      const split=representative?partition(representative,wire):null;
+      const split=representative?displayedPartition(representative,wire):null;
       root.dataset.globalPurity=purityValue(global);root.dataset.selectedPurity=purityValue(selectedState);root.dataset.checkpoint=snapshot.step;
       if(split)root.dataset.entangled=String(split.entangled);else delete root.dataset.entangled;
       stepLabel.textContent="Checkpoint "+snapshot.step+" / "+snapshot.steps+" · "+n+" qubits · "+(measured?"after the measurement below":"before measurement")+". Bit strings read left to right: "+Array.from({length:n},(_,q)=>"q"+q).join(" ")+".";
@@ -184,9 +196,9 @@ const StateLessons=(()=>{
         verdict.append(el("h3",n===1?"One wire: no other subsystem to entangle with":split.entangled?"q"+wire+" is entangled with the remaining wires":"q"+wire+" factors from the remaining wires at this precision"),
           para(n===1?"Add a second wire and a suitable interaction.":
             "Schmidt amplitudes (rounded): "+split.amplitudes.map(schmidtNum).join(" and ")+". Their squares are the Schmidt weights: "+split.weights.map(schmidtNum).join(" and ")+". "+
-            (split.entangled?"The second amplitude is nonzero, so both terms are needed.":"The second amplitude is zero to numerical precision. Other wires may still be entangled with each other.")));
+            (split.entangled?"The second amplitude is nonzero, so both terms are needed.":"The second amplitude is below the Schmidt rank threshold. Other wires may still be entangled with each other.")));
         data.append(table(["Wire versus rest","Second Schmidt amplitude","Larger weight","Smaller weight","Entangled?"],Array.from({length:n},(_,q)=>{
-          const s=q===wire?split:partition(representative,q);
+          const s=q===wire?split:displayedPartition(representative,q);
           return ["q"+q+" | rest",schmidtNum(s.amplitudes[1]),...s.weights.map(schmidtNum),s.entangled?"yes":"no"];
         })));
         if(n>1){

@@ -911,10 +911,15 @@ const SoftwarePractice = (() => {
       ket.classList.add("sp-check-ket");
       host.append(el("h5","Quantum state at this step"),ket,
         el("p","Ket order, left to right: "+Array.from({length:r.width},(_,q)=>"q"+q+(flag&&q===r.n?" (flag)":flag&&q>r.n?" (helper)":"")).join(", ")+". The probability table includes all data outcomes.","sp-note"));
-      if(flag)host.append(el("p","Flag q"+r.n+": P(0) = "+percent(1-x.flag)+", P(1) = "+percent(x.flag)+". "+(j<markEnd?"The flag-writing circuit is not finished. These are intermediate probabilities, not pass/fail results.":j<walk.ops.length?"The condition has been recorded. Restore the data basis before reading the flag.":"The checker is complete: a measured 0 passes; a measured 1 reports a mismatch."),"sp-flag-status"));
+      if(flag){
+        // Sum each side of the displayed table: 1 - P(0) can lose a rare flag.
+        const [pass,fail]=[0,1].map(bit=>x.words.reduce((sum,row)=>sum+row.flag[bit],0));
+        host.append(el("p","Flag q"+r.n+": P(0) = "+percent(pass,fail)+", P(1) = "+percent(fail,pass)+". "+(j<markEnd?"The flag-writing circuit is not finished. These are intermediate probabilities, not pass/fail results.":j<walk.ops.length?"The condition has been recorded. Restore the data basis before reading the flag.":"The checker is complete: a measured 0 passes; a measured 1 reports a mismatch."),"sp-flag-status"));
+      }
+      const multiple=x.words.flatMap(row=>flag?row.flag:[row.p]).filter(p=>p>0).length>1;
       host.append(table(flag?["Data word","Joint P(data, flag 0)","Joint P(data, flag 1)"]:["Data word","Probability if measured now"],
-        x.words.map(row=>flag?[row.word,percent(row.flag[0]),percent(row.flag[1])]:[row.word,percent(row.p)]),
-        "Exact simulator probabilities at this step, not shot counts. No measurement has been applied in this replay."+(flag&&r.width>r.n+1?" Helper wires are summed out of this table.":"")));
+        x.words.map(row=>[row.word,...(flag?row.flag:[row.p]).map(p=>percent(p,multiple))]),
+        "Simulator probabilities at this step, not shot counts. Values are rounded for display. No measurement has been applied in this replay."+(flag&&r.width>r.n+1?" Helper wires are summed out of this table.":"")));
     },{width:r.width,gates:walk.ops,bands:walk.phases.filter(s=>s.ops.length).map(s=>({from:s.start,to:s.end,label:labels[s.id],kind:s.id==="candidate"?"encode":s.id==="decode"?"test":"recover"})),
       decorate(board,j){
         board.querySelector('.sp-measure-column')?.remove();
@@ -944,14 +949,14 @@ const SoftwarePractice = (() => {
     readout.tabIndex=-1;
     readout.append(el("h4","At the measurement dials: what counts as pass?"),el("p",r.measure),
       el("p",flag?"The sampled result is one flag bit per fresh preparation, not the data word. A 0 does not mean every data qubit is now |0⟩; it means the decoded condition passed.":"For the full-state condition, word "+"0".repeat(r.n)+" passes; any other word reports a mismatch. For a selected-wire condition, only that wire's decoded bit decides."),
-      el("p","For this candidate, the exact per-shot pass probability is "+percent(1-r.rates[1])+" and the mismatch probability is "+percent(r.rates[1])+". In the completed run above: "+(r.shots-r.counts[1])+" passing shots and "+r.counts[1]+" mismatches out of "+r.shots+" fresh preparations. Moving this replay does not resample those shots."),
+      el("p","For this candidate, the computed per-shot pass probability is "+percent(1-r.rates[1],r.rates[1])+" and the mismatch probability is "+percent(r.rates[1])+". In the completed run above: "+(r.shots-r.counts[1])+" passing shots and "+r.counts[1]+" mismatches out of "+r.shots+" fresh preparations. Moving this replay does not resample those shots."),
       el("p","One passing shot is not proof of equality. One mismatch rejects the selected condition in this ideal simulation; all shots passing gives the finite-sample bound explained in the introduction.","sp-note"));
     box.append(player,readout);return box;
   }
   const gateText=op=>op?prettyOp(op):"hold";
   const points=v=>v>0&&v<1e-4?Number((100*v).toPrecision(6)):
-    v>.9999&&v<1-1e-14?100*v:Number((100*v).toFixed(2));
-  const percent=p=>points(p)+"%";
+    v>.9999&&v<1?100*v:Number((100*v).toFixed(2));
+  const percent=(p,other=0)=>p>=1&&other?">99.99% (rounded)":points(p)+"%";
   function stepList(steps){
     const list=el("ol");
     for(const [verb,...lines] of steps){
@@ -1000,13 +1005,31 @@ const SoftwarePractice = (() => {
     return chart;
   }
   const kinds={
-    classical:"A classical-state assertion: in the reference this readout always gives the same value.",
-    superposition:"A superposition assertion: in the reference every outcome of this readout is equally likely.",
+    classical:"A classical-state assertion: the reference predicts a single readout outcome at the simulator's precision.",
+    superposition:"A superposition assertion: the reference predicts equal odds for the readout outcomes within numerical tolerance.",
     entanglement:"An entanglement assertion: in the reference the results on different wires are correlated. It checks that correlation in one basis; correlation alone does not prove entanglement.",
     distribution:"A distribution assertion: the reference predicts unequal odds for this readout.",
     state:"A state assertion: the candidate must be the reference state itself, checked by a projection onto it.",
     wire:"A one-wire assertion: after the reference is undone, only the selected wire must read 0. The candidate may differ from the reference on the other wires."
   };
+  function referenceReadout(r){
+    if(r.joint)return r.reference;
+    // The one-wire sampler rounds probabilities close to 0 or 1. Keep the
+    // pre-rounding branches available to explain the numerical approximation.
+    const marginal=[0,0];
+    r.reference.forEach((p,i)=>{marginal[(i>>r.wire)&1]+=p;});
+    return marginal;
+  }
+  function conditionText(r,probabilities){
+    if(r.kind!=="classical")return kinds[r.kind];
+    const peak=probabilities.indexOf(Math.max(...probabilities));
+    const rest=probabilities.reduce((sum,p,i)=>i===peak?sum:sum+p,0);
+    if(!rest)return kinds.classical;
+    if(!r.joint&&(r.rates[0]===0||r.rates[0]===1)){
+      return "A classical-state assertion at the sampler's precision. The computed probability of "+(1-peak)+" is "+percent(rest)+" before rounding. The one-wire rule treats it as zero. This numerical approximation is not a guarantee of certainty.";
+    }
+    return "A nearly deterministic readout. The reference predicts "+r.outcomes[peak].label+" most often. The probability of any other result is "+percent(rest)+". The classical-state label uses a numerical tolerance of "+epsilon+" per outcome, not a guarantee of certainty.";
+  }
   const verdicts={
     detected:["Detected","The states differ and the check flagged the candidate."],
     blind:["Missed: blind spot","The states differ, but this readout has no gap above the numerical tolerance."],
@@ -1015,17 +1038,30 @@ const SoftwarePractice = (() => {
     "false-alarm":["False alarm","The check flagged a candidate that its readout cannot distinguish from the reference."],
     consistent:["Consistent","The states agree within tolerance and the check did not flag. Evidence for this input, not a proof."]
   };
+  function verdictText(r){
+    const [title,reason]=verdicts[r.outcome];
+    return title+". "+(r.outcome==="false-alarm"&&r.readoutGap>0?
+      "The check flagged a candidate whose readout gap is within numerical tolerance.":reason);
+  }
   // A rounded percentage point or probability must not reverse the strict comparison.
   function closeThreshold(r){
     return r?.method==="statistical"&&[r.observedGap,r.bounds.min,r.bounds.max].some(x=>Math.abs(x-r.radius)<1e-4);
+  }
+  // An attainable binomial tail may underflow. Neither that nor a rounded
+  // probability of one is a guarantee; empirical counts are reported separately.
+  function computedRate(p){
+    return p===0?"<0.01% (below numerical precision)":percent(p,true);
+  }
+  function matchingRate(r){
+    const p=r.rates[0];
+    return p>0&&p<1&&Math.max(p,1-p)>r.radius?computedRate(r.falseAlarm):"0%";
   }
   function flagRate(r){
     if(r.blocked)return "0% (threshold unreachable)";
     if(r.guaranteed)return "100% (guaranteed for this input)";
     if(r.estimateRuns)return percent(r.detectProb)+" of "+r.estimateRuns+" simulated runs";
-    if(r.method!=="statistical"&&(r.detectProb===0||r.detectProb===1))return percent(r.detectProb)+" of runs";
-    // Even a binomial tail can round to 0 or 1.
-    return (r.detectProb===0?"<0.01%":r.detectProb>.99995?">99.99%":percent(r.detectProb))+" of runs";
+    if(r.method!=="statistical"&&(r.readoutGap===0||r.readoutGap===1))return percent(r.detectProb)+" of runs";
+    return computedRate(r.detectProb)+" of runs";
   }
   function powerNote(r){
     const budget="With "+plural(r.shots,"shot")+", ",num=closeThreshold(r)?String:fmt;
@@ -1056,7 +1092,7 @@ const SoftwarePractice = (() => {
     }
     if(guess)decision.append(el("p","You guessed that the check would "+(guess==="flag"?"fail (flag the candidate)":"pass (no flag)")+". "+
       ((guess==="flag")===r.flagged?"That is what happened.":"The run went the other way: the three questions below say why."),"sp-guess"));
-    decision.append(el("p",verdicts[r.outcome][0]+". "+verdicts[r.outcome][1]+" A simulator can say this; on hardware you would only know “"+(r.flagged?"flagged":"not flagged")+"”.","sp-verdict-limit"));
+    decision.append(el("p",verdictText(r)+" A simulator can say this; on hardware you would only know “"+(r.flagged?"flagged":"not flagged")+"”.","sp-verdict-limit"));
 
     // Three questions every assertion must answer, always visible.
     const three=el("div",undefined,"sp-three");three.append(el("h4","Three questions to ask of every check"));
@@ -1068,9 +1104,10 @@ const SoftwarePractice = (() => {
       (r.n===2?"the other wire":"other wires")+": their results are linked. On its own, q"+r.wire+" is "+
       (arrow<1e-9?"maximally mixed: it reads 50/50 in every basis, and its arrow on the sphere has length 0":"partly mixed: its arrow on the sphere has length "+fmt(arrow)+", not 1")+
       ". Such a mixed wire gives the same counts.":"";
-    card("1 · Which condition was checked?",kinds[r.kind]+mixed,
+    const reference=stat?referenceReadout(r):null;
+    card("1 · Which condition was checked?",conditionText(r,reference)+mixed,
       joint?"Rule: flag if the distance between the recorded distribution and the reference distribution exceeds "+num(r.radius)+" ("+plural(r.shots,"shot")+", "+(1<<r.n)+" possible words).":
-      stat?"Rule: flag if |fraction of ones − "+pp(r.rates[0])+"%| exceeds "+pp(r.radius)+" percentage points (probability difference "+num(r.radius)+"). The "+pp(r.rates[0])+"% comes from the exact reference.":
+      stat?"Rule: flag if |fraction of ones − "+pp(r.rates[0])+"%| exceeds "+pp(r.radius)+" percentage points (probability difference "+num(r.radius)+"). The "+pp(r.rates[0])+"% is the reference value used by the sampler.":
       full?(flag?"Rule: undo the reference preparation, set the spare flag to 1 unless the decoded word is all zeros, restore the data, read only the flag. Flag 0 passes.":
         "Rule: undo the reference preparation and read every data wire. Only the all-zero word passes. P(pass) = |⟨reference|candidate⟩|², the squared overlap of the two states, which this site calls the fidelity."):
       // With one data wire there are no other wires to leave unchecked.
@@ -1079,9 +1116,9 @@ const SoftwarePractice = (() => {
     const miss={
       detected:[(r.guaranteed?"No. ":"Not this time. ")+power,"A flag says the condition failed for this input. It does not say which gate is wrong."],
       blind:["Yes. The simulator sees different states (fidelity "+stateFidelity(r)+"). "+
-          (joint?"The distribution distance is "+fmt(r.readoutGap):stat?"The exact candidate rate is "+percent(r.rates[1])+"; the probability gap is "+fmt(r.readoutGap):
+          (joint?"The distribution distance is "+fmt(r.readoutGap):stat?(r.rates[1]===0||r.rates[1]===1?"The candidate rate at sampler precision is ":"The exact candidate rate is ")+percent(r.rates[1])+"; the probability gap is "+fmt(r.readoutGap):
             "The computed failure probability is "+fmt(r.readoutGap))+", within the numerical tolerance of "+epsilon+".",
-        "More shots cannot reveal a difference if the probabilities match exactly. Try another basis, more wires together, or a projection onto the reference.",
+        (stat&&r.readoutGap>0?"The computed gap is small, not zero.":"More shots cannot reveal a difference if the probabilities match exactly.")+" Try another basis, more wires together, or a projection onto the reference.",
         power],
       "missed-threshold":["Yes, every time. "+power,"Repeating with the same settings cannot help. Increase the shot count to lower the threshold."],
       "missed-sampling":["Yes. "+(stat?"The exact failure signal is "+(joint?"a distance of "+fmt(r.exactGap):plural(points(r.readoutGap),"percentage point")):
@@ -1092,12 +1129,13 @@ const SoftwarePractice = (() => {
         stat?(r.blocked?power+" ":"")+"Other inputs and other bases are untested.":"No observed failure is still not a proof. With "+plural(r.shots,"clean shot")+", the one-sided 95% upper bound on the failure probability is "+percent(1-0.05**(1/r.shots))+"."]
     }[r.outcome];
     card("2 · Could it miss the fault?",...miss,...(joint?["False alarms for a matching candidate: "+percent(r.falseAlarm)+" of "+r.estimateRuns+" simulated runs (true probability at most 5% by construction)."]:
-      stat?["False-alarm probability for a matching candidate: "+percent(r.falseAlarm)+" (at most 5% by construction)."]:[]));
+      stat?["False-alarm probability for a matching candidate: "+matchingRate(r)+" (at most 5% by construction)."]:[]));
     const [keptRef,keptCand]=r.retainedBoth,untouched=keptRef>1-epsilon&&keptCand>1-epsilon;
+    const split=stat&&reference.filter(p=>p>0).length>1||!joint&&r.rates.some(p=>p>0&&p<1);
     card("3 · What did reading do to the state?",
-      untouched&&(keptRef<1||keptCand<1||r.differs&&!r.visible&&full&&!stat)?"Both retained fidelities are within "+epsilon+" of 1. A small disturbance can fall below this tolerance.":
+      untouched&&(split||keptRef<1||keptCand<1||r.differs&&!r.visible&&full&&!stat)?"Both retained fidelities are within "+epsilon+" of 1. A small disturbance can fall below this tolerance.":
       untouched?(r.method==="projection"?"Nothing here, once the reference preparation is applied again after the reading: both programs then come out unchanged (fidelity 1). With that restoring step the check can sit in the middle of a program.":
-        stat?"Nothing here: both programs come out unchanged (fidelity 1), because in both programs the reading had one certain outcome. "+
+        stat?"At the simulator's precision, both programs have a single readout outcome and retain fidelity 1. "+
           "Only for that reason can this check sit in the middle of these programs. A state with more than one possible outcome would be changed, and the check would have to be the last step or run on separate copies.":
         "Nothing here: both programs come out of the check unchanged (fidelity 1). Such a check can sit in the middle of a program."):
         "It changed the state. After the reading, with the outcome forgotten, the reference keeps a fidelity of "+fmt(keptRef)+" to itself and the candidate "+fmt(keptCand)+"."+
@@ -1160,11 +1198,11 @@ const SoftwarePractice = (() => {
       fact("Threshold applied",r.joint?"With "+plural(r.shots,"shot")+" and "+(1<<r.n)+" possible bit strings, flag if TVD > "+threshold+". The formula is introduced in step 1.":
         "With "+plural(r.shots,"shot")+", flag if the probability difference > "+threshold+" (about "+points(r.radius)+" percentage points). The formula is introduced in step 1.");
     }else{
-      const d=r.decoded,word=x=>x.peak+" ("+percent(x.peakP)+")";
-      fact("What was decoded?","Predicted data word after the inverse (most likely): reference "+word(d[0])+", candidate "+word(d[1])+". "+(r.n>1?"Read left to right: q0, q1, ... . ":"")+(full?"Only all zeros pass.":"Only decoded q"+r.wire+" must be zero"+(r.n>1?"; other wires may differ.":"."))+(flag?" The chart measures the flag, not these words.":""));
+      const d=r.decoded,word=(x,k)=>x.peak+" ("+percent(x.peakP,r.rates[k]>0&&r.rates[k]<1)+")";
+      fact("What was decoded?","Predicted data word after the inverse (most likely): reference "+word(d[0],0)+", candidate "+word(d[1],1)+". "+(r.n>1?"Read left to right: q0, q1, ... . ":"")+(full?"Only all zeros pass.":"Only decoded q"+r.wire+" must be zero"+(r.n>1?"; other wires may differ.":"."))+(flag?" The chart measures the flag, not these words.":""));
       fact("Zero-failure bound",r.flagged?"This run contains a failure, so the zero-failure bound introduced in step 1 does not apply to this run.":"Zero failures in "+r.shots+" shots: the one-sided 95% upper bound on failure probability per shot is "+percent(1-0.05**(1/r.shots))+". See step 1 for the derivation and assumptions.");
     }
-    fact("State kept after the reading","With the outcome forgotten and the basis restored, fidelity to the unchecked candidate is "+fmt(r.retained)+". A value of 1 means unchanged, not necessarily correct.");
+    fact("State kept after the reading","With the outcome forgotten and the basis restored, fidelity to the unchecked candidate is "+fmt(r.retained)+". Exactly 1 means unchanged, not necessarily correct. A displayed 1 can also result from rounding.");
     detail.append(limits);out.append(detail);
     if(!stat)out.append(checkerReplay(r));
     else{
@@ -1301,7 +1339,7 @@ const SoftwarePractice = (() => {
   const testMeaning="For a mutation (a deliberate bug), one FAILED line is the goal: the tests caught it. For an equivalent transformation, every line must say PASSED, and even then it is evidence for these inputs, not a proof.";
   const pyWord=w=>JSON.stringify(w);
   function pyCounts(entries,limit=6,show=String){
-    const kept=entries.filter(([,c])=>c>1e-12).sort((x,y)=>y[1]-x[1]),shown=kept.slice(0,limit).map(([w,c])=>pyWord(w)+": "+show(c));
+    const kept=entries.filter(([,c])=>c>0).sort((x,y)=>y[1]-x[1]),shown=kept.slice(0,limit).map(([w,c])=>pyWord(w)+": "+show(c));
     if(kept.length>limit)shown.push("…");
     return "{"+shown.join(", ")+"}";
   }
@@ -1335,7 +1373,7 @@ const SoftwarePractice = (() => {
       name="test_all_bits_match_reference";
       L.push("def "+name+"():",shotLine,
         comment("    counts = run(candidate"+turn+", shots)","every data bit"+(s.basis==="X"?", read in X":"")),
-        comment("    expected = "+(r?pyCounts(r.outcomes.map((o,i)=>[o.label,r.reference[i]]),6,num):"exact_distribution(reference"+turn+")"),"exact shares from the trusted version"),
+        comment("    expected = "+(r?pyCounts(r.outcomes.map((o,i)=>[o.label,r.reference[i]]),6,num):"exact_distribution(reference"+turn+")"),"computed shares from the trusted version"),
         tolerance,
         comment("    assert distance(counts, shots, expected) <= tolerance","total variation distance"));
       if(r){measured="counts = "+pyCounts(r.outcomes.map(o=>[o.label,o.counts[1]]))+", distance "+num(r.observedGap);
@@ -1345,7 +1383,7 @@ const SoftwarePractice = (() => {
       L.push("def "+name+"():",shotLine,
         comment("    counts = run(candidate"+turn+", shots, read=["+w+"])","read only q"+w+" in "+s.basis),
         comment('    ones = counts.get("1", 0)',"shots in which q"+w+" read 1"),
-        comment("    expected = "+(r?num(r.rates[0]):"exact_p1(reference"+turn+", wire="+w+")"),"exact P(q"+w+" = 1) of the trusted version"),
+        comment("    expected = "+(r?num(r.rates[0]):"exact_p1(reference"+turn+", wire="+w+")"),"reference P(q"+w+" = 1) at sampler precision"),
         tolerance,
         "    assert abs(ones / shots - expected) <= tolerance");
       if(r){const obs=r.counts[1]/r.shots;measured="q"+w+" read 1 in "+r.counts[1]+" of "+plural(r.shots,"shot")+", so ones / shots = "+num(obs);
@@ -1376,7 +1414,7 @@ const SoftwarePractice = (() => {
     }
     L.push("");
     if(!r){L.push(notRun(pages.assertions.run));return L.join("\n");}
-    L.push("# Measured: "+measured+".","# Only a simulator also knows: "+verdicts[r.outcome][0]+". "+verdicts[r.outcome][1]);
+    L.push("# Measured: "+measured+".","# Only a simulator also knows: "+verdictText(r));
     if(stat)L.push("# "+powerNote(r));
     L.push(runner(name,failure));
     return L.join("\n");
@@ -1521,7 +1559,7 @@ const SoftwarePractice = (() => {
   function mutationIntroduction(){
     const intro=el("section",undefined,"sp-diagnosis");intro.dataset.mutationIntroduction="";
     intro.append(el("h3","Mutation testing: test the tests"),
-      el("p","A mutation is a deliberate small edit, such as replacing H with X, deleting CX, or changing a rotation angle. The edited circuit is the mutant. Run your existing tests on it to find out whether they notice the change."),
+      el("p","A mutation is a deliberate small edit, such as replacing H with X or changing a rotation angle. The edited circuit is the mutant. Run your existing tests on it to find out whether they notice the change."),
       stepList([["Keep the original","Use a trusted reference circuit and tests whose expected results are known. A reference supplied here defines the expected outputs; this page cannot certify that your reference is correct."],
         ["Change one thing","Create a separate mutant. Compare the original and changed gates in the two circuit editors below."],
         ["Run the same tests","Choose inputs and a comparison rule. A failing test detects (kills) this mutant. If all pass, it survives these tests. Review survivors: some edits are genuinely equivalent; others expose a gap in the tests."]]),

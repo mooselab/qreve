@@ -167,11 +167,12 @@ const QaoaMeasurementGuide = (() => {
     }
     picker.onchange = inspect;
 
-    function show(program, row) {
+    function show(program, row, previous = null) {
       latest = row;
       // Reuse the supplied, fully annotated circuit; never append simulated measurement ops.
       if (!program) program = Optimization.circuit("qaoa", row.params, config);
-      OptimizerCircuit.render(circuitRoot, {circuit: program, spec, iteration: row.iteration ?? 0,
+      OptimizerCircuit.render(circuitRoot, {circuit: program, previous: row.iteration > 0 ? previous : null,
+        spec, iteration: row.iteration ?? 0,
         key: "qaoa-measurement", title: "Complete QAOA circuit: initialization, every layer, and Z readout",
         kicker: "Quantum preparation + classical readout", readout: Array.from({length: program.n}, (_, q) => q)});
       const layers = new Set(program.annotations.filter(a => a.block === "Mixer").map(a => a.layer)).size;

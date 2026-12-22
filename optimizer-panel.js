@@ -701,6 +701,12 @@ function render(root,key,onInspect,onContext){
     const gradientGuide=key==="vqe"?VqeGradientGuide.create({spec,config}):key==="qaoa"?QaoaGradientGuide.create({spec,config}):null;
     const isML=key==="classifier"||key==="kernel";
     const minimizing=spec.direction==="min";
+    // Scale the roundoff allowance with the Hamiltonian, not an absolute energy floor.
+    const gapRoundoff=key==="vqe"?16*Number.EPSILON*spec.hamiltonian.terms.reduce((s,[,c])=>s+Math.abs(c),0):0;
+    function gapText(value){
+      const gap=minimizing?value-spec.reference:spec.reference-value;
+      return gap<0 && gap>=-gapRoundoff ? "\u2248 0" : fmt(gap);
+    }
     const panel=el("article",undefined,"opt-panel hw-panel");binding.panel=panel;
     const header=el("header",undefined,"hw-head"),pickers=el("div",undefined,"hw-pickers");
     if(key==="qaoa"){
@@ -899,7 +905,7 @@ function render(root,key,onInspect,onContext){
         (key==="kernel"?"This overlap circuit is fixed; only the classical kernel coefficients are trained.":key==="classifier"?"The drawn circuit uses training example Ex1; the trainable weights are shared across examples.":"Gate labels show the angles currently sent to the circuit.");
       if(key==="vqe")circuitInfo.textContent="State preparation at iteration "+selected+": "+count(program.n,"qubit")+", "+(config.ansatz==="layered"||config.hamiltonian?count(spec.config.layers,"total layer"):"the basic gate sequence")+", "+count(program.ops.length,"gate")+", "+count(r.params.length,"adjustable angle")+". This prepares the trial state; it does not yet measure it. The complete measurement circuits below include these same gates, the selected basis changes, and final meters.";
       if(key!=="qaoa")OptimizerCircuit.render(inline,{circuit:program,previous,spec,iteration:selected,key});
-      derivation?.show(program,r);outcome?.show(program,r);energyGuide?.show(program,r);measurements?.show(program,r);gradientGuide?.show({row:r,previous:prev});
+      derivation?.show(program,r);outcome?.show(program,r);energyGuide?.show(program,r);measurements?.show(program,r,previous);gradientGuide?.show({row:r,previous:prev});
       if(key==="qaoa")blockLab(block,program,r);
       OptimizerReadout.render(readout,{key,spec,row:r,config,...(isML?{heldoutRoot:heldoutReadout}:{})});
       picture?.show(r);
@@ -924,12 +930,12 @@ function render(root,key,onInspect,onContext){
       body.replaceChildren(...rows.map(s=>{
         const tr=el("tr");tr.setAttribute("aria-current",s.iteration===selected?"step":"false");
         const selector=button(String(s.iteration),()=>chooseRound(s.iteration));selector.setAttribute("aria-label","View iteration "+s.iteration);
-        cell(tr,"th",selector,"row");for(const v of [s.params.join(", "),fmt(s.value),fmt(minimizing?s.value-spec.reference:spec.reference-s.value),s.gradient.map(fmt).join(", "),s.iteration?fmt(s.stepSize):"—"])cell(tr,"td",v);
+        cell(tr,"th",selector,"row");for(const v of [s.params.join(", "),fmt(s.value),gapText(s.value),s.gradient.map(fmt).join(", "),s.iteration?fmt(s.stepSize):"—"])cell(tr,"td",v);
         const inspect=button("Inspect circuit",()=>{chooseRound(s.iteration);binding.inspect?.(s.params.slice(),s.iteration,{...config})});
         inspect.setAttribute("aria-label","Inspect circuit at iteration "+s.iteration);cell(tr,"td",inspect);return tr;
       }));
       binding.evidence={context:spec.title+" · iteration "+selected,observation:"Parameters: "+spec.parameters.map((p,i)=>p+"="+r.params[i]).join(", ")+
-        "; "+spec.objective+" = "+r.value+"; gap to reference: "+fmt(minimizing?r.value-spec.reference:spec.reference-r.value)+". "+(key==="qaoa"?"Depth p="+config.layers+". ":"")+(key==="vqe"?"Trial circuit: "+spec.parameterSummary+". "+(config.hamiltonian?"Hamiltonian: "+spec.equation+". ":""):"")+"Gradient: "+r.gradient.map(fmt).join(", ")+". Accepted rate: "+(prev?r.stepSize:"not yet updated")+"."};
+        "; "+spec.objective+" = "+r.value+"; gap to reference: "+gapText(r.value)+". "+(key==="qaoa"?"Depth p="+config.layers+". ":"")+(key==="vqe"?"Trial circuit: "+spec.parameterSummary+". "+(config.hamiltonian?"Hamiltonian: "+spec.equation+". ":""):"")+"Gradient: "+r.gradient.map(fmt).join(", ")+". Accepted rate: "+(prev?r.stepSize:"not yet updated")+"."};
       const customProblem=key==="qaoa"&&(config.problem||(config.graph&&{family:"maxcut",...config.graph}));
       binding.evidence.observation+=(customProblem?" Base example: ":" Instance: ")+config.example+".";
       if(isML){

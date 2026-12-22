@@ -76,6 +76,68 @@ const QBridgeLesson=(()=>{
     const probabilities=sim.probabilities(sim.evolve(program.n,program.ops)),counts=sim.sample(probabilities,shots);
     return {n:program.n,shots,probabilities,counts,features:counts.map(c=>observation(c,shots))};
   }
+  function graphLayout(g){
+    // Reserve a row through every skipped column, just like a node. Wires
+    // travelling together share one route, not several coincident paths.
+    const half=50,layers=Array.from({length:g.depth+1},()=>[]);
+    for(const n of g.nodes)layers[n.level].push(n);
+    for(const edge of g.edges){
+      for(let l=g.nodes[edge.from].level+1;l<g.nodes[edge.to].level;l++)layers[l].push(edge);
+    }
+    const rank=layers[0].map(n=>n.id);
+    const center=item=>item.q.reduce((sum,q)=>sum+rank[q],0)/item.q.length;
+    const positions=new Map(),routes=new Map(g.edges.map(e=>[e,[]]));
+    let bottom=0;
+    for(const items of layers){
+      // Carry the incoming wire order forward so a join does not force
+      // unrelated links to cross back through it in the following column.
+      items.sort((a,b)=>center(a)-center(b));
+      let row=0;
+      for(const item of items){
+        const y=44+(row+(item.q.length-1)/2)*76;
+        item.q.slice().sort((a,b)=>rank[a]-rank[b]).forEach(q=>rank[q]=row++);
+        if(routes.has(item))routes.get(item).push(y);
+        else positions.set(item.id,{y,height:44});
+        bottom=Math.max(bottom,y);
+      }
+    }
+    // Sort ports by their neighbours on each face, independently of gate
+    // operand order. Keep adjacent ports farther apart than a hit radius.
+    const portYs=new Map(g.edges.map(e=>[e,{}]));
+    for(const n of g.nodes){
+      const pos=positions.get(n.id);
+      for(const side of ["from","to"]){
+        const outgoing=side==="from";
+        const adjacent=e=>routes.get(e).at(outgoing?0:-1)??positions.get(outgoing?e.to:e.from).y;
+        const links=g.edges.filter(e=>e[side]===n.id).sort((a,b)=>adjacent(a)-adjacent(b));
+        pos.height=Math.max(pos.height,28*(links.length-1)+16);
+        links.forEach((e,i)=>{portYs.get(e)[side]=pos.y+(i-(links.length-1)/2)*28;});
+      }
+    }
+    // Steeper diagonals need a wider channel to leave the middle of
+    // each curve clear of the other 44px hit strokes.
+    let gap=80;
+    for(const [edge,ys] of routes){
+      const {from,to}=portYs.get(edge);
+      ys.unshift(from);ys.push(to);
+      for(let i=1;i<ys.length;i++)gap=Math.max(gap,Math.ceil(1.55*Math.abs(ys[i]-ys[i-1])));
+    }
+    const pitch=2*half+gap;
+    for(const n of g.nodes)positions.get(n.id).x=66+n.level*pitch;
+    function path(e){
+      const ys=routes.get(e);
+      let x=positions.get(e.from).x+half,d="M"+x+" "+ys[0];
+      for(let i=1;i<ys.length;i++){
+        // Cross early when two links swap rows, not at their midpoints.
+        const bend=x+gap*.1;
+        d+=" C"+bend+" "+ys[i-1]+" "+bend+" "+ys[i]+" "+(x+gap)+" "+ys[i];
+        x+=pitch;
+        if(i<ys.length-1)d+=" H"+x;
+      }
+      return d;
+    }
+    return {positions,path,width:Math.max(620,g.depth*pitch+132),height:Math.max(150,bottom+44)};
+  }
   function drawGraph(host,program,settings){
     host.replaceChildren();
     const controls=node("details",null,"qb-feature-settings"),form=node("form",null,"ns-controls"),fields={},error=node("p",null,"qb-caution");
@@ -96,29 +158,22 @@ const QBridgeLesson=(()=>{
         for(const key of Object.keys(fields))settings[key]=Number(fields[key].value);
         g=featureGraph(program,settings);error.hidden=true;
       }catch(e){error.hidden=false;error.textContent=e.message;picture.replaceChildren();detail.replaceChildren();delete detail.dataset.featureKind;return;}
-      // Separate disjoint gates whose wire midpoints coincide in the same layer.
-      const positions=new Map();let bottom=0;
-      for(let level=0;level<=g.depth;level++){
-        const at=g.nodes.filter(n=>n.level===level).map(n=>({n,y:44+n.q.reduce((a,b)=>a+b,0)/n.q.length*76})).sort((a,b)=>a.y-b.y||a.n.id-b.n.id);
-        let previous=-Infinity;
-        for(const {n,y} of at){const placed=Math.max(y,previous+64);positions.set(n.id,[66+level*152,placed]);previous=placed;bottom=Math.max(bottom,placed);}
-      }
-      const NS="http://www.w3.org/2000/svg",width=Math.max(620,g.depth*152+132),height=Math.max(150,bottom+44),arrow="qb-arrow-"+(++graphSerial);
+      const {positions,path,width,height}=graphLayout(g);
+      const NS="http://www.w3.org/2000/svg",arrow="qb-arrow-"+(++graphSerial);
       const svg=(tag,attrs={},text)=>{const e=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));if(text)e.textContent=text;return e;};
       const drawing=svg("svg",{viewBox:"0 0 "+width+" "+height,width,height,role:"group","aria-label":"Circuit dependency graph: select a node or an edge"});
       const defs=svg("defs"),marker=svg("marker",{id:arrow,viewBox:"0 0 8 8",refX:8,refY:4,markerWidth:6,markerHeight:6,orient:"auto"});
       marker.append(svg("path",{d:"M0 0 L8 4 L0 8 Z",fill:"context-stroke"}));defs.append(marker);drawing.append(defs);
-      const pos=n=>positions.get(n.id);
       function choose(kind,id){selected={kind,id};show();}
       for(const e of g.edges){
-        const a=pos(g.nodes[e.from]),b=pos(g.nodes[e.to]),mid=(a[0]+b[0])/2,d="M"+(a[0]+50)+" "+a[1]+" C"+mid+" "+a[1]+" "+mid+" "+b[1]+" "+(b[0]-50)+" "+b[1];
-        const group=svg("g",{role:"button",tabindex:0,"aria-label":"Inspect edge "+g.nodes[e.from].label+" to "+g.nodes[e.to].label,"data-edge":e.id});
+        const d=path(e);
+        const group=svg("g",{role:"button",tabindex:0,"aria-label":"Inspect edge "+g.nodes[e.from].label+" to "+g.nodes[e.to].label+", shared wires: "+e.q.map(q=>"q"+q).join(", "),"data-edge":e.id});
         group.append(svg("title",{},"Shared wires: "+e.q.map(q=>"q"+q).join(", ")),svg("path",{d,class:"qb-edge-hit"}),svg("path",{d,class:"qb-edge","marker-end":"url(#"+arrow+")"}));
         group.onclick=()=>choose("edge",e.id);group.onkeydown=ev=>{if(["Enter"," "].includes(ev.key)){ev.preventDefault();choose("edge",e.id);}};drawing.append(group);
       }
       for(const n of g.nodes){
-        const [x,y]=pos(n),b=svg("g",{transform:"translate("+x+","+y+")",role:"button",tabindex:0,"aria-label":"Inspect "+n.label,"data-node":n.id});
-        b.append(svg("rect",{x:-50,y:-22,width:100,height:44,rx:6,class:"qb-node"}),svg("text",{x:0,y:5,"text-anchor":"middle"},n.label));
+        const {x,y,height}=positions.get(n.id),b=svg("g",{transform:"translate("+x+","+y+")",role:"button",tabindex:0,"aria-label":"Inspect "+n.label,"data-node":n.id});
+        b.append(svg("rect",{x:-50,y:-height/2,width:100,height,rx:6,class:"qb-node"}),svg("text",{x:0,y:5,"text-anchor":"middle"},n.label));
         b.onclick=()=>choose("node",n.id);b.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();choose("node",n.id);}};drawing.append(b);
       }
       picture.replaceChildren(node("figcaption","Select a node or edge · Tab, then Enter / Space"),drawing);show();
@@ -131,9 +186,9 @@ const QBridgeLesson=(()=>{
       }
       if(selected.kind==="edge"){
         const e=g.edges.find(x=>x.id===selected.id);if(!e)return;
-        if(e.q.length>2){detail.dataset.featureKind="edge";detail.append(node("p","Decompose gates with more than two wires before constructing two-slot edge features.","qb-caution"));return;}
-        detail.dataset.featureKind="edge";detail.append(node("h4","Edge features · "+g.nodes[e.from].label+" → "+g.nodes[e.to].label),node("small","Shared wires: "+e.q.map(q=>"q"+q).join(", ")+" · idle gap: "+fmt(e.idle)+" microseconds"),
-          vector("Edge vector",[
+        detail.dataset.featureKind="edge";detail.append(node("h4","Edge features · "+g.nodes[e.from].label+" → "+g.nodes[e.to].label),node("small","Shared wires: "+e.q.map(q=>"q"+q).join(", ")+" · idle gap: "+fmt(e.idle)+" microseconds"));
+        if(e.q.length>2){detail.append(node("p","Decompose gates with more than two wires before constructing two-slot edge features.","qb-caution"));return;}
+        detail.append(vector("Edge vector",[
             ["First shared wire",e.features.slice(0,2).map(fmt).join(", "),"First shared wire: exp(-gap/T1), exp(-gap/T2)"],
             ["Second shared wire",e.features.slice(2,4).map(fmt).join(", "),"Second shared wire (zero if absent)"],
             ["Layer difference",fmt(e.features[4]),"Normalized layer difference"]

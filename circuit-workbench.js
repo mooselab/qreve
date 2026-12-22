@@ -268,9 +268,13 @@ const CircuitWorkbench = (() => {
     angle.input.type="text";angle.input.value="pi/2";angle.input.autocomplete="off";angle.input.spellcheck=false;
     const replaceBtn=button(fields,"Apply changes",()=>apply(()=>{
       const op=program.ops[step-1],g=replacement?replacement.input.value:op.g;
-      if(options.candidate)return replaceInPlace(program,step-1,g,angle.input.value,limits);
+      if(options.candidate&&(g!==op.g||op.q.length!==2))return replaceInPlace(program,step-1,g,angle.input.value,limits);
       return replace(program,step-1,makeGate(g,+target.input.value,[+ctrl.input.value,+ctrl2.input.value],angle.input.value),limits);
     },()=>step,"Updated the selected gate.",{kind:"update"}));
+    const flip=button(fields,"Swap wires",()=>apply(()=>{
+      const op=program.ops[step-1];
+      return replace(program,step-1,{...op,q:[...op.q].reverse()},limits);
+    },()=>step,"Swapped the two operand wires.",{kind:"update"}));
     const palette=part(tools,"div","cwb-palette");
     const inspector=mountInspector(panel);
     const board=part(panel,"div","cwb-board");
@@ -319,8 +323,9 @@ const CircuitWorkbench = (() => {
       apply(()=>remove(program,i,limits),()=>i,"Removed gate "+(i+1)+".",{kind:"remove",index:i});
     }
     // SWAP, CZ and CP treat their wires alike; for other gates, a drop on a control wire exchanges roles.
-    function moved(op,t) {
-      const exchanged=op && !["swap","cz","cp"].includes(op.g) && op.q.slice(0,-1).includes(t);
+    function moved(op,t,wires) {
+      const exchanged=op && !["swap","cz","cp"].includes(op.g) && op.q.slice(0,-1).includes(t) && (!wires||wires.includes(op.q.at(-1)));
+      if(!exchanged&&wires?.length===2)return "Moved "+op.g.toUpperCase()+" to "+wires.map(w=>"q"+w).join(", ")+".";
       return exchanged?"Exchanged control and target: q"+t+" is now the target.":"Moved the gate to q"+t+".";
     }
     function emitStep() {if(onStep)onStep(step,copy(program));}
@@ -386,7 +391,9 @@ const CircuitWorkbench = (() => {
       ctrl2.input.value=String(selected && op.q.length>2?op.q[1]:draft.controls[1]);
       target.label.hidden=!selected;
       if(selected)target.input.value=String(op.q.at(-1));
-      for(const f of [ctrl,ctrl2,target])f.input.disabled=!!options.candidate&&!!selected;
+      for(const f of [ctrl,ctrl2,target])f.input.disabled=!!options.candidate&&!!selected&&op.q.length!==2;
+      flip.hidden=!selected||op.q.length!==2;
+      flip.textContent=g==="cx"?"Reverse CX":"Swap wires";
       angle.label.hidden=!K.rotated.includes(g);angle.input.value=selected && op.a!==undefined?String(op.a):draft.angle;
       replaceBtn.hidden=!selected;
       undo.disabled=options.onUndo?!pairedUndo:!history.length;del.disabled=!step;clear.disabled=!program.ops.length;
@@ -397,7 +404,7 @@ const CircuitWorkbench = (() => {
       frame.textContent="Step "+step+" / "+program.ops.length+" · "+(op?op.g.toUpperCase()+"("+op.q.map(q=>"q"+q).join(", ")+
         (op.a===undefined?"":"; "+angleText(op.a))+") applied":"Initial state; no gates applied");
       // exchange: move() below swaps control and target when a gate is dropped on its control wire.
-      editor.mount({root:board,palette,n:program.n,ops:program.ops,step,edit:editing,exchange:true,gate:selected?op.g:currentGate,previewGate:operation,
+      editor.mount({root:board,palette,n:program.n,ops:program.ops,step,edit:editing,exchange:true,rewire:true,gate:selected?op.g:currentGate,previewGate:operation,
         // Opt in only for Candidate. Palette replacement never retargets a placed gate.
         replacementGate:options.candidate&&picked?currentGate:undefined,
         previewReplacement:options.candidate?(i,g)=>replaceInPlace(program,i,g,draft.angle,limits).ops[i]:undefined,
@@ -407,9 +414,9 @@ const CircuitWorkbench = (() => {
           let at=destination(from,slot);
           apply(()=>{
             if(!placement)return move(program,from,slot,t,limits);
-            const op=program.ops[from],arranged=Layout.arrange(program.ops,{...op,q:retarget(op.q,t)},{...placement,from});
+            const op=program.ops[from],arranged=Layout.arrange(program.ops,{...op,q:placement.wires??retarget(op.q,t)},{...placement,from});
             at=arranged.index;return validate({...program,ops:arranged.ops},limits);
-          },()=>at+1,moved(program.ops[from],t),()=>({kind:"move",from,to:at}));
+          },()=>at+1,moved(program.ops[from],t,placement?.wires),()=>({kind:"move",from,to:at}));
         }});
       showInspector();
     }
@@ -423,12 +430,19 @@ const CircuitWorkbench = (() => {
     }
     function storeDraft() {
       if(!stageFields){draft.controls=[+ctrl.input.value,+ctrl2.input.value];draft.angle=angle.input.value;}
-      say("");showInspector();inspector.element.open=true;
+      say(options.onEdit&&stageFields&&program.ops[step-1]?.q.length===2?"Changing wires updates both circuits. A gate replacement or angle change affects only this circuit.":"");
+      showInspector();inspector.element.open=true;
     }
     for(const f of [ctrl,ctrl2,target])listen(f.input,"change",storeDraft);
     listen(angle.input,"input",storeDraft);
     if(replacement)listen(replacement.input,"change",()=>{
       const g=replacement.input.value,op=program.ops[step-1];
+      flip.hidden=op.q.length!==2||g!==op.g;
+      if(options.candidate&&op.q.length===2){
+        // A candidate-only replacement always keeps the original wires.
+        ctrl.input.value=String(op.q[0]);target.input.value=String(op.q[1]);
+        ctrl.input.disabled=target.input.disabled=g!==op.g;
+      }
       if(freeGateTypes){
         const t=+target.input.value;
         // Keep the target and preferred controls, filling newly needed operands distinctly.

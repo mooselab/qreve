@@ -1,6 +1,11 @@
 "use strict";
 const NoiseStudio=(()=>{
   const state=NoiseWorkspace.create();
+  const snapshots=new WeakMap();
+  function evidence(root){
+    const page=root.querySelector('[data-noise-page="noise-compare"]');
+    return snapshots.get(page)?.()??"";
+  }
   const names={dephase:"Phase damping",phase:"Random phase flip",depolar:"Depolarization",t1:"Energy relaxation (T1)",t2:"Relaxation + dephasing (T1 / T2)",readout:"Classical readout flips"};
   const notes={
     dephase:["What disappears?","Relative phase leaks away: X and Y shrink and Z stays the same, so nothing is pulled toward |0⟩. A Z reading can miss it, unless a later gate such as H turns X into Z.","After every touched-wire gate: x and y are multiplied by 1 − d, where d is the strength. This is the same channel as Random phase flip with p = d/2."],
@@ -44,6 +49,7 @@ const NoiseStudio=(()=>{
   }
   function render(root,key,service={online:false,backends:[]}){
     let cfg=state.get(key),dirty=false,runId=0,compareBox=null,workbench;
+    let checkpoint=null,lastRun=null;
     const primary=key==="noise-compare",mitigation=key==="zne"||key==="pec";
     root.replaceChildren();const page=el("article",null,"noise-studio");page.dataset.noisePage=key;root.append(page);intro(page,key);
     const origin=el("div",null,"ns-origin"),originText=el("p"),reset=el("button","Use shared circuit and noise again");
@@ -149,7 +155,7 @@ const NoiseStudio=(()=>{
     function wireOptions(){
       const q=Number(qubit.value)||cfg.wire;qubit.replaceChildren(...Array.from({length:cfg.program.n},(_,i)=>new Option("q"+i,i)));qubit.value=Math.min(q,cfg.program.n-1);
     }
-    function invalidate(){++runId;run.disabled=dirty;results.replaceChildren();runStatus.textContent="Settings changed. Run again to collect new results.";if(compareBox){SimulatorPanel.close(compareBox);compareBox.remove();compareBox=null;}}
+    function invalidate(){++runId;lastRun=null;run.disabled=dirty;results.replaceChildren();runStatus.textContent="Settings changed. Run again to collect new results.";if(compareBox){SimulatorPanel.close(compareBox);compareBox.remove();compareBox=null;}}
     function commit(change){cfg=state.update(key,change);provenance();invalidate();explainWeights();}
     function readNoise(){
       const v={...cfg.noise,kind:inputs.kind.value};
@@ -195,6 +201,7 @@ const NoiseStudio=(()=>{
       lineup.summary.replaceChildren(...say.filter(([g])=>groups[g].length).map(([g,text,end])=>el("li",text+groups[g].join(", ")+end)));
     }
     function showState(){
+      checkpoint=null;
       previewResults.replaceChildren();const step=workbench?workbench.getStep():cfg.program.ops.length;
       if(lineup){lineup.caption.textContent="";lineup.body.replaceChildren();lineup.summary.replaceChildren();}
       try{
@@ -233,6 +240,7 @@ const NoiseStudio=(()=>{
         previewResults.append(pair,reading,el("p","Register purity: "+fmt(data.purity)+" · fidelity to ideal state: "+probability(data.fidelity),"ns-result-line"));
         if(noise.kind==="readout")previewResults.append(note("Readout is not state evolution","The two Bloch views coincide. Only the recorded bit frequencies below can differ.","red"));
         if(lineup)showLineup(program,noise,q,step,data);
+        if(primary)checkpoint={purity:data.purity,fidelity:data.fidelity};
       }catch(e){previewStatus.textContent=e.message;}
     }
     workbench=CircuitWorkbench.mount(builder,{title:primary?"Shared circuit":"This lesson's circuit",program:cfg.program,maxQubits:5,maxOps:128,onChange:p=>{
@@ -246,7 +254,7 @@ const NoiseStudio=(()=>{
     execForm.oninput=()=>{invalidate();fitWeights();explainWeights();};fitWeights();explainWeights();
     execForm.onsubmit=async e=>{
       e.preventDefault();if(dirty)return;
-      const id=++runId;results.replaceChildren();run.disabled=true;runStatus.textContent="Executing the configured circuit…";
+      const id=++runId;lastRun=null;results.replaceChildren();run.disabled=true;runStatus.textContent="Executing the configured circuit…";
       try{
         const shots=Number(inputs.shots.value),wire=Number(qubit.value),basis=inputs.basis.value;
         const scales=mitigation?readScales():cfg.scales,degree=mitigation?Number(inputs.degree.value):cfg.degree;
@@ -257,12 +265,39 @@ const NoiseStudio=(()=>{
         await new Promise(r=>setTimeout(r,25));if(id!==runId||!root.contains(page))return;
         const report=NoiseEngine.runDistribution(cfg.program,noise,{shots,wire,basis,scales,degree,zne:mitigation,pec:key==="pec"});
         DistributionView.render(results,report,{includePec:key==="pec"});
+        if(primary)lastRun=report;
         explainWeights(report);
         runStatus.textContent="Completed. "+plural(shots,"shot")+" per available method; "+report.totalShots+" total. Full-register counts, frequencies and TVD are shown below.";
       }catch(error){runStatus.textContent=error.message;}
       finally{if(id===runId)run.disabled=false;}
     };
     if(primary){
+      // Inspection follows the cursor; sampling always covers the complete circuit.
+      snapshots.set(page,()=>{
+        const {n,ops}=cfg.program,kind=inputs.kind.value;
+        const gates=ops.map((op,i)=>"G"+(i+1)+" "+op.g.toUpperCase()+(op.a==null?"":"("+op.a+" rad)")+" "+op.q.map(q=>"q"+q).join(","));
+        const labels={p:kind==="dephase"?"d":"p",time:"time",t1:"T1",t2:"T2"};
+        const settings=Object.keys(NoiseEngine.inputRanges(kind)).map(k=>
+          labels[k]+"="+(inputs[k].value||"(missing)")+(k==="p"?"":" µs"));
+        const lines=[
+          "Circuit ("+plural(n,"qubit")+"): "+(gates.join("; ")||"no gates"),
+          "Noise: "+names[kind]+"; "+settings.join(", "),
+          "Checkpoint: after gate "+workbench.getStep()+" / "+ops.length+", inspecting q"+qubit.value+" before the detector.",
+          checkpoint?"Register purity: "+checkpoint.purity+"; fidelity to ideal state: "+checkpoint.fidelity:
+            "Invalid noise settings: "+previewStatus.textContent,
+          "Full circuit: basis "+inputs.basis.value+"; shots per method: "+(inputs.shots.value||"(missing)")
+        ];
+        if(!inputs.shots.validity.valid)lines.push("Invalid shot budget: choose 1–8,192 whole shots.");
+        if(!lastRun)lines.push("No completed run for these settings.");
+        else{
+          const {ideal,raw}=lastRun;
+          lines.push("TVD vs exact ideal: ideal shots "+ideal.tvd+"; noisy shots "+raw.tvd,
+            "Hellinger fidelity vs exact ideal: ideal shots "+ideal.hellinger+"; noisy shots "+raw.hellinger,
+            "Outcome (q0 first): ideal count / noisy count",
+            ...raw.counts.map((count,i)=>Ket.display.bits(i,n)+": "+ideal.counts[i]+" / "+count));
+        }
+        return lines.join("\n");
+      });
       const details=el("details",null,"ns-section"),open=el("button","Open optional backend comparison");
       details.append(el("summary","Optional: local Aer and IBM fake devices"),el("p","This comparison uses the current shared circuit. Aer and fake devices have separate noise settings; the custom channel above is not silently substituted for a backend calibration."),open);page.append(details);
       open.onclick=()=>{if(compareBox)SimulatorPanel.close(compareBox);else {compareBox=el("div");details.append(compareBox);}
@@ -274,5 +309,5 @@ const NoiseStudio=(()=>{
     for(const [title,url] of [["Zero-noise extrapolation (ZNE): scaling and fit choices","https://mitiq.readthedocs.io/en/stable/guide/zne-3-options.html"],["Probabilistic error cancellation (PEC): signed decompositions","https://mitiq.readthedocs.io/en/stable/guide/pec-5-theory.html"],["From signed weights to a nearest probability distribution","https://quantum.cloud.ibm.com/docs/en/api/qiskit/1.3/qiskit.result.QuasiDistribution"]]){const p=el("p"),a=el("a",title);a.href=url;a.target="_blank";a.rel="noopener noreferrer";p.append(a);scope.append(p);}
     page.append(scope);
   }
-  return {render,state};
+  return {render,state,evidence};
 })();
