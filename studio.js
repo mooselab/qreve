@@ -45,6 +45,8 @@ let lesson, n, ops, frames, step, inspected=0, edit=false, modified=false;
 let stack=[], timer=null, noticeTimer=null, cache=new Map();
 let measured=null,displayedCounts=null;
 let openWorkbench=null;
+// Edits require a full readout; undo should not forget a user-selected register.
+let preferredRegister="full";
 const circuitHost=()=>openWorkbench?$("open-circuit-workbench"):$("wires");
 function disposeOpenWorkbench(){
   if(openWorkbench){
@@ -183,7 +185,8 @@ function selectLesson(l){
   step=0;inspected=0;stack=[];edit=l.key==="builder";modified=false;gateInspection="placed";
   if(journey.key!==l.key||l.parentLab)journey={key:l.key,runs:new Set()};
   $("solution").open=false;
-  $("register").value=l.readout ? "lesson":"full";ExperimentDesign.mount(l,selectLesson);
+  preferredRegister=l.readout&&l.readout.length<n?"lesson":"full";
+  $("register").value=preferredRegister;ExperimentDesign.mount(l,selectLesson);
   $("unitary-lab").classList.toggle("qec-page",QecTeaching.supports(l.key));
   const teaching=QecTeaching.describe(l);
   $("qec-introduction").hidden=!teaching;
@@ -436,7 +439,7 @@ function drawLocal(){
     trail:frames.slice(from,step+1).map(localValues),label:"Reduced state of q"+inspected});
   $("coordinates").innerHTML=vec.map((v,i)=>`<span><b>${"XYZ"[i]}</b>${fixed(v)}</span>`).join("");
   const splits=indices(n).map(q=>Schmidt.split(frames[step],q)),mixed=splits[inspected].rank===2;
-  drawReading(frames[step],vec,r,purity,splits);
+  drawReading(frames[step],r,purity,splits);
   elText("purity-q","q"+inspected);elText("purity",purityText(purity,mixed));$("purity-bar").style.width=purity*100+"%";
   const name=step?gateName(ops[step-1]):"Initial state";
   elText("note-title",step?name+" on "+ops[step-1].q.map(q=>"q"+q).join(", "):name);
@@ -454,7 +457,7 @@ function apart(x,y){
   let d=1;while(d<6&&(100*x).toFixed(d)===(100*y).toFixed(d))d++;
   return [x,y].map(v=>Number((100*v).toFixed(d))+"%");
 }
-function drawReading(v,vec,r,purity,splits){
+function drawReading(v,r,purity,splits){
   const strip=$("wire-strip"),lengths=indices(n).map(q=>Math.hypot(...Ket.bloch(v,q)));
   strip.hidden=n<2;
   strip.replaceChildren(...lengths.map((len,q)=>{
@@ -464,20 +467,22 @@ function drawReading(v,vec,r,purity,splits){
     b.setAttribute("aria-pressed",q===inspected);b.dataset.mixed=mixed;
     b.onclick=()=>{inspected=q;$("qubit").value=q;drawLocal();drawHistory()};return b;
   }));
-  const q="q"+inspected,split=splits[inspected],rows=[["This wire alone","P("+q+" = 1) = "+percent((1-vec[2])/2)+" in Z · arrow length |r| = "+StateView.arrow(r)+" · purity "+purityText(purity,split.rank===2)+"."]];
+  // The diagonal already contains the populations. Subtracting z from 1 loses rare outcomes.
+  const q="q"+inspected,split=splits[inspected],rows=[["This wire alone","P("+q+" = 1) = "+percent(split.rho[3][0])+" in Z · arrow length |r| = "+StateView.arrow(r)+" · purity "+purityText(purity,split.rank===2)+"."]];
   if(n===1)rows.push(["Whole register","With one wire the arrow and the statevector carry the same information, except a global phase that no measurement can see."]);
   else{
     rows.push(["Link to the other wires",split.rank===2?
       q+" is entangled with other wires. Its second Schmidt amplitude is about "+Number(split.amplitudes[1].toPrecision(5))+". The full register is pure, but the state of "+q+" alone is mixed.":
       q+" is separable from the other wires at this precision. Its second Schmidt amplitude is zero to numerical precision."]);
     // Compare the true joint Z distribution with the product of single-wire odds.
-    const p=Ket.probabilities(v),ones=indices(n).map(w=>p.reduce((sum,x,i)=>sum+((i>>w)&1?x:0),0));
-    const product=i=>ones.reduce((prod,one,w)=>prod*((i>>w)&1?one:1-one),1);
+    const p=Ket.probabilities(v);
+    const product=i=>splits.reduce((prod,s,w)=>prod*s.rho[((i>>w)&1)*3][0],1);
     let gap=0,worst=0,worstGap=0;
-    p.forEach((x,i)=>{const d=Math.abs(x-product(i));gap+=d/2;if(d>worstGap){worstGap=d;worst=i}});
+    // Keep the first outcome when tied deviations differ only by product roundoff.
+    p.forEach((x,i)=>{const d=Math.abs(x-product(i));gap+=d/2;if(d>worstGap+n*Number.EPSILON){worstGap=d;worst=i}});
     // A mismatch is reported only when it shows at the printed precision (TVD 0.0005 or more).
     const [predicted,actual]=apart(product(worst),p[worst]);
-    rows.push(["If the wires were independent",gap<5e-4?"Multiplying the single-wire Z odds reproduces the joint Z distribution at this step"+(gap<1e-9?"":", up to a total mismatch (TVD) below 0.0005")+". That alone does not rule out entanglement: check every arrow length.":
+    rows.push(["If the wires were independent",gap<5e-4?"Multiplying the single-wire Z odds reproduces the joint Z distribution at this step"+(gap<1e-14?" to numerical precision":", up to a total mismatch (TVD) below 0.0005")+". That alone does not rule out entanglement: check the Schmidt amplitudes.":
       "Multiplying single-wire Z odds would predict "+ket(worst,n)+" at "+predicted+"; the joint state gives "+actual+". Total mismatch (TVD) "+(gap<.01?Number(gap.toPrecision(2)):fixed(gap))+". Correlations appear only in whole bit strings; single-wire counts cannot reconstruct them."]);
   }
   $("sphere-reading").replaceChildren(...rows.flatMap(([term,text])=>{
@@ -514,7 +519,7 @@ function drawUnitary(){
   const wrap=document.createElement("div");wrap.className="sv-scroll";wrap.append(t);host.replaceChildren(note,wrap);
 }
 function readoutWires(){
-  return !modified&&lesson.readout&&$("register").value==="lesson"?lesson.readout:indices(n);
+  return !modified&&lesson.readout&&preferredRegister==="lesson"?lesson.readout:indices(n);
 }
 function fullProgram(){
   if(lesson.optimizer){
@@ -603,14 +608,20 @@ const workflowSteps=key=>[["Classical start","Every wire begins in a definite ba
 function paintWorkflow(){
   const list=$("workflow"),show=moduleOf(lesson)==="Quantum algorithms"&&!modified&&ops.length>0;
   list.hidden=!show;if(!show)return;
-  const spread=v=>{let c=0;for(let i=0;i<v.length;i+=2)if(v[i]*v[i]+v[i+1]*v[i+1]>1e-12)c++;return c>1};
+  const spread=v=>{let c=0;for(let i=0;i<v.length;i+=2)if(Math.hypot(v[i],v[i+1])>1e-12&&++c>1)return true;return false};
   const first=frames.findIndex(spread);
   const stage=first<0?null:(lesson.stages||[]).find(s=>s.step>=first&&s.step<frames.length&&spread(frames[s.step]));
   const boundary=first<0?Infinity:stage&&stage.step<ops.length?stage.step:first;
-  const phase=first<0||step<first?1:step<=boundary?2:3;
+  const phase=first<0?(step===0?1:3):step<first?1:step<=boundary?2:3;
   list.replaceChildren(...workflowSteps(lesson.key).map(([title,text],i)=>{
     const li=document.createElement("li"),b=document.createElement("b");b.textContent=title;
     li.dataset.state=i===3?(journey.result?"done":step===ops.length?"next":"todo"):i+1<phase?"done":i+1===phase?"current":"todo";
+    if(first<0&&i===1){
+      li.dataset.state="skipped";
+      text="Not used here: at each step the register remains in one basis state to numerical precision.";
+    }
+    if(first<0&&i===2)text="Follow the gates to see which bits change and which stay the same.";
+    if(i===2&&step===ops.length&&journey.result)li.dataset.state="done";
     if(li.dataset.state==="current")li.setAttribute("aria-current","step");
     li.append(b,document.createTextNode(" "+text));return li;
   }));
@@ -636,7 +647,7 @@ function chart(full,raw,status){
   StateView.render({v:frames[step],n,step,readout:wires,counts:raw,shots});
   const partial=!modified && lesson.readout && lesson.readout.length<n;
   $("register").disabled=!partial;$("register-note").hidden=!partial;
-  if(!partial)$("register").value="full";
+  $("register").value=partial?preferredRegister:"full";
   const metric=!modified&&lesson.metric?lesson.metric(full):null;
   $("metric").hidden=!metric;
   if(metric)QuantumMath.setText($("metric").querySelector(".metric-value"),metric.label+" = "+(typeof metric.value==="number"?Number(metric.value.toFixed(5)):metric.value));
@@ -663,7 +674,7 @@ $("draw-shot").onclick=()=>{
     (candidates.map(i=>Ket.display.bits(i,w)).join(", ")||"none; noise can violate the promise")+".");
 };
 $("finish").onclick=()=>{stop();go(ops.length)};
-$("register").onchange=()=>{ExperimentDesign.clear();paint()};
+$("register").onchange=()=>{preferredRegister=$("register").value;ExperimentDesign.clear();paint()};
 // Shots at this step: a sample of the circuit cut after the current gate. It is separate
 // from the whole-circuit run in the "Run this circuit" card.
 function drawSamples(){
@@ -848,6 +859,10 @@ function evidence(){
   if(lesson.course){
     if(qmonSession)return {context:moduleOf(lesson)+" / "+title,observation:qmonSession.evidence()};
     const root=$("course-panel");
+    if(lesson.key==="performance"||lesson.key==="bell-fidelity"){
+      const result=FidelityLesson.evidence(root);
+      if(result)return {context:moduleOf(lesson)+" / "+title,observation:result};
+    }
     const parts=lesson.module==="Quantum noise"?[".ns-origin",".ns-channel-explanation","[data-evidence]"]:
       [".fd-results","[data-evidence]","[role=status]"];
     const evidence=parts.map(s=>root.querySelector(s)).filter(e=>e&&!e.hidden)

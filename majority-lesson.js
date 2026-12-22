@@ -2,7 +2,17 @@
 
 const MajorityLesson = (() => {
   const teaching=typeof QecTeaching!=="undefined"?QecTeaching:require("./qec-teaching.js");
-  const pct=p=>(100*p).toFixed(2)+"%";
+  const pct=p=>{
+    const x=p*100,rounded=Number(x.toFixed(2));
+    if(rounded===100&&p<1)return ">99.99%";
+    return (x!==rounded&&[0,50].includes(rounded)?Number(x.toPrecision(9)):x.toFixed(2))+"%";
+  };
+  function changeText(p){
+    // Factor the difference instead of subtracting nearly equal error rates.
+    const delta=100*p*(1-p)*(2*p-1),size=Math.abs(delta);
+    if(!size)return "No change";
+    return (size<0.01?Number(size.toPrecision(4)):size.toFixed(2))+" pp "+(delta<0?"lower":"higher");
+  }
   const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;};
   const math=(tex,label)=>QuantumMath.tex(tex,label,true);
   const link=(text,key)=>{const a=node("a",text);a.href="#lab="+key;return a;};
@@ -70,7 +80,7 @@ const MajorityLesson = (() => {
     function update(p,keepDraft=false){
       const data=probabilities(p);range.value=String(p);if(!keepDraft)number.value=String(p);number.removeAttribute("aria-invalid");error.hidden=true;
       range.setAttribute("aria-valuetext",pct(p));graphs.forEach(g=>g.update(p));physical.textContent=pct(p);logical.textContent=pct(data.logical);
-      const delta=100*(data.logical-p);difference.textContent=data.regime==="equal"?"No change":Math.abs(delta).toFixed(2)+" pp "+(delta<0?"lower":"higher");
+      difference.textContent=changeText(p);
       data.counts.forEach((v,k)=>cells[k].textContent=pct(v));
       interpretation.dataset.regime=data.regime;
       const explanation=data.regime==="better"?"The red curve is below the blue line: repetition reduces the logical error rate. More often than not, each wire is correct.":data.regime==="worse"?"The red curve is above the blue line: this standard majority decoder makes things worse. Each wire is more likely wrong than right.":p===.5?"At p = 0.5, each label is a fair coin. Majority voting cannot recover the lost information; both error rates are 50%.":p===0?"At p = 0, no wire is faulty. Both error rates are zero.":"At p = 1, all three labels flip. Both error rates are 100% for this standard decoder.";
@@ -113,6 +123,6 @@ const MajorityLesson = (() => {
     page.append(node("p","One wrong label can be outvoted by two correct labels. But adding wires also creates more places for faults. Explore that trade-off, then connect the vote to quantum recovery without measuring the stored amplitudes.","mv-lead"),reliability(),voting());
     const refs=node("footer");teaching.references(refs,{});page.append(refs);root.append(page);
   }
-  return {render,probabilities};
+  return {render,probabilities,changeText};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=MajorityLesson;

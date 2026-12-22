@@ -41,15 +41,27 @@ const QMonLesson=(()=>{
       out[b]=m[4]*x-m[5]*y+m[6]*z-m[7]*w;out[b+1]=m[4]*y+m[5]*x+m[6]*w+m[7]*z;
     }return out;
   }
-  function measure(parts,q,label){
+  // Sum both branches directly: (1 - Z) / 2 loses a rare 1 near the north pole,
+  // and deriving P(0) from P(1) has the same problem near the south pole.
+  function bitWeights(v,q){
+    const weights=[0,0];
+    for(let i=0;i<v.length/2;i++)weights[(i>>q)&1]+=v[2*i]**2+v[2*i+1]**2;
+    return weights;
+  }
+  function measure(parts,q,label,afterRotation=false){
     const result=[];
-    for(const part of parts)for(let bit=0;bit<=1;bit++){
-      let p=0;for(let i=0;i<part.v.length/2;i++)if(((i>>q)&1)===bit)p+=part.v[2*i]**2+part.v[2*i+1]**2;
-      if(p<1e-14)continue;
-      const v=part.v.slice(),norm=Math.sqrt(p);
-      for(let i=0;i<v.length/2;i++)for(let j=0;j<2;j++)v[2*i+j]=((i>>q)&1)===bit?v[2*i+j]/norm:0;
-      result.push({...part,w:part.w*p,v,[label]:bit});
-    }return result;
+    for(const part of parts){
+      const weights=bitWeights(part.v,q);
+      for(const [bit,p] of weights.entries()){
+        // The inverse basis rotation can leave a machine-epsilon amplitude
+        // on a cancelled branch. Never apply this cutoff to incoming Z data.
+        if(p===0||afterRotation&&p<Number.EPSILON**2)continue;
+        const v=part.v.slice(),norm=Math.sqrt(p);
+        for(let i=0;i<v.length/2;i++)for(let j=0;j<2;j++)v[2*i+j]=((i>>q)&1)===bit?v[2*i+j]/norm:0;
+        result.push({...part,w:part.w*p,v,[label]:bit});
+      }
+    }
+    return result;
   }
   function reset(parts,q,width){
     return measure(parts,q,"resetBit").map(part=>({...part,v:part.resetBit?K.evolve(width,[{g:"x",q:[q]}],part.v):part.v}));
@@ -99,14 +111,15 @@ const QMonLesson=(()=>{
     evolve(p.replay);save("Replay 1: rebuild from the CUT","Replay the candidate's causal-cone gates and angles. Non-target cone wires use fresh ancillas; they do not reuse the original program wires.",p.replay);
     const reconstructed=local(parts,p.wire);
     parts=parts.map(s=>({...s,v:applyMatrix(s.v,p.wire,p.basis.matrix)}));save("Rotate to the expected-state basis","Apply Uq dagger, derived from the reference target state. A matching target becomes 0. This unitary is not a replacement preparation.");
-    parts=measure(parts,p.wire,"second");save("Read 2: measure Z after the rotation","Record the second bit. A 1 rejects the expected one-qubit pure state in this ideal model. This read tests the state after replay 1, not necessarily the incoming state.");
+    parts=measure(parts,p.wire,"second",true);save("Read 2: measure Z after the rotation","Record the second bit. A 1 rejects the expected one-qubit pure state in this ideal model. This read tests the state after replay 1, not necessarily the incoming state.");
     const reads=readDistribution(parts,"first","second");
     for(const q of [p.wire,...p.scratch])parts=reset(parts,q,p.width);
     save("Reset target and replay ancillas","All replay ancillas are reset before reuse. The original non-target program wires are still left alone.");
     evolve(p.replay);save("Replay 2: rebuild again","Use exactly the same CUT cone and wire mapping. Only now is the program ready to continue.",p.replay);
     const restored=overlap(parts,incoming,p.n);
     evolve(candidate.ops.slice(p.stop));save("Continue the original program","Execute the remaining candidate gates on the original program wires. The replay ancillas are not used by the tail.",candidate.ops.slice(p.stop),whole);
-    return {plan:p,stages,...reads,expectedFirst:clamp((1-p.bloch[2])/2),reconstructed,
+    const [zero,one]=bitWeights(p.ref,p.wire),total=zero+one;
+    return {plan:p,stages,...reads,expectedFirst:one/total,expectedZero:zero/total,reconstructed,
       candidateCertificate:S.split(incoming,p.wire),candidatePurity:purity(K.bloch(incoming,p.wire)),restored,finalFidelity:overlap(parts,whole,p.n)};
   }
   function instrument(reference,candidate,settings){
@@ -128,7 +141,7 @@ const QMonLesson=(()=>{
       if(e.kind==="gate")parts=parts.map(s=>({...s,v:K.evolve(p.width,[e.op],s.v)}));
       else if(e.kind==="basis")parts=parts.map(s=>({...s,v:applyMatrix(s.v,p.wire,p.basis.matrix)}));
       else if(e.kind==="measure"){
-        parts=measure(parts,p.wire,"ec"+e.bit);
+        parts=measure(parts,p.wire,"ec"+e.bit,e.bit===1);
         const {firstP,secondP}=readDistribution(parts,"ec0","ec1");
         reads[0]=firstP;
         if(e.bit===1)reads[1]=secondP;
@@ -154,9 +167,15 @@ const QMonLesson=(()=>{
   function binomialPValue(count,shots,p){
     return Math.exp(binomialLogPValue(count,shots,p));
   }
+  const alpha=.05,logAlpha=Math.log(alpha);
+  function fmt(x){
+    const rounded=Number(x.toPrecision(7));
+    return String(rounded===alpha||rounded===1&&x<1?x:rounded);
+  }
   function formatLogPValue(logP){
     if(logP===-Infinity)return "0";
-    if(logP>=Math.log(1e-6))return Number(Math.exp(logP).toPrecision(7)).toString();
+    if(logP===logAlpha)return String(alpha);
+    if(logP>=Math.log(1e-6))return fmt(Math.exp(logP));
     const exponent=Math.floor(logP/Math.LN10);
     const mantissa=Number(Math.exp(logP-exponent*Math.LN10).toPrecision(7));
     return mantissa===10?"1e"+(exponent+1):mantissa+"e"+exponent;
@@ -165,8 +184,10 @@ const QMonLesson=(()=>{
     if(!Number.isInteger(shots)||shots<1||shots>8192)throw Error("Use 1-8192 whole shots.");
     const counts=[0,0,0,0],last=report.joint.findLastIndex(p=>p>0);
     for(let s=0;s<shots;s++){let x=rng(),i=0;while(i<last&&x>=report.joint[i])x-=report.joint[i++];counts[i]++;}
-    const first=counts[2]+counts[3],second=counts[1]+counts[3],logPValue=binomialLogPValue(first,shots,report.expectedFirst);
-    return {shots,counts,first,second,pvalue:Math.exp(logPValue),logPValue,firstFlag:logPValue<Math.log(.05),secondFlag:second>0};
+    const first=counts[2]+counts[3],second=counts[1]+counts[3];
+    const logPValue=report.expectedZero<.5?binomialLogPValue(shots-first,shots,report.expectedZero):
+      binomialLogPValue(first,shots,report.expectedFirst);
+    return {shots,counts,first,second,pvalue:Math.exp(logPValue),logPValue,firstFlag:logPValue<logAlpha,secondFlag:second>0};
   }
   function compareAssertions(reference,candidate,settings,shots,random=Math.random){
     const checks=typeof module!=="undefined"&&module.exports?require("./software-practice.js"):SoftwarePractice;
@@ -228,7 +249,6 @@ const QMonLesson=(()=>{
     let pair,disposed=false,planReady=false,scanner,selectedRow=null,summary="";
     const read=()=>({stop:record.stop,wire:record.wire});
     const get=()=>pair?pair.get():record.programs.map(copy);
-    const fmt=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(7)).toString();
     function validateShots(){
       summary="";
       out.replaceChildren(el("p","No result for these settings. Run the experiment above."));
@@ -301,10 +321,11 @@ const QMonLesson=(()=>{
         if(!planReady)throw Error("Select an eligible checkpoint and click Reconstruct candidate first.");
         const [a,b]=get(),r=simulate(a,b,read()),s=sample(r,Number(fields.shots.value));out.replaceChildren();
         const pValueText=formatLogPValue(s.logPValue);
+        const referenceP=r.expectedFirst===1&&r.expectedZero>0?"1 - "+fmt(r.expectedZero):fmt(r.expectedFirst);
         const details=el("details",null,"qmon-details");details.dataset.qmonResultDetails="";details.append(el("summary","Read counts, replay walkthrough and method details"));
         details.append(el("p","Each of the "+s.shots+" shots runs: original prefix, read 1, reset, replay 1, basis rotation, read 2, reset target and ancillas, replay 2, original tail. These are not independent Z/X experiments."),
           table(["Read","Reference P(1)","Candidate exact P(1)","Observed ones / shots","Decision"],[
-            ["1: incoming Z",fmt(r.expectedFirst),fmt(r.firstP),s.first+" / "+s.shots,s.firstFlag?"FLAG: binomial p-value < 0.05":"Not flagged by read 1"],
+            ["1: incoming Z",referenceP,fmt(r.firstP),s.first+" / "+s.shots,s.firstFlag?"FLAG: binomial p-value < 0.05":"Not flagged by read 1"],
             ["2: expected-state basis",0,fmt(r.secondP),s.second+" / "+s.shots,s.secondFlag?"FLAG: at least one 1":"Not flagged by read 2"]]),
           el("p","Read 1 exact two-sided binomial p-value = "+pValueText+". Read 2 no-failure bound after "+s.shots+" clean shots: failure probability <= "+fmt(1-Math.pow(.05,1/s.shots))+" at one-sided 95% confidence (only applicable when no failure is observed)."),
           table(["Read 1, read 2","Exact joint probability","Count","Frequency"],r.joint.map((p,i)=>[Math.floor(i/2)+", "+i%2,fmt(p),s.counts[i],fmt(s.counts[i]/s.shots)])));
@@ -340,7 +361,7 @@ const QMonLesson=(()=>{
         const link=el("a","How each assertion works");link.href="#lab=assertions";details.append(link);out.replaceChildren(compare,preservation,details);
         summary=[
           "Shots per method: "+s.shots+". Replay source gates: "+r.plan.cone.indices.map(i=>"G"+(i+1)).join(", "),
-          "Read 1: reference P(1)="+fmt(r.expectedFirst)+", candidate P(1)="+fmt(r.firstP)+", p-value="+pValueText+".",
+          "Read 1: reference P(1)="+referenceP+", candidate P(1)="+fmt(r.firstP)+", p-value="+pValueText+".",
           "Read 2: candidate P(1)="+fmt(r.secondP)+". Candidate fidelity after replay 2: "+fmt(r.restored)+".",
           ...comparisonRows.map(row=>row.join(" | "))
         ].join("\n");

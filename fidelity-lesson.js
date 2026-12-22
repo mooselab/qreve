@@ -14,7 +14,7 @@ const FidelityLesson=(()=>{
     if(warning)throw Error(warning);
     return {...program,ops:program.ops.map(noiseOp)};
   }
-  const number=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(8)).toString();
+  const number=x=>Number(x.toPrecision(8)).toString();
   const word=(i,n)=>i.toString(2).padStart(n,"0").split("").reverse().join("");
   function calculationCode(p,counts,shots){
     return `function distributionFidelity(p, q) {
@@ -65,7 +65,21 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
   console.log(label, 'ms:', durations[i], 'median:', sorted[3]);
 }`;
   }
-  const sessions=new WeakMap();
+  const sessions=new WeakMap(),snapshots=new WeakMap();
+  function evidence(root){
+    const page=snapshots.has(root)?root:root?.querySelector?.("[data-fidelity-lesson]");
+    return snapshots.get(page)?.()??"";
+  }
+  function runSummary(r){
+    const d=r.report;
+    return [
+      "Noisy frequencies vs exact ideal: F_H = "+number(d.raw.hellinger)+"; TVD = "+number(d.raw.tvd),
+      "Exact noisy vs ideal F_H = "+number(r.exactF)+"; sampled noisy vs sampled ideal F_H = "+number(r.sampledPairF),
+      "State fidelity = "+number(r.state.fidelity)+"; noisy register purity = "+number(r.state.purity),
+      "Outcome (q0 first): ideal count / noisy count",
+      ...d.raw.counts.map((count,i)=>word(i,d.n)+": "+d.ideal.counts[i]+" / "+count)
+    ].join("\n");
+  }
   function mount(root,owner=root){
     const saved=sessions.get(owner)||{editor:defaultProgram,noise:{kind:"depolar",p:.08,time:5,t1:80,t2:60},shots:1000,basis:"Z"};sessions.set(owner,saved);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -80,8 +94,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     const design=section("02 / Two environments","Set the noise and the sampling budget"),form=el("form",null,"fl-form"),controls={};
     function field(name,label,value,choices){const l=el("label"),c=el(choices?"select":"input");l.append(el("span",label),c);c.name=name;c.dataset.fidelityControl=name;if(choices)choices.forEach(([v,t])=>c.add(new Option(t,v)));else{c.type="number";c.required=true;c.step="any";}c.value=value;form.append(l);controls[name]=c;return c;}
     field("kind","Noise channel",saved.noise.kind,[["depolar","Depolarization"],["dephase","Phase damping"],["phase","Random phase flips"],["t1","T1 relaxation"],["t2","T1 + T2 relaxation"],["readout","Readout error"]]);
-    field("p","Noise strength p",saved.noise.p).min=0;
-    for(const [k,label] of [["time","Time per gate (µs)"],["t1","T1 (µs)"],["t2","T2 (µs)"]]){field(k,label,saved.noise[k]).min=k==="time"?0:.001;}
+    for(const [k,label] of [["p","Noise strength p"],["time","Time per gate (µs)"],["t1","T1 (µs)"],["t2","T2 (µs)"]])field(k,label,saved.noise[k]);
     field("shots","Shots per environment",saved.shots).min=1;controls.shots.max=8192;controls.shots.step=1;
     field("basis","Measurement basis (all wires)",saved.basis,[["Z","Z · 0 / 1"],["X","X · + / −"],["Y","Y · +i / −i"]]);
     const run=el("button","Run this circuit: ideal and noisy","primary");run.type="submit";form.append(run);
@@ -106,7 +119,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
         timingBody.replaceChildren(table(["Run","Ideal ms","Noisy ms"],r.times[0].map((x,i)=>[i+1,ms(x),ms(r.times[1][i])])),
           el("pre","Ideal median = "+ms(r.medians[0])+" ms\nNoisy median = "+ms(r.medians[1])+" ms\nSeven values sorted; the median is the fourth value.\nTimer step observed: "+(resolution?ms(resolution)+" ms":"unresolved")+". Zero means below timer resolution, not zero work."));
         const code=el("details");code.append(el("summary","Actual timing procedure with your circuit and settings"),el("pre",timingCode(selection.program,saved.noise,saved.basis,saved.shots)));timingBody.append(code);timingStatus.textContent="Fresh measurements on this browser. Repeating the benchmark will give different times.";
-      }catch(e){timingStatus.textContent=e.message;}finally{timeButton.disabled=false;}
+      }catch(e){timingStatus.textContent=e.message;}finally{if(stamp===token)timeButton.disabled=!valid;}
     });timing.insertBefore(timeButton,timingBody);
     const next=section("07 / Ask the next question","A good histogram is not the whole story");
     next.append(el("p","A phase error can leave all Z probabilities unchanged. For example, |+⟩ and |−⟩ both give 50/50 in Z, so their distribution fidelity is 1, although their quantum state fidelity is 0. Use the phase-damping example and switch Z to X: the error becomes visible."),
@@ -115,31 +128,34 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       formula(String.raw`F_{\rm state}=\langle\psi|\rho_{\rm noisy}|\psi\rangle,\qquad F(|\psi\rangle,|\phi\rangle)=|\langle\psi|\phi\rangle|^2`));
     const links=el("div",null,"fl-next");next.append(links);
     const debugging=el("a","Find where a program diverges → Debugging");debugging.href="#lab=debugging";links.append(debugging);
-    links.append(button("Take this circuit to quantum noise",()=>{
+    const transfer=button("Take this circuit to quantum noise",()=>{
       try{readSettings();NoiseStudio.state.update("noise-compare",{program:noiseProgram(selection.program),noise:saved.noise,shots:saved.shots,basis:saved.basis,wire:0});location.hash="lab=noise-compare";}
       catch(e){status.textContent=e.message;}
-    }));
+    });links.append(transfer);
     next.append(el("p","The transfer button explicitly replaces the noise module's shared experiment with this circuit and noise model. From Compare executions, ZNE and QPD / PEC can use that same experiment. Mitigation reduces bias in estimates; it does not repair the already measured quantum state."));
     const refs=el("details");refs.append(el("summary","Metric definitions and public references"));
     for(const [title,url] of [["Hellinger fidelity (Qiskit definition)","https://quantum.cloud.ibm.com/docs/en/api/qiskit/quantum_info#hellinger_fidelity"],["Quantum state fidelity (squared convention)","https://quantum.cloud.ibm.com/docs/en/api/qiskit/quantum_info#state_fidelity"],["Application-Oriented Performance Benchmarks for Quantum Computing","https://arxiv.org/abs/2110.03137"],["SupermarQ: A Scalable Quantum Benchmark Suite","https://arxiv.org/abs/2202.11045"]]){const p=el("p"),a=el("a",title);a.href=url;a.target="_blank";a.rel="noopener noreferrer";p.append(a);refs.append(p);}next.append(refs);
-    let token=0,disposed=false,selection=null;
-    function invalidate(){token++;chart.replaceChildren();calculation.replaceChildren(el("p","No result for the current settings. Run the circuit to collect fresh counts."));states.replaceChildren();timingBody.replaceChildren();timingStatus.textContent="Not timed for the current settings.";delete calculation.dataset.distributionFidelity;delete states.dataset.stateFidelity;run.disabled=false;}
-    const noiseFields=kind=>kind==="t1"?["time","t1"]:kind==="t2"?["time","t1","t2"]:["p"];
+    let token=0,disposed=false,selection=null,valid=false,summary="";
+    function invalidate(){
+      token++;summary="";chart.replaceChildren();states.replaceChildren();timingBody.replaceChildren();
+      calculation.replaceChildren(el("p","No result for the current settings. Run the circuit to collect fresh counts."));
+      timingStatus.textContent="Not timed for the current settings.";
+      delete calculation.dataset.distributionFidelity;delete states.dataset.stateFidelity;
+      run.disabled=timeButton.disabled=transfer.disabled=!valid;
+    }
     function explain(){
-      const kind=controls.kind.value,active=noiseFields(kind);
+      const ranges=NoiseEngine.inputRanges(controls.kind.value);
       for(const key of ["p","time","t1","t2"]){
-        const input=controls[key],enabled=active.includes(key);
-        input.parentElement.hidden=!enabled;
-        input.disabled=!enabled;
-        input.required=enabled;
+        const input=controls[key],range=ranges[key];
+        input.parentElement.hidden=input.disabled=!range;input.required=!!range;
+        if(range)[input.min,input.max]=range;
       }
-      controls.p.max=["phase","readout"].includes(kind)?.499999:1;
     }
     function readSettings(){
       const n={...saved.noise,kind:controls.kind.value};
-      for(const k of noiseFields(n.kind)){if(!controls[k].value.trim())throw Error("Complete the noise settings.");n[k]=Number(controls[k].value);}
+      for(const k of Object.keys(NoiseEngine.inputRanges(n.kind))){if(!controls[k].value.trim())throw Error("Complete the noise settings.");n[k]=Number(controls[k].value);}
       const shots=Number(controls.shots.value);if(!Number.isInteger(shots)||shots<1||shots>8192)throw Error("Use 1–8,192 whole shots per environment.");
-      saved.noise=NoiseEngine.validateNoise(n);saved.shots=shots;saved.basis=controls.basis.value;model.textContent=NoiseEngine.describe(n)+" Basis-analysis gates are ideal. No hidden device noise is added.";
+      saved.noise=NoiseEngine.experimentNoise(n);saved.shots=shots;saved.basis=controls.basis.value;model.textContent=NoiseEngine.describe(n)+" Basis-analysis gates are ideal. No hidden device noise is added.";
     }
     const checkpoint=el("div",null,"sl-state");build.append(checkpoint);
     // Mount emits the final frame synchronously. Keep the previous cursor until we can seek.
@@ -152,7 +168,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
         checkpoint.replaceChildren(el("h3","Ideal checkpoint "+s.step+" / "+s.steps),StateLessons.stateDisplay(s.state,s.program.n),el("p","Labels read q0, q1, ... from left to right. The noisy comparison always uses the final checkpoint, not this inspection position."));
         showGateCalculation();
       },
-      onChange:p=>{invalidate();status.textContent=limitWarning(p.ops.length)||"Circuit changed. Previous scores cleared.";}});
+      onChange:p=>{invalidate();if(valid)status.textContent=limitWarning(p.ops.length)||"Circuit changed. Previous scores cleared.";}});
     if(restoreStep!=null&&restoreStep!==selection.step)bench.seek(restoreStep);
     build.append(el("p","The editor's Play/Previous/Next controls inspect gate checkpoints. The comparison below always executes the complete circuit in both environments. Set shots and basis once, below. Controlled rotations and adjoint gates are decomposed into the simulator's elementary gates; noise is applied after those elementary gates."));
     function load(p,noise){
@@ -166,6 +182,8 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     function showGateCalculation(){
       workedBody.replaceChildren();
       delete worked.dataset.selectedGate;delete worked.dataset.gateStateFidelity;
+      // The last valid settings are retained for reentry, never for an invalid live form.
+      if(!valid){workedBody.append(el("p","Complete valid noise settings to calculate this gate."));return;}
       if(!selection?.step){workedBody.append(el("p","No gate is selected yet. Choose gate 1 (or Next frame) to see its matrix and numerical calculation. At step 0 all amplitudes except the all-zero amplitude are zero; no noise channel has been applied."));return;}
       try{
         const s=selection,op=s.sequence[s.step-1],r=NoiseEngine.gateCalculation(noiseProgram(s.beforeProgram,s.selectedOps.length),s.selectedOps.map(noiseOp),saved.noise),complex=(re,im)=>Ket.format.complex(re,im);
@@ -191,13 +209,15 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       }catch(e){workedBody.append(el("p",e.message));}
     }
     function updateSettings(message){
-      invalidate();explain();
-      try{readSettings();showGateCalculation();status.textContent=limitWarning(selection.program.ops.length)||message;}
-      catch(e){status.textContent=e.message;workedBody.replaceChildren(el("p","Complete valid noise settings to calculate this gate."));run.disabled=true;}
+      explain();
+      try{readSettings();valid=true;status.textContent=limitWarning(selection.program.ops.length)||message;}
+      catch(e){valid=false;model.textContent="";status.textContent=e.message;}
+      invalidate();showGateCalculation();
     }
     form.oninput=form.onchange=()=>updateSettings("Settings changed. Run again.");
     form.onsubmit=async e=>{
-      e.preventDefault();invalidate();const id=token;run.disabled=true;status.textContent="Simulating the same gates twice and drawing independent shots…";
+      e.preventDefault();if(!valid)return;
+      invalidate();const id=token;run.disabled=true;status.textContent="Simulating the same gates twice and drawing independent shots…";
       try{
         readSettings();await new Promise(r=>setTimeout(r,25));if(disposed||token!==id)return;
         const r=calculate(selection.program,saved.noise,{shots:saved.shots,basis:saved.basis}),d=r.report;
@@ -210,12 +230,22 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
         const code=el("details");code.append(el("summary","Runnable JavaScript: the formula and this run's values"),el("pre",calculationCode(d.idealProbabilities,d.raw.counts,d.shots)+"\n// Output: "+d.raw.hellinger));calculation.append(code);
         states.replaceChildren(el("h3","Simulator-only cross-check: the state before readout"),el("p","State fidelity = "+number(r.state.fidelity)+"; noisy register purity = "+number(r.state.purity)+". These are calculated from the density matrix, not inferred from the histogram. Readout-only errors leave this premeasurement state unchanged."));
         states.dataset.stateFidelity=r.state.fidelity;calculation.dataset.distributionFidelity=r.exactF;
+        summary=runSummary(r);
         status.textContent="Completed "+d.shots+" ideal and "+d.shots+" noisy shots on the same "+d.n+"-qubit circuit in "+d.basis+". Every displayed score uses this run.";
       }catch(e){status.textContent=e.message;}finally{if(id===token&&!disposed)run.disabled=false;}
     };
-    explain();readSettings();invalidate();showGateCalculation();
-    return {destroy(){disposed=true;token++;bench.destroy();}};
+    updateSettings("Ready. Run the circuit to collect counts.");
+    const snapshot=()=>{
+      const circuit=selection.sequence.map(op=>op.name+(op.a==null?"":"("+op.a+")")+" "+op.q.map(q=>"q"+q).join(",")).join("; ");
+      return [
+        valid?saved.shots+" shots per environment; basis "+saved.basis+". "+NoiseEngine.describe(saved.noise):"Invalid settings: "+status.textContent,
+        summary||"No result for the current settings.",
+        "Circuit ("+selection.program.n+" qubits): "+(circuit||"no gates")
+      ].join("\n");
+    };
+    snapshots.set(root,snapshot);
+    return {evidence:snapshot,destroy(){disposed=true;token++;snapshots.delete(root);bench.destroy();}};
   }
-  return {calculate,calculationCode,timingCode,mount};
+  return {calculate,calculationCode,timingCode,mount,evidence};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=FidelityLesson;

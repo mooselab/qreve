@@ -15,6 +15,8 @@ const NoiseStudio=(()=>{
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   // Rounding residues such as 2.2e-16 are shown as 0.
   const fmt=v=>Number.isFinite(v)?Number((Math.abs(v)<1e-12?0:v).toPrecision(5)).toString():"—";
+  const probability=v=>Number(v.toPrecision(5)).toString();
+  const marginal=(ps,q,bit)=>ps.reduce((s,p,i)=>s+(((i>>q)&1)===bit?p:0),0);
   // In sentences a negative number takes a true minus sign, as in "3, −3, 1".
   const signed=v=>fmt(v).replace(/^-/,"−");
   const plural=(count,word)=>count+" "+word+(count===1?"":"s");
@@ -64,16 +66,17 @@ const NoiseStudio=(()=>{
       control.value=value;inputs[name]=control;form.append(wrap);return control;
     }
     field("kind","Channel","select",cfg.noise.kind,Object.entries(names));
-    field("p",strength.depolar,"number",cfg.noise.p).min=0;inputs.p.max=.499999;
-    for(const [k,title,min,max] of [["time","Time after each gate (µs)",0,300],["t1","T1 (µs)",.001,10000],["t2","T2 (µs)",.001,10000]]){
-      field(k,title,"number",cfg.noise[k]).min=min;inputs[k].max=max;
-    }
+    for(const [k,title] of [["p",strength.depolar],["time","Time after each gate (µs)"],["t1","T1 (µs)"],["t2","T2 (µs)"]])
+      field(k,title,"number",cfg.noise[k]);
     const explanation=el("div",null,"ns-channel-explanation");settings.append(form,explanation);page.append(settings);
     function explain(){
-      const k=inputs.kind.value,thermal=k==="t1"||k==="t2";
-      inputs.p.parentNode.hidden=thermal;inputs.time.parentNode.hidden=!thermal;inputs.t1.parentNode.hidden=!thermal;inputs.t2.parentNode.hidden=k!=="t2";
-      inputs.p.max=k==="phase"||k==="readout"?.499999:1;
-      if(!thermal)inputs.p.parentNode.firstChild.textContent=strength[k];
+      const k=inputs.kind.value,ranges=NoiseEngine.inputRanges(k);
+      for(const key of ["p","time","t1","t2"]){
+        const input=inputs[key],range=ranges[key];
+        input.parentNode.hidden=input.disabled=!range;input.required=!!range;
+        if(range)[input.min,input.max]=range;
+      }
+      if(ranges.p)inputs.p.parentNode.firstChild.textContent=strength[k];
       const [a,b,c]=notes[k];explanation.replaceChildren(note(a,b),note("Exact model used here",c,"white"));
     }
     explain();
@@ -122,7 +125,7 @@ const NoiseStudio=(()=>{
       try{
         const scales=readScales(),degree=Number(inputs.degree.value),w=NoiseEngine.validateScales(scales,degree).weights,norm=w.reduce((s,x)=>s+Math.abs(x),0);
         const textbook=degree===2&&scales.length===3&&[1,2,3].every(s=>scales.includes(s));
-        fitLine.textContent="Fit weights at zero noise: "+w.map(signed).join(", ")+". Their sizes add up to Σ|w| = "+fmt(norm)+": the larger Σ|w|, the more the fit amplifies shot noise (the random scatter from using a finite number of shots)."+
+        fitLine.textContent="Fit weights at zero noise: "+w.map(signed).join(", ")+". Their sizes add up to Σ|w| = "+fmt(norm)+": a worst-case error multiplier, not a measure of typical shot noise. For independent batches, the variance is the sum of the squared weights times the corresponding frequency variances."+
           (textbook?"":" For comparison, a quadratic fit through 1, 2, 3 uses the weights 3, −3, 1, so Σ|w| = 7.");
       }catch(e){fitLine.textContent="Fit weights: "+e.message;}
     }
@@ -150,18 +153,18 @@ const NoiseStudio=(()=>{
     function commit(change){cfg=state.update(key,change);provenance();invalidate();explainWeights();}
     function readNoise(){
       const v={...cfg.noise,kind:inputs.kind.value};
-      const active=v.kind==="t1"?["time","t1"]:v.kind==="t2"?["time","t1","t2"]:["p"];
+      const active=Object.keys(NoiseEngine.inputRanges(v.kind));
       for(const k of active){v[k]=Number(inputs[k].value);if(inputs[k].value.trim()===""||!Number.isFinite(v[k]))throw Error("Complete the numeric noise settings.");}
-      NoiseEngine.validateNoise(v);return v;
+      return NoiseEngine.experimentNoise(v);
     }
     // Every channel at the current settings, for one wire at one checkpoint. Exact, never sampled.
     function showLineup(program,noise,q,step,data){
-      const wire="q"+q,p1=ps=>ps.reduce((s,p,i)=>s+((i>>q)&1?p:0),0),ideal=data.idealBloch[q],idealP1=p1(data.idealProbabilities);
+      const wire="q"+q,p1=ps=>marginal(ps,q,1),ideal=data.idealBloch[q],idealP1=p1(data.idealProbabilities);
       const groups={z:[],xy:[],linkZ:[],linkOther:[],record:[],none:[]},rows=[];
-      const cells=(v,purity,read)=>["("+v.map(fmt).join(", ")+")",fmt(Math.hypot(...v)),fmt(purity),fmt(read)];
+      const cells=(v,purity,read)=>["("+v.map(fmt).join(", ")+")",fmt(Math.hypot(...v)),fmt(purity),probability(read)];
       rows.push([["No noise (ideal)","—",...cells(ideal,1,idealP1)],false]);
       for(const [k,name] of Object.entries(names)){
-        const setting=k==="t1"||k==="t2"?"wait "+fmt(noise.time)+" µs, T1 = "+fmt(noise.t1)+" µs"+(k==="t2"?", T2 = "+fmt(noise.t2)+" µs":""):(k==="dephase"?"d = ":"p = ")+fmt(noise.p);
+        const setting=k==="t1"||k==="t2"?"wait "+noise.time+" µs, T1 = "+noise.t1+" µs"+(k==="t2"?", T2 = "+noise.t2+" µs":""):(k==="dephase"?"d = ":"p = ")+noise.p;
         let r;
         try{r=NoiseEngine.evaluate(program,{...noise,kind:k});}
         catch(e){rows.push([[name,setting,k==="t2"?"Not shown: this channel needs T2 ≤ 2 × T1.":k==="phase"||k==="readout"?"Not shown: this channel needs p < 0.5.":e.message],k===noise.kind]);continue;}
@@ -188,7 +191,7 @@ const NoiseStudio=(()=>{
         ["xy","Channels that change only the X and Y parts of "+wire+"'s arrow here, so a Z reading of "+wire+" cannot detect them: ",". Read X or Y instead."],
         ["linkZ","Channels that leave "+wire+"'s own arrow unchanged here but change the Z histogram of the whole register: ",". The damage is on the other wires or in their link with "+wire+"."],
         ["linkOther","Channels that leave "+wire+"'s own arrow and the Z histogram of the whole register unchanged here, yet still change the register state: ",". Try reading every wire in X or Y."],
-        ["record","Channels that change only the recorded bits, not the state: ","."],["none","Channels that change nothing at this checkpoint: ","."]];
+        ["record","Channels that change only the recorded bits, not the state: ","."],["none","Channels with no change detected at this checkpoint (tolerance 1e-9): ","."]];
       lineup.summary.replaceChildren(...say.filter(([g])=>groups[g].length).map(([g,text,end])=>el("li",text+groups[g].join(", ")+end)));
     }
     function showState(){
@@ -198,10 +201,11 @@ const NoiseStudio=(()=>{
         const noise=readNoise(),program={...cfg.program,ops:cfg.program.ops.slice(0,step)},data=NoiseEngine.evaluate(program,noise),q=Number(qubit.value);
         previewStatus.textContent="After gate "+step+" / "+cfg.program.ops.length+" · exact state, not sampled. Final execution below always runs the complete circuit.";
         const pair=el("div",null,"ns-pair");
-        for(const [name,v] of [["Ideal",data.idealBloch[q]],["Configured noise",data.bloch[q]]]){
-          const figure=el("figure"),host=el("div"),[x,y,z]=v;
-          const rho="[ "+fmt((1+z)/2)+" , "+fmt(x/2)+(y<0?" + ":" − ")+fmt(Math.abs(y/2))+"i ]\n"+
-            "[ "+fmt(x/2)+(y<0?" − ":" + ")+fmt(Math.abs(y/2))+"i , "+fmt((1-z)/2)+" ]";
+        for(const [name,v,ps] of [["Ideal",data.idealBloch[q],data.idealProbabilities],["Configured noise",data.bloch[q],data.stateProbabilities]]){
+          const figure=el("figure"),host=el("div"),[x,y]=v;
+          // Sum premeasurement populations directly: a rounded Z of 1 can hide a tiny P(1).
+          const rho="[ "+probability(marginal(ps,q,0))+" , "+fmt(x/2)+(y<0?" + ":" − ")+fmt(Math.abs(y/2))+"i ]\n"+
+            "[ "+fmt(x/2)+(y<0?" − ":" + ")+fmt(Math.abs(y/2))+"i , "+probability(marginal(ps,q,1))+" ]";
           figure.append(el("figcaption",name),host,el("p","(X, Y, Z) = ("+v.map(fmt).join(", ")+")","ns-mono"),
             el("pre","Local density matrix\n"+rho,"ns-mono"));pair.append(figure);BlochPlot.draw(host,{vector:v,label:name+" q"+q});
         }
@@ -226,7 +230,7 @@ const NoiseStudio=(()=>{
            noisy<ideal?"The noisy arrow is shorter ("+lengthText(noisy)+"): that extra loss is what the noise channel did.":longer)+
           (cfg.program.n>1?" One wire never shows the whole register: use the purity and fidelity below.":""),"ns-reading");
         reading.dataset.reading="";
-        previewResults.append(pair,reading,el("p","Register purity: "+fmt(data.purity)+" · fidelity to ideal state: "+fmt(data.fidelity),"ns-result-line"));
+        previewResults.append(pair,reading,el("p","Register purity: "+fmt(data.purity)+" · fidelity to ideal state: "+probability(data.fidelity),"ns-result-line"));
         if(noise.kind==="readout")previewResults.append(note("Readout is not state evolution","The two Bloch views coincide. Only the recorded bit frequencies below can differ.","red"));
         if(lineup)showLineup(program,noise,q,step,data);
       }catch(e){previewStatus.textContent=e.message;}
@@ -266,7 +270,7 @@ const NoiseStudio=(()=>{
         SimulatorPanel.open(compareBox,{...cfg.program,readout:Array.from({length:cfg.program.n},(_,q)=>q),...service,hideMitigation:true});};
     }
     const scope=el("details",null,"ns-section");scope.append(el("summary","Model assumptions and method references"),
-      el("p","The browser propagates exact density matrices up to 5 qubits. Gates and basis changes are ideal; the specified channel follows each touched-wire gate. No idle-wire crosstalk is modelled. Only the two relaxation channels (T1, T2) pull the state toward |0⟩, as at zero temperature; depolarization pulls it toward the center of the sphere, and phase damping and phase flips leave Z alone. Readout flips occur once. Probabilistic error cancellation (PEC) supports the invertible Pauli channels implemented here, not thermal relaxation or arbitrary hardware noise."));
+      el("p","The browser propagates exact density matrices up to 5 qubits. Gates and basis changes are ideal; the specified channel follows each touched-wire gate. No idle-wire crosstalk is modelled. Only the two relaxation channels (T1, T2) pull the state toward |0⟩, as at zero temperature; depolarization pulls it toward the center of the sphere, and phase damping and phase flips leave Z alone. Readout flips occur once. Probabilistic error cancellation (PEC) supports the invertible Pauli channels implemented here, not nonzero thermal relaxation or arbitrary hardware noise. A zero wait is the identity and needs no correction."));
     for(const [title,url] of [["Zero-noise extrapolation (ZNE): scaling and fit choices","https://mitiq.readthedocs.io/en/stable/guide/zne-3-options.html"],["Probabilistic error cancellation (PEC): signed decompositions","https://mitiq.readthedocs.io/en/stable/guide/pec-5-theory.html"],["From signed weights to a nearest probability distribution","https://quantum.cloud.ibm.com/docs/en/api/qiskit/1.3/qiskit.result.QuasiDistribution"]]){const p=el("p"),a=el("a",title);a.href=url;a.target="_blank";a.rel="noopener noreferrer";p.append(a);scope.append(p);}
     page.append(scope);
   }

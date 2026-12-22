@@ -14,7 +14,7 @@ const QaoaLayerExplanation = (() => {
     wrap.append(QuantumMath.tex(source, source, true)); parent.append(wrap);
   }
   function number(value) {
-    const [mantissa, exponent] = String(Number(value.toPrecision(6))).split("e");
+    const [mantissa, exponent] = String(Math.abs(value) >= 1e5 ? value : Number(value.toPrecision(6))).split("e");
     return exponent === undefined ? mantissa : mantissa + "\\times10^{" + Number(exponent) + "}";
   }
   const cx = wires => String.raw`\mathrm{CX}_{` + wires[0] + String.raw`\to ` + wires[1] + "}";

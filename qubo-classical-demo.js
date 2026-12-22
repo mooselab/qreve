@@ -192,8 +192,15 @@ const QuboClassicalDemo = (() => {
       budget.replaceChildren(state.graph.n + " nodes: ", inline("2^{" + state.graph.n + "}=" + state.total, "two to the power " + state.graph.n + " equals " + state.total), " assignments; " + state.graph.edges.length + " edges per assignment; " + state.total * state.graph.edges.length + " edge evaluations for a full scan. Changing the size chooses another fixed weighted ring with extra links and resets the search.");
       progress.max = state.total; progress.value = state.checked;
       next.disabled = run.disabled = state.complete;
-      status.textContent = state.complete ? "Exhaustive search complete: " + state.checked + " / " + state.total + " assignments checked. The optimum is now certified." : state.checked + " / " + state.total + " assignments checked. " + (state.checked ? "Best so far is provisional; untested assignments remain." : "No result yet. Press Next assignment to evaluate the first string.");
       const row = inspected || state.current, bits = row ? row.bits : bitsAt(0, state.graph.n);
+      // The experiment snapshot reads this live region, including the inspected winner.
+      const progressText = "Weighted graph (" + state.graph.n + " nodes): " + state.checked + " / " + state.total + " assignments checked. ";
+      const bestSummary = state.complete ? "Exhaustive search complete. Certified optimum: cut weight " + state.bestCut +
+        ", energy " + (-state.bestCut) + "; " + state.winners.length + " winning bitstrings." :
+        row ? "Best cut weight so far: " + state.bestCut + " (provisional; untested assignments remain)." :
+          "No result yet. Press Next assignment to evaluate the first string.";
+      status.textContent = progressText + bestSummary + (row ? (inspected ? " Selected winner " : " Last checked ") +
+        row.bitstring + ": cut weight " + row.cut + ", energy " + row.energy + "." : "");
       chosen.replaceChildren(row ? (inspected ? "Inspecting a winning string: " : "Last checked string: ") + row.bitstring + " (" : "Next string: " + bits.join("") + " (preview, not evaluated; ", inline("x_0", "x sub zero"), " first)");
       drawGraph(bits, Boolean(row));
       if (!row) {

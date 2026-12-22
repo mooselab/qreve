@@ -147,7 +147,7 @@ const SpectralLessons = (() => {
         intro:"Factor 15 by finding when repeated multiplication by a base first returns to 1. The work register repeats; the counting register reveals that spacing.",
         task:"Compare bases 2 and 14. Does learning the order always give a nontrivial factor?",
         read:"Read only the "+t+" low counting wires. The "+r+" ideal peaks are spaced "+N/r+(N/r===1?" bin":" bins")+" apart. Reduce y/"+N+", then verify the denominator before taking gcds.",
-        fixed:"N = 15; four work qubits start at |0001⟩. Rotations and complements implement only the listed multipliers on residues 1 through 14; this is not a general modular multiplier or factorizer.",
+        fixed:"N = 15; the four work qubits are prepared in |1000⟩ (value 1, q"+t+" through q"+(t+3)+" from left to right). Rotations and complements implement only the listed multipliers on residues 1 through 14; this is not a general modular multiplier or factorizer.",
         fields:[{key:"base",label:"Compiled base modulo 15",type:"select",value,options:[...bases]},
           countField("precision","Counting qubits",t,2,6,"2 to 6 counting qubits plus four work qubits; at most 10 wires.")],
         build:values=>shor(values.base,values.precision)

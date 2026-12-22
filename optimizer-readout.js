@@ -4,12 +4,19 @@ const OptimizerReadout = (() => {
   const times = " \u00d7 ", approx = " \u2248 ", square = "\u00b2";
   const sum = xs => xs.reduce((a,b) => a+b, 0);
   const displayBits = bits => bits.split("").reverse().join("");
-  // Floating-point leftovers of an exact zero, such as 1.7333e-33 in a Gram matrix, read as 0.
-  const fmt = x => Number.isFinite(x) ? String(Math.abs(x) < 1e-12 ? 0 : Number(x.toPrecision(5))) : "n/a";
+  const fmt = x => Number.isFinite(x) ? String(Number(x.toPrecision(5))) : "n/a";
+  const tie = Number.EPSILON * 2;
+  const predictedClass = r => r.predicted ?? Number(r.score >= 0.5 - tie);
+  function scoreText(r) {
+    const {score} = r;
+    if (score < 0.5 && predictedClass(r) && 0.5 - score <= tie) return "0.5";
+    const text = fmt(score);
+    return text === "0.5" ? String(score) : text;
+  }
+  // Only suppress squared round-off at orthogonal kernel inputs, not physical probabilities.
+  const similarity = value => value < Number.EPSILON ** 2 ? 0 : value;
   const count = (k, word) => k + " " + word + (k === 1 ? "" : "s");
-  // Zero such leftovers before choosing the sign, so -5.55e-17 reads 0, not -0.
-  const asSum = xs => xs.map(x => Math.abs(x) < 1e-12 ? 0 : x)
-    .map((x,i) => (i ? (x < 0 ? " - " : " + ") : (x < 0 ? "-" : "")) + fmt(Math.abs(x))).join("");
+  const asSum = xs => xs.map((x,i) => (i ? (x < 0 ? " - " : " + ") : (x < 0 ? "-" : "")) + fmt(Math.abs(x))).join("");
 
   function el(tag, text, cls) {
     const node = document.createElement(tag);
@@ -51,31 +58,35 @@ const OptimizerReadout = (() => {
   }
   function note(parent, text) { parent.append(el("p",text,"or-note")); }
   const math=source=>QuantumMath.tex(source,source);
-  const num=value=>{
-    const [mantissa,power]=fmt(value).split("e");
+  const tex=text=>{
+    const [mantissa,power]=text.split("e");
     return power===undefined?mantissa:mantissa+"\\times10^{"+Number(power)+"}";
   };
+  const num=value=>tex(fmt(value));
+  const exact=value=>tex(String(value));
   function equation(parent,source,label){
     const wrap=el("div",null,"qm-equation");wrap.append(QuantumMath.tex(source,label,true));parent.append(wrap);return wrap;
   }
 
-  function weightPosition(edge, edges, positions) {
+  function weightPosition(edge, edges, positions, main = false) {
     const a = positions.get(Math.min(edge.u,edge.v)), b = positions.get(Math.max(edge.u,edge.v));
-    // Keep the weight on its link, stepping away from crossings toward the lower ID.
+    // Use canonical endpoints so reordering or reversing edges does not move labels.
     const at = t => [a[0]*(1-t)+b[0]*t, a[1]*(1-t)+b[1]*t];
-    let [x,y] = at(1/2);
-    for (const t of [1/3,2/9]) {
+    const clearance = main ? 19 : 16;
+    for (const t of main ? [0.5,0.36,0.64,0.22,0.78] : [0.5,1/3,2/9]) {
+      const [x,y] = at(t);
+      // Only the large graph has a separate bit caption below each vertex.
+      if (main && [...positions.values()].some(([cx,cy]) => Math.abs(x-cx)<30 && Math.abs(y-cy-39)<20)) continue;
       const crowded = edges.some(other => {
         if (other === edge) return false;
         const [x1,y1] = positions.get(other.u), [x2,y2] = positions.get(other.v);
         const dx = x2-x1, dy = y2-y1;
         // Perpendicular clearance for two digits, their outline and the other stroke.
-        return Math.abs((x-x1)*dy-(y-y1)*dx) < 16*Math.hypot(dx,dy);
+        return Math.abs((x-x1)*dy-(y-y1)*dx) < clearance*Math.hypot(dx,dy);
       });
-      if (!crowded) break;
-      [x,y] = at(t);
+      if (!crowded) return [x,y];
     }
-    return [x,y];
+    return at(2/9);
   }
 
   // Bit positions are read from the model, not from the vertex layout or the example name.
@@ -107,7 +118,7 @@ const OptimizerReadout = (() => {
         group.forEach((i,j) => text(x+74,headingY+rowStep*(j+1),`q${i}: ${fmt(weights[i])}`,"or-legend"));
         text(x+74,totalY,"Total: "+fmt(totals[side]),"or-legend");
       }
-      explanation = `Squared load difference: (${fmt(totals[0])} - ${fmt(totals[1])})${square} = ${fmt(outcome.score)}.`;
+      explanation = `Squared load difference: (${fmt(totals[0])} - ${fmt(totals[1])})${square} = ${outcome.score}.`;
     } else {
       let edges, lit, graphIds, edgeList;
       if (family === "maxcut" || family === "vertex-cover") {
@@ -118,14 +129,14 @@ const OptimizerReadout = (() => {
         lit = family === "maxcut" ? e => bit(e.u) !== bit(e.v) : e => !bit(e.u) && !bit(e.v);
         const marked = edges.filter(lit);
         if (family === "maxcut") {
-          explanation = marked.length ? `Crossing weights: ${marked.map(e => fmt(e.weight)).join(" + ")} = ${fmt(outcome.score)}.` :
+          explanation = marked.length ? `Crossing weights: ${marked.map(e => fmt(e.weight)).join(" + ")} = ${outcome.score}.` :
             "No link crosses between 0 and 1. The cut has weight 0.";
         } else {
           // Each selected node adds its own monitor cost; a missing cost list means cost 1 per node.
           const costs = instance.costs ?? ids.map(() => 1);
           if (!Number.isFinite(penalty) || costs.length !== n || !costs.every(Number.isFinite)) return;
           const chosen = ids.filter(i => bit(i));
-          explanation = `Monitor costs ${chosen.length ? chosen.map(i => fmt(costs[i])).join(" + ") : "0"}, plus penalty ${fmt(penalty)}${times}${count(marked.length,"uncovered link")} = ${fmt(outcome.score)}.`;
+          explanation = `Monitor costs ${chosen.length ? chosen.map(i => fmt(costs[i])).join(" + ") : "0"}, plus penalty ${penalty}${times}${count(marked.length,"uncovered link")} = ${outcome.score}.`;
         }
         edgeList = edges.map(e => `q${e.u} to q${e.v} (weight ${fmt(e.weight)})`).join(", ");
       } else if (family === "set-packing") {
@@ -134,7 +145,7 @@ const OptimizerReadout = (() => {
         graphIds = ids;
         edges = ids.flatMap(u => ids.slice(u+1).filter(v => sets[u].some(item => sets[v].includes(item))).map(v => ({u,v})));
         lit = e => bit(e.u) && bit(e.v);
-        explanation = `Selected rewards ${fmt(sum(ids.map(i => bit(i)*weights[i])))} - ${fmt(penalty)}${times}${count(edges.filter(lit).length,"conflict")} = ${fmt(outcome.score)}. ` +
+        explanation = `Selected rewards ${fmt(sum(ids.map(i => bit(i)*weights[i])))} - ${penalty}${times}${count(edges.filter(lit).length,"conflict")} = ${outcome.score}. ` +
           ids.map(i => `q${i}: ${sets[i].join("+")} (${count(Number(fmt(weights[i])),"point")})`).join("; ") + ".";
         edgeList = edges.map(e => `q${e.u} conflicts with q${e.v}`).join(", ");
       } else return;
@@ -173,15 +184,19 @@ const OptimizerReadout = (() => {
       const b = bins.find(r => r.bits === select.value);
       const art = spec.instance && drawing(spec.instance,b);
       figure.replaceChildren(...(art || [])); figure.hidden = !art;
-      calc.textContent = `P(${displayBits(b.bits)}) \u00d7 score(${displayBits(b.bits)}) = ${fmt(b.probability)}${times}${fmt(b.score)}${approx}${fmt(b.probability*b.score)}`;
+      calc.textContent = `P(${displayBits(b.bits)}) \u00d7 score(${displayBits(b.bits)}) = ${fmt(b.probability)}${times}${String(b.score)}${approx}${fmt(b.probability*b.score)}`;
     }
     select.addEventListener("change",inspect); label.append(select);
     example.append(label,figure,calc); parent.append(example); inspect();
     const feasibility = bins.some(b => b.feasible === false);
+    // Decimal penalties can distinguish outcomes even when their Number scores coincide.
+    const winners = feasibility && Array.isArray(spec.optima) ? new Set(spec.optima) : null;
     const values = bins.map(b => b.probability*b.score);
     parent.append(ledger("All measurement outcomes",
-      ["Bits","Probability","Score","P \u00d7 score",...(feasibility ? ["Feasible?"] : [])],
-      bins.map((b,i) => [displayBits(b.bits),fmt(b.probability),fmt(b.score),fmt(values[i]),...(feasibility ? [b.feasible === true ? "Yes" : b.feasible === false ? "No" : "n/a"] : [])])));
+      ["Bits","Probability","Score","P \u00d7 score",...(feasibility ? ["Feasible?"] : []),...(winners ? ["Optimal?"] : [])],
+      bins.map((b,i) => [displayBits(b.bits),fmt(b.probability),String(b.score),fmt(values[i]),
+        ...(feasibility ? [b.feasible === true ? "Yes" : b.feasible === false ? "No" : "n/a"] : []),
+        ...(winners ? [winners.has(b.bits) ? "Yes" : "No"] : [])])));
     const expression = values.length <= 8 ? asSum(values) : `sum of all ${values.length} contributions`;
     result(parent,"Expected score",`\u03a3 P(bits) \u00d7 score(bits) = ${expression}${approx}${fmt(sum(values))}`);
     if (feasibility) note(parent,"Infeasible outcomes still count, with their penalized score.");
@@ -215,39 +230,39 @@ const OptimizerReadout = (() => {
     parent.dataset.mlReadout=held?"heldout":"training";parent.dataset.iteration=String(row.iteration);
     const work=el("div",null,"or-work"),pick=el("label",held?"Inspect a held-out forward pass ":"Inspect a training forward pass "),select=el("select"),calculation=el("div");
     select.dataset.mlExample=held?"heldout":"training";
-    rows.forEach((r,i)=>{const option=el("option",(held?"H":"Ex")+(i+1)+": "+fmt(raw?r.z:r.x)+(raw?" kg":" rad"));option.value=String(i);select.append(option);});
+    rows.forEach((r,i)=>{const option=el("option",(held?"H":"Ex")+(i+1)+": "+(raw?r.z:fmt(r.x))+(raw?" kg":" rad"));option.value=String(i);select.append(option);});
     pick.append(select);work.append(pick,calculation);parent.append(work);
     function forward(){
       const i=Number(select.value),r=rows[i],symbol=isKernel?"s":"p",id=(held?"H":"Ex")+(i+1);
       calculation.replaceChildren(el("h4",(isKernel?"Score":"Probability")+" for "+id));
       Object.assign(calculation.dataset,{forwardScore:String(r.score),forwardLoss:String((r.score-r.label)**2),encodedAngle:String(r.x),knownLabel:String(r.label)});
-      if(raw)equation(calculation,String.raw`z=`+num(r.z)+String.raw`\ \mathrm{kg}\;\longrightarrow\; x=\pi\frac{`+num(r.z)+String.raw`}{10}\approx `+num(r.x)+String.raw`\ \mathrm{rad}`,"Measured mass encoded once with the fixed rule; numbers rounded for display.");
+      if(raw)equation(calculation,String.raw`z=`+exact(r.z)+String.raw`\ \mathrm{kg}\;\longrightarrow\; x=\pi\frac{`+exact(r.z)+String.raw`}{10}\approx `+num(r.x)+String.raw`\ \mathrm{rad}`,"Measured mass encoded once with the fixed rule; numbers rounded for display.");
       if(isKernel){
         if(!gram?.[i]){note(calculation,"No overlap values were supplied.");return;}
         const ref=spec.dataset[0],overlap=gram[i][0];
-        equation(calculation,String.raw`K(x,x_1)=\cos^2\!\left(\frac{`+num(r.x)+"-("+num(ref.x)+String.raw`)}{2}\right)\approx `+num(overlap),"One fixed similarity to the first training input.");
-        equation(calculation,String.raw`s(x)=\sum_{j=1}^{`+row.params.length+String.raw`}\alpha_j K(x,x_j)\approx `+gram[i].map((k,j)=>"("+num(row.params[j])+String.raw`\times `+num(k)+")").join("+")+String.raw`\approx `+num(r.score),"Current classical weights times fixed similarities, added to give the score.");
+        equation(calculation,String.raw`K(x,x_1)=\cos^2\!\left(\frac{`+num(r.x)+"-("+num(ref.x)+String.raw`)}{2}\right)\approx `+num(similarity(overlap)),"One fixed similarity to the first training input.");
+        equation(calculation,String.raw`s(x)=\sum_{j=1}^{`+row.params.length+String.raw`}\alpha_j K(x,x_j)\approx `+gram[i].map((k,j)=>"("+exact(row.params[j])+String.raw`\times `+num(similarity(k))+")").join("+")+String.raw`\approx `+tex(scoreText(r)),"Current classical weights times fixed similarities, added to give the score.");
         note(calculation,"The comparison references are training inputs, even for a held-out input. Only the classical weights learn. This score is not a probability.");
       }else{
         equation(calculation,String.raw`w_Y\approx `+num(row.params[0])+String.raw`,\quad w_X\approx `+num(row.params[1])+String.raw`\ \mathrm{rad}`,"The same two learned angles are used for every input.");
-        equation(calculation,String.raw`p(x)=\frac{1-\cos(x+w_Y)\cos(w_X)}2\approx\frac{1-\cos(`+num(r.x)+"+("+num(row.params[0])+String.raw`))\cos(`+num(row.params[1])+String.raw`)}2\approx `+num(r.score),"Numerical forward pass from the current circuit parameters, using exact noiseless probabilities.");
+        equation(calculation,String.raw`p(x)=\frac{1-\cos(x+w_Y)\cos(w_X)}2\approx\frac{1-\cos(`+num(r.x)+"+("+num(row.params[0])+String.raw`))\cos(`+num(row.params[1])+String.raw`)}2\approx `+tex(scoreText(r)),"Numerical forward pass from the current circuit parameters, using exact noiseless probabilities.");
       }
-      const predicted=r.predicted??Number(r.score>=0.5-1e-12);
+      const predicted=predictedClass(r);
       note(calculation,"Prediction: "+className(predicted)+". Known label: "+className(r.label)+". "+(predicted===r.label?"Correct class at this iteration.":"Incorrect class at this iteration."));
-      equation(calculation,"("+symbol+String.raw`(x)-y)^2\approx (`+num(r.score)+"-"+r.label+String.raw`)^2\approx `+num((r.score-r.label)**2),"Squared error for this example; use the continuous score, not the thresholded prediction.");
+      equation(calculation,"("+symbol+String.raw`(x)-y)^2\approx (`+tex(scoreText(r))+"-"+r.label+String.raw`)^2\approx `+num((r.score-r.label)**2),"Squared error for this example; use the continuous score, not the thresholded prediction.");
     }
     select.onchange=forward;forward();
     if(isKernel&&!held&&spec.gram){
       const details=el("details"),labels=spec.gram.map((_,i)=>"Ex"+(i+1));
-      details.append(el("summary","Inspect all fixed training similarities"),ledger("Training Gram matrix: fixed overlaps",["Input",...labels],spec.gram.map((r,i)=>[labels[i],...r.map(fmt)])));
+      details.append(el("summary","Inspect all fixed training similarities"),ledger("Training Gram matrix: fixed overlaps",["Input",...labels],spec.gram.map((r,i)=>[labels[i],...r.map(k=>fmt(similarity(k)))])));
       parent.append(details);
     }
     const losses=rows.map(r=>(r.score-r.label)**2),table=ledger(name+" examples",[raw?"Parcel":"Input",...(raw?[math(String.raw`z\ (\mathrm{kg})`)]:[]),math(String.raw`x\ (\mathrm{rad})`),"Known label",math(isKernel?"s(x)":"p(x)"),"Predicted class",math(isKernel?"(s-y)^2":"(p-y)^2")],
-      rows.map((r,i)=>[(held?"H":"Ex")+(i+1),...(raw?[fmt(r.z)]:[]),fmt(r.x),className(r.label),fmt(r.score),className(r.predicted),fmt(losses[i])]));
+      rows.map((r,i)=>[(held?"H":"Ex")+(i+1),...(raw?[String(r.z)]:[]),fmt(r.x),className(r.label),scoreText(r),className(predictedClass(r)),fmt(losses[i])]));
     table.querySelectorAll("tbody tr").forEach((tr,i)=>Object.assign(tr.dataset,{score:String(rows[i].score),loss:String(losses[i]),angle:String(rows[i].x),...(raw?{mass:String(rows[i].z)}:{})}));
     parent.append(table,el("h4",name+" mean loss"));
     equation(parent,"L_{\\mathrm{"+(held?"held":"train")+String.raw`}}\approx\frac{`+losses.map(num).join("+")+"}{"+rows.length+String.raw`}\approx `+num(sum(losses)/rows.length),"Mean of the squared errors, rounded for display.");
-    result(parent,name+" accuracy",rows.filter(r=>r.predicted===r.label).length+" / "+rows.length+" correct");
+    result(parent,name+" accuracy",rows.filter(r=>predictedClass(r)===r.label).length+" / "+rows.length+" correct");
     note(parent,held?"Held-out labels only evaluate predictions. They cannot affect the trained parameters. Repeatedly tuning settings to this split would make it validation data, not an untouched final test.":"Only this training mean drives the gradient. A score at least 0.5 predicts "+className(1)+", including exact ties. Loss uses the score before thresholding; lower loss and higher accuracy are different checks.");
   }
 
@@ -268,6 +283,6 @@ const OptimizerReadout = (() => {
     }
     root.replaceChildren(panel);
   }
-  return {render};
+  return {render, weightPosition};
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = OptimizerReadout;

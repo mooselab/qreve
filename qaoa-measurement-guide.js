@@ -160,7 +160,7 @@ const QaoaMeasurementGuide = (() => {
       prose(result, current.detail, current.feasible === false ? " This string is infeasible; keep its penalized score." : "");
       equation(result, "C(" + word + ")=" + current.expression + "=" + exact(current.score));
       equation(result, "P_{" + theta + "}(" + word + String.raw`)\approx ` + number(current.probability) +
-        String.raw`,\qquad P_{\boldsymbol\theta}(x)C(x)\approx (` + number(current.probability) + ")(" + number(current.score) + String.raw`)\approx ` + number(current.contribution));
+        String.raw`,\qquad P_{\boldsymbol\theta}(x)C(x)\approx (` + number(current.probability) + ")(" + exact(current.score) + String.raw`)\approx ` + number(current.contribution));
       equation(result, "F(" + theta + String.raw`)=\sum_{x\in\{0,1\}^{` + spec.instance.n + String.raw`}}P_{\boldsymbol\theta}(x)C(x)\approx ` + number(current.value));
       prose(result, "Sum the contributions of all ", String(latest.distribution.length),
         " strings, including zero-probability and infeasible ones. The optimizer uses this full mean, not just the selected contribution. Displayed numbers are rounded; calculation uses unrounded values.");

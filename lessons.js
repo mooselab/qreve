@@ -7,11 +7,18 @@ const Lessons = (() => {
   const h = i => gate("h", i), x = i => gate("x", i), z = i => gate("z", i);
   const cx = (c,t) => gate("cx", c, t), ry = (i,a) => rot("ry",i,a);
   const rad = degrees => Number(degrees) * Math.PI / 180;
-  const show = n => String(Number(n.toFixed(6)));
+  const show = n => {
+    const x=Number(n.toFixed(6));
+    // A rounded 0.5 or 5 kg can put a displayed value on the wrong side of a decision.
+    if((x===0.5||x===5)&&Math.abs(n-x)>2*Number.EPSILON)return String(n);
+    if(x===0&&n!==0&&Math.abs(n)>Number.EPSILON)return String(Number(n.toPrecision(5)));
+    return String(x);
+  };
   const stage = (step, title, text) => ({step, title, text});
   const metric = (label, f) => p => {
     const v = f(p);
-    return {label, value:(Math.abs(v) < 0.0005 ? 0 : v).toFixed(3)};
+    const value=(Math.abs(v)<0.0005?0:v).toFixed(3);
+    return {label,value:value==="0.500"&&Math.abs(v-0.5)>4*Number.EPSILON?show(v):value};
   };
   // The designer takes degrees; the circuit labels the same gate in radians.
   const angle = (key,label,value) => ({key,label:label+" (degrees)",type:"number",
@@ -63,6 +70,13 @@ const Lessons = (() => {
     return build(defaults);
   }
 
+  function interferenceAnswer(phase){
+    const degrees=Math.abs(Number(phase))%360;
+    const exact=degrees===0||degrees===180||degrees===90||degrees===270;
+    const p=degrees===0?0:Math.sin(rad(degrees)/2)**2;
+    const value=exact?show(p):p>0.9999995?"> 0.999999":Number(p.toPrecision(6));
+    return "Before the final H, P(1) is 1/2. After it, P(1) = sin²(phase/2) "+(exact?"= ":p>0.9999995?"":"≈ ")+value+".";
+  }
   const interference = lesson({
     key:"interference", module:"Foundations", short:"Two-path interference",
     title:"Can a phase change which bit you see?", n:1,
@@ -76,7 +90,7 @@ const Lessons = (() => {
   }, ({phase}) => ({
     ops:[h(0),rot("rz",0,rad(phase)),h(0)], at:3,
     question:"Will a "+phase+" degree phase delay show up before or after recombination?",
-    answer:"Before the final H, P(1) is 1/2. After it, P(1) = sin²(phase/2) = "+show(Math.sin(rad(phase)/2)**2)+".",
+    answer:interferenceAnswer(phase),
     stages:[stage(1,"Split","H prepares two equal amplitudes."),stage(2,"Delay one path","RZ changes their relative phase, not their probabilities."),
       stage(3,"Recombine","H converts interference into a difference between the output probabilities.")]
   }), selectPresets("Phase between paths","Compare the histogram before and after the last Hadamard.",

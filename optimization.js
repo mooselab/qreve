@@ -448,16 +448,23 @@ const Optimization = (() => {
   function probs({n,ops}) {
     return sim.probabilities(sim.states(n,ops).at(-1));
   }
-  // Class 1 when the score is at least 1/2. An exact tie such as sin²(π/4) can compute as
-  // 0.4999999999999999, so a gap below 1e-12 counts as the tie it is.
-  const tie=1e-12;
-  function predictions(examples,scores) {
-    return examples.map(({x,label,z},i)=>({x,label,...(z===undefined?{}:{z}),score:scores[i],predicted:Number(scores[i]>=0.5-tie)}));
+  function predictions(examples,scores,angles) {
+    return examples.map(({x,label,z},i)=>{
+      const score=scores[i];
+      let heavy=score>=0.5;
+      // At a circuit tie, P(1) can round to either side of 1/2. Resolve only
+      // ambiguous scores from the sign of <Z>; kernel scores are classical.
+      if(angles&&Math.abs(score-0.5)<=4*Number.EPSILON){
+        const a=x+angles[0],b=angles[1];
+        heavy=Math.abs(a)%pi===pi/2||Math.abs(b)%pi===pi/2||Math.cos(a)*Math.cos(b)<=0;
+      }
+      return {x,label,...(z===undefined?{}:{z}),score,predicted:Number(heavy)};
+    });
   }
   const mse = rows => rows.reduce((s,r)=>s+(r.score-r.label)**2,0)/rows.length;
   const accuracy = rows => rows.filter(r=>r.predicted===r.label).length/rows.length;
-  function classifierMetrics(trainScores,validScores,data) {
-    const rows=predictions(data?.train||training,trainScores), held=predictions(data?.held||validation,validScores);
+  function classifierMetrics(trainScores,validScores,data,angles) {
+    const rows=predictions(data?.train||training,trainScores,angles), held=predictions(data?.held||validation,validScores,angles);
     return {value:mse(rows),accuracy:accuracy(rows),predictions:rows,validationLoss:mse(held),
       validationAccuracy:accuracy(held),validationPredictions:held};
   }
@@ -506,7 +513,7 @@ const Optimization = (() => {
     }
     if (key==="classifier") {
       const score=(rows,p)=>rows.map(({x})=>probs(model(p,x))[1]);
-      return p=>classifierMetrics(score(config.data?.train||training,p),score(config.data?.held||validation,p),config.data);
+      return p=>classifierMetrics(score(config.data?.train||training,p),score(config.data?.held||validation,p),config.data,p);
     }
     const {gram,validationGram}=kernelFeatures(config.data);
     const score=(matrix,p)=>matrix.map(row=>row.reduce((s,k,j)=>s+k*p[j],0));

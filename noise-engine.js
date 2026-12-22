@@ -18,6 +18,20 @@ const NoiseEngine = (() => {
     requireThat(kind !== "t2" || t2/2<=t1, "A physical relaxation/dephasing model requires T2 <= 2*T1.");
     return {kind,p,time,t1,t2};
   }
+  // The teaching controls have tighter time limits than the mathematical channel API.
+  function inputRanges(kind) {
+    if (kind==="t1") return {time:[0,300],t1:[.001,10000]};
+    if (kind==="t2") return {time:[0,300],t1:[.001,10000],t2:[.001,10000]};
+    return {p:[0,kind==="phase" || kind==="readout" ? .5 : 1]};
+  }
+  function experimentNoise(input) {
+    const noise=validateNoise(input);
+    for (const [key,[lo,hi]] of Object.entries(inputRanges(noise.kind))) {
+      requireThat(noise[key]>=lo && noise[key]<=hi,
+        key.toUpperCase()+" must be between "+lo+" and "+hi+" microseconds.");
+    }
+    return noise;
+  }
   function describe(input) {
     const {kind,p,time,t1,t2}=validateNoise(input);
     if (kind==="readout") return "Independent symmetric detector flips (p="+p+"); the premeasurement state is unchanged.";
@@ -99,9 +113,12 @@ const NoiseEngine = (() => {
   }
   function channel({kind,p,time,t1,t2},scale) {
     requireThat(Number.isFinite(scale) && scale>=1, "Noise scale must be finite and >= 1.");
-    let down=0, up=0, coherence=1, detector=0;
+    let down=0, up=0, survival=1, coherence=1, detector=0;
     if (kind==="t1" || kind==="t2") {
-      down=-Math.expm1(-(time/t1)*scale);
+      // Compute both probabilities directly: 1-down loses the tail for long waits.
+      const exponent=-(time/t1)*scale;
+      down=-Math.expm1(exponent);
+      survival=Math.exp(exponent);
       coherence=Math.exp(-(kind==="t1"?(time/t1)/2:time/t2)*scale);
     } else {
       const flip=kind==="phase" || kind==="readout";
@@ -109,12 +126,12 @@ const NoiseEngine = (() => {
       if (kind==="readout") detector=-Math.expm1(exponent)/2;
       else {
         coherence=Math.exp(exponent);
-        if (kind==="depolar") up=down=-Math.expm1(exponent)/2;
+        if (kind==="depolar") {up=down=-Math.expm1(exponent)/2;survival=1-down;}
       }
     }
-    return {up,down,coherence,detector};
+    return {up,down,survival,coherence,detector};
   }
-  function localChannel(r,d,q,{up,down,coherence}) {
+  function localChannel(r,d,q,{up,down,survival,coherence}) {
     if (!up && !down && coherence===1) return;
     const bit=1<<q, jump=2*d*bit;
     // Each spectator (row,column) selects one possibly non-Hermitian 2x2 block.
@@ -122,7 +139,7 @@ const NoiseEngine = (() => {
       const a=2*(i*d+j),b=a+2*bit,c=a+jump,e=c+2*bit;
       for (let k=0;k<2;k++) {
         const v=r[a+k],w=r[e+k];
-        r[a+k]=(1-up)*v+down*w; r[e+k]=up*v+(1-down)*w;
+        r[a+k]=(1-up)*v+down*w; r[e+k]=up*v+survival*w;
         r[b+k]*=coherence; r[c+k]*=coherence;
       }
     }
@@ -207,7 +224,10 @@ const NoiseEngine = (() => {
   function inversePlan(plan,noise,readoutWires,maxGamma) {
     const {kind,p}=noise, {gates}=plan;
     // Pauli corrections are unital, so no signed mix of them inverts relaxation toward |0>.
-    if (kind==="t1" || kind==="t2") return {reason:"Energy relaxation pulls the state toward |0⟩, and no signed mix of X, Y and Z corrections can undo that."};
+    if (kind==="t1" || kind==="t2") {
+      if (!noise.time || !gates.length) return {readout:false,depolar:false,events:0,loss:0,gamma:1,physical:0,negative:0};
+      return {reason:"Energy relaxation pulls the state toward |0⟩, and no signed mix of X, Y and Z corrections can undo that."};
+    }
     const readout=kind==="readout", depolar=kind==="depolar";
     const events=readout?readoutWires:gates.reduce((z,g)=>z+g.q.length,0);
     const loss=(kind==="phase" || readout)?2*p:p;
@@ -484,6 +504,6 @@ const NoiseEngine = (() => {
     const pec=wantPec?pecDistribution(plan,measurement,noise,shots,draw,maxGamma,maxPecWork):noDistributionPec("PEC not requested.");
     return {n:plan.n,basis,wire,shots,idealProbabilities,ideal,raw,zne,pec,totalShots:ideal.shots+raw.shots+zne.shots+pec.shots};
   }
-  return {evaluate,gateCalculation,run,distribution,runDistribution,tvd,hellingerFidelity,projectDistribution,validateNoise,validateScales,describe,pecWeights,limits};
+  return {evaluate,gateCalculation,run,distribution,runDistribution,tvd,hellingerFidelity,projectDistribution,validateNoise,inputRanges,experimentNoise,validateScales,describe,pecWeights,limits};
 })();
 if (typeof module!=="undefined" && module.exports) module.exports=NoiseEngine;

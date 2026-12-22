@@ -8,8 +8,11 @@ const VqeEnergyGuide = (() => {
     const [mantissa, exponent] = (scientific ? value.toExponential() : String(value)).split("e");
     return exponent === undefined ? mantissa : mantissa + "\\times 10^{" + Number(exponent) + "}";
   }
-  const number = value => exactNumber(Number.isFinite(value) ?
-    (Math.abs(value) < 1e-12 ? 0 : Number(value.toPrecision(6))) : value);
+  const significant = value => exactNumber(Number.isFinite(value) ? Number(value.toPrecision(6)) : value);
+  // Suppress cancellation noise in dimensionless Pauli means, not probabilities or energy scales.
+  const number = value => significant(Math.abs(value) < 8 * Number.EPSILON ? 0 : value);
+  const contribution = term => Math.abs(term.expectation) < 8 * Number.EPSILON ? 0 : term.contribution;
+  const angle = value => Math.abs(value) >= 1e5 ? exactNumber(value) : significant(value);
   const pauliMath = pauli => [...pauli].flatMap((axis, i) => axis === "I" ? [] :
     [axis + "_{" + (pauli.length - 1 - i) + "}"]).join(" ") || "I";
   function weighted(terms, format = number) {
@@ -113,7 +116,7 @@ const VqeEnergyGuide = (() => {
       // Keep the worked example compact; larger products need only the two parity totals.
       if (wires.length <= 2) {
         for (const parity of ["even", "odd"]) equation(example, model.outcomes.filter(outcome => outcome.parity === parity)
-          .map(outcome => String.raw`P(\mathtt{` + outcome.bits + String.raw`})\approx ` + number(outcome.probability)).join(String.raw`,\qquad `));
+          .map(outcome => String.raw`P(\mathtt{` + outcome.bits + String.raw`})\approx ` + significant(outcome.probability)).join(String.raw`,\qquad `));
       }
       if (wires.length === 2) prose(example, "Multiply the two bit scores: ", math(String.raw`\mathtt{00}`), " and ", math(String.raw`\mathtt{11}`),
         " are even and score ", math("+1"), "; ", math(String.raw`\mathtt{01}`), " and ", math(String.raw`\mathtt{10}`), " are odd and score ", math("-1"), ".");
@@ -121,15 +124,15 @@ const VqeEnergyGuide = (() => {
         "; bit ", math("1"), " scores ", math("-1"), ". Here even means the zero outcome, and odd means the one outcome.");
       else prose(example, "Multiply the scores of the measured bits. An even number of ones scores ", math("+1"),
         "; an odd number scores ", math("-1"), ".");
-      prose(example, "The total probability of a positive (even) score is ", math(number(model.parity.even)),
-        "; the total probability of a negative (odd) score is ", math(number(model.parity.odd)), ". Subtract the second from the first to get the measurement mean:");
+      prose(example, "The total probability of a positive (even) score is ", math(significant(model.parity.even)),
+        "; the total probability of a negative (odd) score is ", math(significant(model.parity.odd)), ". Subtract the second from the first to get the measurement mean:");
       equation(example, String.raw`\langle ` + pauliMath(term.pauli) + String.raw`\rangle\approx ` +
-        number(model.parity.even) + " - " + number(model.parity.odd) + String.raw`\approx ` + number(model.expectation));
+        significant(model.parity.even) + " - " + significant(model.parity.odd) + String.raw`\approx ` + number(model.expectation));
       prose(example, "The angle brackets mean this average score, not a gate and not a probability. On hardware, repeat the full preparation, basis change and readout for many shots; average their ",
         math("+1"), " and ", math("-1"), " scores to estimate this number. No shots were sampled for the values shown here.");
     }
     prose(example, "Now multiply that mean by this term's fixed coefficient to get its energy contribution:");
-    equation(example, "(" + number(term.coefficient) + String.raw`)\times (` + number(model.expectation) + String.raw`)\approx ` + number(model.contribution));
+    equation(example, "(" + exactNumber(term.coefficient) + String.raw`)\times (` + number(model.expectation) + String.raw`)\approx ` + significant(contribution(model)));
     if (term.coefficient < 0) prose(example, "The coefficient is negative, which is allowed: it is an energy weight, not a probability. It reverses the sign of the mean when forming this contribution.");
     return example;
   }
@@ -185,7 +188,7 @@ const VqeEnergyGuide = (() => {
       live.replaceChildren();
       if (Number.isFinite(row.value)) live.dataset.energy = String(row.value); else delete live.dataset.energy;
       live.append(el("h4", "1. Prepare the state at the current angles"));
-      equation(live, theta + String.raw`\approx\left(` + row.params.map(number).join(",\\,") + String.raw`\right)`, "Current angle vector in radians: " + row.params.map(number).join(", "));
+      equation(live, theta + String.raw`\approx\left(` + row.params.map(angle).join(",\\,") + String.raw`\right)`, "Current angle vector in radians: " + row.params.map(angle).join(", "));
       prose(live, "These are the current gate angles in radians, in the circuit's parameter order. They are the only values the optimizer changes. The table below scores the state this circuit actually prepares, not a different trial state.");
       live.append(el("h4", "2. Read the table from left to right"));
       const columns = el("ul");
@@ -208,7 +211,7 @@ const VqeEnergyGuide = (() => {
       const thead = el("thead"); thead.append(head); table.append(thead, body);
       for (const term of terms) {
         const tr = el("tr");
-        [pauliMath(term.pauli), number(term.coefficient), number(term.expectation), number(term.contribution)].forEach((source, i) => {
+        [pauliMath(term.pauli), exactNumber(term.coefficient), number(term.expectation), significant(contribution(term))].forEach((source, i) => {
           const cell = el(i ? "td" : "th"); if (!i) cell.scope = "row"; cell.append(math(source)); tr.append(cell);
         });
         const measurement = basis(term.pauli);
@@ -223,13 +226,13 @@ const VqeEnergyGuide = (() => {
       const example = workedExample(program, terms, closedForm(program, row, spec.hamiltonian));
       if (example) live.append(example);
       live.append(el("h4", "4. Add every weighted contribution"));
-      const products = terms.map(t => "(" + number(t.coefficient) + ")(" + number(t.expectation) + ")").join(" + ") || "0";
-      const contributions = terms.every(t => Number.isFinite(t.contribution)) ? weighted(terms.map(t => [t.contribution, "1"])) : String.raw`\text{unavailable}`;
-      equation(live, "E(" + row.params.map(number).join(",\\,") + String.raw`)\approx ` + products + String.raw`\approx ` + contributions + String.raw`\approx ` + number(row.value));
+      const products = terms.map(t => "(" + exactNumber(t.coefficient) + ")(" + number(t.expectation) + ")").join(" + ") || "0";
+      const contributions = terms.every(t => Number.isFinite(t.contribution)) ? weighted(terms.map(t => [contribution(t), "1"]), significant) : String.raw`\text{unavailable}`;
+      equation(live, "E(" + row.params.map(angle).join(",\\,") + String.raw`)\approx ` + products + String.raw`\approx ` + contributions + String.raw`\approx ` + significant(row.value));
       prose(live, "This single number is the average energy score for the current prepared state. It is what VQE tries to lower by changing the gate angles, not the coefficients. Displayed numbers are rounded; the live energy uses the unrounded calculation.");
       if (Number.isFinite(spec.reference)) {
         live.append(el("h4", "Exact ground-state energy (reference only)"));
-        equation(live, String.raw`E_{\mathrm{ground}}\approx ` + number(spec.reference));
+        equation(live, String.raw`E_{\mathrm{ground}}\approx ` + significant(spec.reference));
         prose(live, "This is the lowest eigenvalue of the fixed Hamiltonian, not a claim that the current circuit or optimizer has reached it. The circuit may not be able to prepare its ground state.");
       }
     }

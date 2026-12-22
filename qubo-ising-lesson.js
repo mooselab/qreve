@@ -226,7 +226,7 @@ const QuboIsingLesson = (() => {
         math("E_I=-\\frac32+\\frac12(" + edges.map(([i, j]) => signed(spins[i] * spins[j])).join("") + ")=" + number(chosen.ising), "Chosen Ising energy calculation", "chosen-ising"));
       results.replaceChildren(cut, qubo, ising, math("C=" + chosen.cut + ",\\qquad E_Q=E_I=" + number(chosen.qubo), "Cut reward and matching energies", "chosen"));
       tableViews.forEach(({tr, result}, i) => { const picked = rows[i] === chosen; tr.dataset.qiSelected = String(picked); result.textContent = [picked ? "Chosen" : "", rows[i].cut === 2 ? "Best" : ""].filter(Boolean).join(" / ") || "-"; });
-      status.textContent = "Chosen " + chosen.bitstring + ": " + chosen.cut + " cut edges; QUBO energy " + number(chosen.qubo) + "; Ising energy " + number(chosen.ising) + ". " + (chosen.cut === 2 ? "This is one of the six best assignments." : "All devices share a channel. Try separating one device.");
+      status.textContent = "Three-node triangle. Chosen " + chosen.bitstring + ": " + chosen.cut + " cut edges; QUBO energy " + number(chosen.qubo) + "; Ising energy " + number(chosen.ising) + ". " + (chosen.cut === 2 ? "This is one of the six best assignments." : "All devices share a channel. Try separating one device.");
     }
     selected.select.onchange = refresh; refresh(); return out;
   }
@@ -261,6 +261,8 @@ const QuboIsingLesson = (() => {
     classical.querySelector(".eyebrow").textContent = "04 / Classical computing: solve the problem";
     const small = node("details", null, "qi-small-example"); small.dataset.qiSmallExample = "";
     small.append(node("summary", "Optional: derive every coefficient on a three-node triangle"), playground());
+    // Include this independent selection in notes only once the example has been opened.
+    small.ontoggle = () => { if (small.open) small.querySelector("[data-qi-status]").dataset.evidence = ""; };
     next.append(links, reference); page.append(intro, choices, qubo, ising, classical, small, quantum, next); root.replaceChildren(page);
   }
   return {render, quboToIsing, isingToQubo, quboCost, isingCost, upperTriangularMatrix, negateQubo, enumerate, triangleMaxCut};

@@ -10,9 +10,11 @@ const LessonFrame = (() => {
   const F = (why, action, watch, means, limit, next) =>
     ({why, do:action, watch, means, limit, ...(next ? {next} : {})});
   const deutschAction = table =>
-    `The built function has f(0) = ${table[0]} and f(1) = ${table[1]} (see the table). Predict q0, step to the oracle and to the last H, then run shots.`;
+    `The built function has f(0) = ${table[0]} and f(1) = ${table[1]} (see the table). ` +
+    (table === "00" ? "The oracle needs no gates; step to the last H and predict q0." : "Predict q0, step to the oracle and to the last H, then run shots.");
   const bvAction = mask =>
-    `The built mask is ${mask}. Predict the readout, step to the oracle, then run shots.`;
+    `The built mask is ${mask}. ` + (mask.includes("1") ? "Predict the readout, step to the oracle, then run shots." :
+      "The identity oracle needs no gates; compare “All possible queries” with “Read the hidden string”, then run shots.");
   const simonAction = period =>
     `The built period is ${period}. At the final readout, press “Inspect one recorded shot” repeatedly (it draws from the shots at this step); take more shots if several candidates remain.`;
   function deutschJozsaFrame(width) {
@@ -23,10 +25,27 @@ const LessonFrame = (() => {
       `Watch the signs written by the oracle and the final metric P(${zero}).`,
       `Under the promise, ${zero} is certain for a constant function and impossible for a balanced one. Any nonzero result certifies balance.`,
       "Only constant or balanced functions satisfy the algorithm's promise. The builder rejects any other split of outputs.",
-      `Press “All 0” and build a constant function. Then choose “Balanced (parity)”, rebuild, and compare P(${zero}).`);
+      width === 1 ? "Set the two outputs equal and build. Flip one output, rebuild, and compare P(0)." :
+        `Press “All 0” and build a constant function. Then choose “Balanced (parity)”, rebuild, and compare P(${zero}).`);
   }
   const groverAction = targets =>
     `The built search marks ${targets}. Pause after “Phase inversion 1” and after “Inversion about the mean 1”, then run shots.`;
+  const count = (n,unit) => n+" "+unit+(Number(n) === 1 ? "" : "s");
+  const spin = state => "|"+(state === "-" ? "−" : state)+"⟩";
+  const builtActions = {
+    "phase-kickback": ({control,target,gate,finish}) =>
+      `The built example has control ${spin(control)} and target ${spin(target)}, with the final H ${finish.toLowerCase()}. Step through ${gate} and compare the arrows for q0 and q1.`,
+    "quantum-walk": ({steps,start,coin}) =>
+      `The built walk takes ${count(steps,"step")} from site ${start} with coin ${spin(coin)}. Predict the return probability, then check the position histogram.`,
+    trotter: ({slices,time,z,initial}) =>
+      `The built run uses ${count(slices,"slice")} from ${spin(initial)} with z = ${z} and t = ${time}. Note the final P(1) gap, then change only the slice count.`,
+    qft: ({basis}) =>
+      `The built input is ${basis} on ${basis.length} wires (q0 first). Run shots, then change one bit and compare the phase column, not the bars.`,
+    "phase-estimation": ({phase,precision}) =>
+      `The built phase is ${phase} with ${count(precision,"counting qubit")}. Run, then change only the counting precision and compare the peaks.`,
+    shor: ({base,precision}) =>
+      `The built base is ${base} with ${count(precision,"counting qubit")}. Go to the final readout and press “Inspect one recorded shot” a few times (it draws from the shots at this step).`
+  };
   const frames = {
     qubit: F(
       "Every circuit manipulates amplitudes. First learn which changes to one qubit a measurement can see, and which are only bookkeeping.",
@@ -88,11 +107,11 @@ const LessonFrame = (() => {
       "Keep the circuit fixed and switch from Z to X readout to expose a hidden phase error."),
     "phase-kickback": F(
       "Phase kickback is the trick inside Deutsch, Bernstein–Vazirani, Grover and phase estimation: a controlled gate can change its control.",
-      "The built example has control |+⟩ and target |−⟩. Step through the CNOT, switching the sphere between q0 and q1 with the wire buttons under it. Then set the target to |0⟩.",
-      "Which arrow moves at the controlled gate: q0 (control) or q1 (target). Then the control's readout after the last H.",
-      "When the target is an eigenstate of the gate, it stays put and its eigenvalue becomes a relative phase on the control.",
+      builtActions["phase-kickback"]({control:"+",target:"-",gate:"CNOT",finish:"On"}),
+      "Which arrow moves at the controlled gate: q0 (control) or q1 (target). Then check q0's readout with and without the final H.",
+      "With the control in superposition and the target in an eigenstate, the target stays put and its eigenvalue becomes a relative phase on the control.",
       "Kickback needs a control in superposition and a target in an eigenstate whose eigenvalue is not +1. Otherwise nothing changes, only a global phase appears, the target simply changes, or the pair becomes entangled.",
-      "Choose the controlled-T gate with target |1⟩ and predict the control's phase."),
+      "Try controlled-T with control |+⟩ and target |1⟩ and predict the control's phase."),
     deutsch: F(
       "The smallest quantum speed-up: one oracle call answers a question that needs two classical calls.",
       deutschAction("01"),
@@ -124,39 +143,39 @@ const LessonFrame = (() => {
       "Build a two-bit period (for example 11) and predict the outcome distribution."),
     "quantum-walk": F(
       "Quantum walks power several search algorithms. They show paths interfering instead of averaging.",
-      "The built walk takes 4 steps. Predict the return probability, then compare 2 and 8 steps.",
+      builtActions["quantum-walk"]({steps:4,start:0,coin:"0"}),
       "The position histogram and the return metric; the signs in the joint state before paths meet.",
-      "Paths that meet at a site add or cancel, so the walker's distribution differs from a fair classical walk.",
+      "Interference can change the position distribution, but it need not do so at every step. On four sites with coin |0⟩, two steps give the same distribution as a fair classical walk.",
       "An original coined walk on a small cycle. It shows interference between paths; it is not a quantum-walk search algorithm.",
-      "Change only the number of steps to 8 and predict the return probability."),
+      "Compare the return probability after 2, 4 and 8 steps with the same starting site and coin."),
     trotter: F(
       "Simulating a Hamiltonian by alternating simple rotations is the workhorse of quantum simulation and the idea behind QAOA layers.",
-      "The built run uses 4 slices. Note the P(1) gap, then change only the slice count to 1 and to 8.",
+      builtActions.trotter({slices:4,time:1,z:1,initial:"+"}),
       "The metric “Absolute P(1) gap to exact” at the final frame.",
       "More slices eventually shrink the error: the distance to the exact state falls roughly like t²/N for N slices. With few slices it can grow: for |+⟩, z = 2, t = 2 the infidelity (1 − fidelity) is 0.26 with one slice and 0.87 with two.",
       "First-order formula, one spin, one observable. A small population gap does not prove the whole state is close.",
-      "Double the slices and predict whether the gap shrinks."),
+      "Compare 8 and 16 slices at the same time and predict whether the gap shrinks."),
     qft: F(
       "The Fourier transform is the engine of phase estimation and Shor. It stores its answer in phases.",
-      "The built input is 011 on three wires. Run shots, then build 001 and compare the phase column, not the bars.",
+      builtActions.qft({basis:"110"}),
       "The relative-phase column of the joint state: the phase advances by a fixed step per basis index.",
       "All outcomes are equally likely. The input is encoded only in relative phases, invisible to one histogram.",
       "Counts alone cannot verify a Fourier transform. Up to 10 qubits, final swaps included.",
-      "Build input 001 and predict the phase step between neighbouring basis states."),
+      "Flip the first input bit and predict the phase step between neighbouring basis states."),
     "phase-estimation": F(
       "Phase estimation turns an unknown phase into bits. It is the core of Shor and of quantum chemistry algorithms.",
-      "The built phase is 3/8 with three counting qubits. Run, then build 1/3 with three and with four counting qubits.",
+      builtActions["phase-estimation"]({phase:"3/8",precision:3}),
       "The counting-register table only; the target wire just holds the eigenstate.",
       "A phase on the grid gives one certain outcome. A phase between grid points spreads over neighbours and needs more bits.",
       "The gate is a known diagonal gate and its eigenstate is prepared exactly. At most 6 counting qubits.",
-      "Build 1/3 and predict the two most likely outcomes."),
+      "Compare phases 3/8 and 1/3 with three counting qubits. Which one gives a single peak?"),
     shor: F(
       "Factoring by order finding is the best-known quantum algorithm. Here every step is visible on 15.",
-      "The built base is 2. Go to the final readout and press “Inspect one recorded shot” a few times (it draws from the shots at this step). Then build base 14 and compare.",
+      builtActions.shor({base:2,precision:3}),
       "The peaks of the counting register and the classical recovery text for each drawn shot.",
       "Peaks sit at multiples of 2^t/r, where t is the number of counting qubits. A measured fraction gives the order r only sometimes, and not every base gives factors.",
       "A compiled circuit for N = 15 and the listed bases only. It is not a general modular multiplier or a factoring program.",
-      "Build base 14 and explain why its order gives no factor."),
+      "Compare bases 2 and 14 and explain why the latter gives no factor."),
     "noise-compare": F(
       "Real devices are noisy. Before mitigating noise, see what it does to a distribution you can predict.",
       "The page starts with one qubit. Open “First time here?” and press “Load the guided Bell example”. Predict the histogram, then run ideal and noisy shots.",
@@ -514,6 +533,10 @@ const LessonFrame = (() => {
     const frame = Object.hasOwn(frames, key) ? frames[key] : imported;
     if (!lesson) return frame;
     // Use the built circuit, not the unsubmitted values in the designer.
+    if (Object.hasOwn(builtActions,key) && lesson.design?.fields) {
+      const values = Object.fromEntries(lesson.design.fields.map(f => [f.key,f.value]));
+      return {...frame, do:builtActions[key](values)};
+    }
     if (key === "deutsch") return {...frame, do:deutschAction(lesson.input.value)};
     if (key === "bv") return {...frame, do:bvAction(lesson.input.value)};
     if (key === "simon") return {...frame, do:simonAction(lesson.design.fields.find(f => f.key === "period").value)};

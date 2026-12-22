@@ -58,8 +58,10 @@ const QBridgeLesson=(()=>{
       n.start=Math.max(0,...parents.map(e=>g.nodes[e.from].end));n.duration=op?duration:0;n.end=n.start+n.duration;
       const slot=[n.duration/t1,n.duration/t2,op?gateError:0,readoutError];
       if(![n.start,n.end,...slot].every(Number.isFinite))throw Error("Duration and coherence times must produce finite features.");
-      const angle=op&&sim.rotated.includes(op.g)?op.a:0,tau=2*Math.PI;
-      const wrapped=((angle+Math.PI)%tau+tau)%tau-Math.PI;
+      const angle=op&&sim.rotated.includes(op.g)?op.a:0;
+      // Use the same range reduction as the simulated gate, even for very large angles.
+      const principal=Math.atan2(Math.sin(angle),Math.cos(angle));
+      const wrapped=principal>=Math.PI-2*Number.EPSILON?-Math.PI:principal;
       n.features={type:types.map(t=>+(t===(op?.g||n.kind))),first:slot,second:n.q.length>1?[...slot]:[0,0,0,0],twoQubit:+(n.q.length===2),layer:n.level/Math.max(1,g.depth),index:n.id/Math.max(1,g.nodes.length-1),angles:[wrapped,0,0]};
     }
     for(const e of g.edges){

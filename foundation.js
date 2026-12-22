@@ -214,6 +214,19 @@ const Foundation = (() => {
   const ket = v => "["+pairs(v).map(complex).join(", ")+"]ᵀ";
   const matrix = m => {const D=Math.round(Math.sqrt(m.length));return Array.from({length:D},(_,r)=>"[ "+m.slice(r*D,r*D+D).map(complex).join(" , ")+" ]").join("\n");};
   const pct = p => fmt(100*clamp(p))+"%";
+  function readoutSummary(odds) {
+    // The largest probability can round to 1 even when another branch is resolved.
+    const top=odds.indexOf(Math.max(...odds));
+    const certain=odds.every((p,i)=>i===top||p<branchFloor);
+    const percentages=Array.from(odds,(p,i)=>{
+      if(p<branchFloor)return "0%";
+      if(certain&&i===top)return "100%";
+      const rounded=pct(p);
+      if(rounded==="100%")return ">99.999%";
+      return rounded==="0%"?(100*p).toExponential(3)+"%":rounded;
+    });
+    return {top,certain,percentages};
+  }
   const xyz = v => "("+v.map(fmt).join(", ")+")";
 
   function el(tag,cls,text) {
@@ -374,7 +387,8 @@ const Foundation = (() => {
       prepare:"A reference state was prepared: read its amplitudes, its arrow and its two predictions together.",
       theta:()=>"The polar angle moved the weight between |0⟩ and |1⟩: P(0) = cos²(θ/2) is now "+pct(Math.cos(radians(theta)/2)**2)+".",
       phi:()=>theta===0||theta===180?"At a pole one amplitude is zero, so a relative phase has nothing to act on: no prediction changes.":
-        "The relative phase turned the arrow around the Z axis. The Z odds did not change; the X and Y predictions did.",
+        phi===0||phi===360?"0° and 360° are the same relative phase. They give identical X, Y and Z predictions.":
+        "The relative phase turned the arrow around the Z axis. Compare (X, Y) as a pair. The Z odds did not change; the X and Y predictions did.",
       global:"Both amplitudes were multiplied by i (a global phase). The column changed; the arrow, the density matrix and every prediction did not.",
       mixed:()=>theta===0||theta===180?"At a pole the qubit is already |0⟩ or |1⟩, so there is no coherence to remove: the arrow and every prediction stay the same.":
         "Coherence removed: the Z odds are unchanged, but X now reads 50/50 and the arrow sits on the Z axis. This is a classical mixture, like tossing a coin between |0⟩ and |1⟩.",
@@ -399,7 +413,7 @@ const Foundation = (() => {
       else{const box=el("div");box.append(p("θ = "+radians_(theta)+", φ = "+radians_(phi)),equation(qubitFormula(),"Pure qubit state from the Bloch angles"),p(K.format.state(qubit(theta,phi),1)));formula(box);}
       norm((mixed?"p₀ + p₁":"|α|² + |β|²")+" = "+fmt(probs[0])+" + "+fmt(probs[1])+" = "+fmt(probs[0]+probs[1]));
       odds("P(0 in Z) = "+pct(probs[0])+"   ·   P(+ in X) = "+pct((1+r[0])/2));
-      rho(matrix(density(r))); pure(fmt(purity(r))+"   ·   1 is pure; below 1 is mixed");
+      rho(matrix(density(r))); pure(Number(purity(r).toPrecision(6))+"   ·   1 is pure; below 1 is mixed");
     }
     update();
   }
@@ -602,11 +616,11 @@ const Foundation = (() => {
       if(g.name==="P")host.append(p("P(θ) changes only the |1⟩ amplitude. RZ(θ) gives opposite half-angles to |0⟩ and |1⟩; the two gates differ by a global phase."));
     }
     // Counts as a histogram: exact odds beside sampled frequencies, as in the circuit studio.
-    function histogram(labels,counts,odds,shots) {
+    function histogram(labels,counts,odds,shots,percentages) {
       const figure=el("figure","fd-hist"),plotBox=el("div","fd-hist-plot"),axis=el("div","fd-hist-axis");
       for (const tick of ["100%","50%","0%"]) axis.append(el("span","",tick));
       figure.setAttribute("role","img");
-      figure.setAttribute("aria-label","Histogram of "+shots+(shots===1?" shot. ":" shots. ")+labels.map((l,i)=>l+": "+counts[i]+(counts[i]===1?" count, ":" counts, ")+pct(counts[i]/shots)+" of shots, exact probability "+pct(odds[i])).join(". ")+".");
+      figure.setAttribute("aria-label","Histogram of "+shots+(shots===1?" shot. ":" shots. ")+labels.map((l,i)=>l+": "+counts[i]+(counts[i]===1?" count, ":" counts, ")+pct(counts[i]/shots)+" of shots, exact probability "+percentages[i]).join(". ")+".");
       const visible=labels.map((label,i)=>({label,i})).sort((a,b)=>odds[b.i]-odds[a.i]||a.i-b.i).slice(0,32).sort((a,b)=>a.i-b.i);
       visible.forEach(({label,i})=>{
         const slot=el("div","fd-hist-slot"),bars=el("div","fd-hist-bars"),exact=el("i","fd-bar-exact"),sample=el("i","fd-bar-sample");
@@ -630,27 +644,30 @@ const Foundation = (() => {
           "Press Play. The gates are applied one by one; then the whole circuit is prepared, run and "+read+" "+(shots===null?"the chosen number of":shots.toLocaleString("en-US"))+" time"+(shots===1?"":"s")+" in the "+basis+" basis. Results appear here."));
         return;
       }
-      const labels=outcomeLabels(run.basis,run.n),stats=shotSummary(run.counts,run.odds),top=run.odds.indexOf(Math.max(...run.odds)),certain=run.odds[top]>1-1e-9;
+      const labels=outcomeLabels(run.basis,run.n),stats=shotSummary(run.counts,run.odds);
+      const {top,certain,percentages}=readoutSummary(run.odds);
       const title=el("h4","",stats.shots.toLocaleString("en-US")+" shot"+(stats.shots===1?"":"s")+" of the whole circuit, "+(run.n===1?"":"all wires ")+"read in the "+run.basis+" basis");
       const table=el("table","fd-counts"),headRow=el("tr"),body=el("tbody");
       for (const text of [run.n===1?"Outcome":"Outcome (left to right: "+Array.from({length:run.n},(_,q)=>"q"+q).join(" ")+")","Counts","Sampled frequency","Exact probability"]) {const th=el("th","",text);th.scope="col";headRow.append(th);}
       const thead=el("thead");thead.append(headRow);
       labels.forEach((label,i)=>{
         const row=el("tr"),name=el("th","",label);name.scope="row";
-        row.append(name,el("td","",run.counts[i].toLocaleString("en-US")),el("td","",pct(stats.freq[i])),el("td","",pct(run.odds[i])));body.append(row);
+        row.append(name,el("td","",run.counts[i].toLocaleString("en-US")),el("td","",pct(stats.freq[i])),el("td","",percentages[i]));body.append(row);
       });
       table.append(thead,body);
-      const spread=Math.max(1,Math.round(stats.spread));
-      const numbers=el("p","fd-run-stats","Distance from the exact distribution (TVD): "+fmt(stats.tvd)+"; 0 means identical. "+(certain?
-        "The outcome is certain, so every run gives the same counts.":
-        "With "+stats.shots.toLocaleString("en-US")+" shot"+(stats.shots===1?"":"s")+", sampling alone typically moves a count by about ±"+spread+" (now and then two or three times that), so another run will differ."));
+      const spread=Math.round(stats.spread);
+      const distance=stats.tvd>0&&stats.tvd<.001&&!certain?"<0.001":fmt(stats.tvd);
+      const numbers=el("p","fd-run-stats","Distance from the exact distribution (TVD): "+distance+"; 0 means identical. "+(certain?
+        "The outcome is certain at this simulation's precision.":
+        !spread?"A rare outcome may not appear in this batch. Zero counts do not imply zero probability.":
+        "With "+stats.shots.toLocaleString("en-US")+" shot"+(stats.shots===1?"":"s")+", sampling alone typically moves a count by about ±"+spread+" (now and then two or three times that), so another run may differ."));
       const meaning=el("p","fd-run-meaning",certain?
-        "Every shot reads "+labels[top]+": the final state is exactly that "+run.basis+" basis state, so nothing is left to chance.":
+        "Only "+labels[top]+" has a resolvable probability in the "+run.basis+" basis.":
         "Each shot gives one random answer; only the proportions are predictable. "+(run.basis==="Z"?
           "A Z readout cannot see a phase: read in X or Y, or look at the arrow, to tell this state from others with the same Z odds.":
           "Another basis asks a different question of the same final state: compare with the Z readout."));
       const again=button(el("div","fd-run-again"),"Take "+stats.shots.toLocaleString("en-US")+" new shot"+(stats.shots===1?"":"s"),take);
-      const layout=el("div","fd-run-grid");layout.append(histogram(labels,run.counts,run.odds,stats.shots),table);
+      const layout=el("div","fd-run-grid");layout.append(histogram(labels,run.counts,run.odds,stats.shots,percentages),table);
       panel.replaceChildren(el("p","fd-run-kicker","Measurement"),title,layout,numbers,meaning,again.parentElement);
     }
     const basisTex=basisLabels(2).map(bits=>"|"+bits+"\\rangle").join(",");
@@ -727,7 +744,7 @@ const Foundation = (() => {
       // A basis state mapped to one basis state is written as a ket, otherwise as a column. The
       // factor is written as in a state: −|11⟩, i|10⟩, (√2/2 + i√2/2)|01⟩.
       const image=col=>{
-        const hits=col.map((z,i)=>[z,i]).filter(([z])=>Math.hypot(...z)>1e-9);
+        const hits=col.map((z,i)=>[z,i]).filter(([z])=>z.some(x=>exact(x)!==0));
         if (hits.length!==1) return "["+col.map(complex).join(", ")+"]ᵀ";
         const [[re,im],j]=hits[0], negative=complex([re,im]).startsWith("−");
         let factor=complex(negative?[-re,-im]:[re,im]);
@@ -776,9 +793,16 @@ const Foundation = (() => {
     for(const [name,r] of referenceStates)button(presets,name,()=>prepareVector(r));
     const polar=slider(preparationControls,"Polar angle θ",0,180,90,()=>fromAngles());
     const phase=slider(preparationControls,"Relative phase φ",0,360,0,()=>fromAngles());
-    function fromAngles(){prepareVector(K.bloch(qubit(Number(polar.input.value),Number(phase.input.value)),0));}
+    function fromAngles(){prepare(qubit(Number(polar.input.value),Number(phase.input.value)));}
     function prepareVector(r){
-      preparation=stateFromBloch(r);v=prep();
+      // Only external preparations need to set the sliders. A pole has no longitude.
+      polar.set(Math.round(Math.acos(Math.max(-1,Math.min(1,r[2])))*180/Math.PI*100)/100);
+      if(Math.hypot(r[0],r[1])>1e-12)phase.set(Math.round((Math.atan2(r[1],r[0])*180/Math.PI+360)%360*100)/100);
+      prepare(stateFromBloch(r));
+    }
+    function prepare(state){
+      preparation=state;v=prep();
+      const r=K.bloch(preparation,0);
       const named=referenceStates.find(([,a])=>a.every((x,i)=>Math.abs(x-r[i])<1e-9));
       preparationName=named?named[0]:"|ψ⟩";shot=1;reads=0;lastBasis=null;history.length=trail.length=0;clearTally();
       event="New "+preparationName+" preparation. Previous counts cleared; no measurement has occurred.";update();
@@ -787,19 +811,20 @@ const Foundation = (() => {
     const actions=group(ui.controls,"fd-actions");
     function sample(fresh) {
       if (fresh) {shot++;reads=0;lastBasis=null;v=prep();trail.length=0;remember(trail,K.bloch(v,0));}
-      const result=measure(v,0,basis), certain=result.probability>1-1e-9;v=result.state;reads++;
+      const {certain,percentages}=readoutSummary(binsIn(v,basis,[0]));
+      const result=measure(v,0,basis),chance=percentages[result.bit];v=result.state;reads++;
       const outcome="|"+outcomes[basis][result.bit]+"⟩";
-      event=fresh||reads===1 ? "First reading of a fresh qubit in "+basis+": "+outcome+" had probability "+pct(result.probability)+". "+(certain?"The outcome was certain, so this reading left the qubit unchanged.":"The qubit is now "+outcome+"; the earlier preparation is gone.") :
+      event=fresh||reads===1 ? "First reading of a fresh qubit in "+basis+": "+outcome+" had probability "+chance+". "+(certain?"The outcome was certain, so this reading left the qubit unchanged.":"The qubit is now "+outcome+"; the earlier preparation is gone.") :
         lastBasis===basis ? "Repeated reading in the same basis: "+outcome+" again, with certainty. Repeating a reading is not a second experiment." :
-        "Reading in a different basis: "+outcome+(certain?" was certain.":" was random again ("+pct(result.probability)+"), and the previous "+lastBasis+" result is no longer stored in the qubit.");
+        "Reading in a different basis: "+outcome+(certain?" was certain.":" was random again ("+chance+"), and the previous "+lastBasis+" result is no longer stored in the qubit.");
       lastBasis=basis;
       if (reads===1) tally[basis][result.bit]++;
-      history.unshift("Shot "+shot+", read "+reads+": "+basis+" → "+outcome+" ("+pct(result.probability)+" before reading)");
+      history.unshift("Shot "+shot+", read "+reads+": "+basis+" → "+outcome+" ("+chance+" before reading)");
       history.splice(kept);update();
     }
     button(actions,"Measure this qubit",()=>sample(false));
     const freshButton=button(actions,"Measure a fresh |+⟩",()=>sample(true));
-    button(actions,"Reset experiment",()=>{preparation=qubit(90,0);preparationName="|+⟩";v=prep();basis="Z";chooser.value=basis;shot=1;reads=0;lastBasis=null;history.length=trail.length=0;clearTally();event="Nothing measured yet. The qubit is a fresh |+⟩.";update();});
+    button(actions,"Reset experiment",()=>{polar.set(90);phase.set(0);preparation=qubit(90,0);preparationName="|+⟩";v=prep();basis="Z";chooser.value=basis;shot=1;reads=0;lastBasis=null;history.length=trail.length=0;clearTally();event="Nothing measured yet. The qubit is a fresh |+⟩.";update();});
     const happened=readout(ui.results,"What just happened?"), identity=readout(ui.results,"Current preparation"), chances=readout(ui.results,"Next read of this qubit"),
       input=readout(ui.results,"Prepared input (before measurement)"),state=readout(ui.results,"Current amplitudes (computational basis)"), counts=readout(ui.results,"Counts over shots · first reading of each fresh qubit"),
       log=readout(ui.results,"Read record · last "+kept+" reads, most recent first");
@@ -810,19 +835,18 @@ const Foundation = (() => {
       "Projecting can leave the same factor of size 1 on both amplitudes (a global phase). No measurement can detect it, so the page removes it: the first nonzero amplitude is then real and positive.");
     // One line per basis that has shots: counts and their frequency beside the exact odds of a fresh |+⟩.
     function countLine(b) {
-      const [zero,one]=tally[b], shots=zero+one, odds=binsIn(prep(),b,[0]);
+      const [zero,one]=tally[b], shots=zero+one, {percentages}=readoutSummary(binsIn(prep(),b,[0]));
       const part=(i,count)=>"|"+outcomes[b][i]+"⟩ "+count+" ("+pct(count/shots)+")";
       return b+" basis, "+shots+(shots===1?" shot":" shots")+": "+part(0,zero)+", "+part(1,one)+
-        "   ·   a fresh "+preparationName+" predicts "+pct(odds[0])+" and "+pct(odds[1]);
+        "   ·   a fresh "+preparationName+" predicts "+percentages[0]+" and "+percentages[1];
     }
     function update() {
-      const r=K.bloch(v,0), probs=binsIn(v,basis,[0]), used=bases.filter(b=>tally[b][0]+tally[b][1]);
+      const r=K.bloch(v,0), {percentages}=readoutSummary(binsIn(v,basis,[0])), used=bases.filter(b=>tally[b][0]+tally[b][1]);
       remember(trail,r);show(r,trail);
-      const prepared=K.bloch(preparation,0);polar.set(Math.round(Math.acos(Math.max(-1,Math.min(1,prepared[2])))*180/Math.PI*100)/100);phase.set(Math.round((Math.atan2(prepared[1],prepared[0])*180/Math.PI+360)%360*100)/100);
       freshButton.textContent="Measure a fresh "+preparationName;input(K.format.state(preparation,1));
       happened(event);
       identity("Shot "+shot+"   ·   "+(reads?"measured "+reads+" time"+(reads===1?"":"s"):"unmeasured "+preparationName));
-      chances(outcomes[basis].map((o,i)=>"P("+o+") = "+pct(probs[i])).join("   ·   "));
+      chances(outcomes[basis].map((o,i)=>"P("+o+") = "+percentages[i]).join("   ·   "));
       state(ket(v));
       counts(used.length ? used.map(countLine).join("\n")+"\nRepeated readings of the same qubit are not counted: they are not new shots." :
         "No reading yet. Each fresh qubit adds its first reading here.");
@@ -979,6 +1003,6 @@ const Foundation = (() => {
     const cleanup=()=>{if(dispose)dispose();};
     mounted.set(root,cleanup);return cleanup;
   }
-  return {entries,render,mountCircuit,physics:{qubit,stateFromBloch,normalization,bell,density,purity,binsIn,canonical,branchFloor,conditional,measure,conditionEnsemble,measureEnsemble,discardMeasurement,ensembleDensity,frames,audit,inverseGate,readoutOdds,shotSummary}};
+  return {entries,render,mountCircuit,physics:{qubit,stateFromBloch,normalization,bell,density,purity,binsIn,canonical,branchFloor,conditional,measure,conditionEnsemble,measureEnsemble,discardMeasurement,ensembleDensity,frames,audit,inverseGate,readoutOdds,readoutSummary,shotSummary}};
 })();
 if (typeof module!=="undefined" && module.exports) module.exports=Foundation;

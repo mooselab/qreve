@@ -180,6 +180,16 @@ const ExperimentDesign = (() => {
     fullCounts.forEach((c,i)=>{const j=readout.reduce((s,q,k)=>s+(((i>>q)&1)<<k),0);counts[j]+=c;});
     return {p:Array.from(p),counts,shots,readout:[...readout],joint:Array.from(joint),fullCounts:Array.from(fullCounts)};
   }
+  function tablePercent(value,digits){
+    const rounded=value.toFixed(digits);
+    // Reserve the endpoint labels for actual zero and certainty.
+    if(value>0 && Number(rounded)===0)return Number(value.toPrecision(5))+"%";
+    if(value<100 && Number(rounded)===100){
+      const detailed=Number(value.toFixed(10));
+      return (detailed===100?">99.9999999999":detailed)+"%";
+    }
+    return rounded+"%";
+  }
   function execute(program,shots){
     const {n,ops,readout,title}=program,result=simulate(program,shots),{p,counts}=result;
     const observed=counts.filter(c=>c>0).length,root=by("algorithm-results");
@@ -193,8 +203,8 @@ const ExperimentDesign = (() => {
     function rows(all){body.replaceChildren(...ids.slice(0,all?ids.length:12).map(i=>{
       const tr=node("tr"),bits=Ket.display.bits(i,readout.length),bars=node("td"),bar=node("span");
       bar.className="run-fraction";bar.style.setProperty("--freq",(100*counts[i]/shots)+"%");
-      bar.textContent=(100*counts[i]/shots).toFixed(1)+"%";bars.append(bar);
-      tr.append(node("th",bits),node("td",(100*p[i]).toFixed(2)+"%"),bars,node("td",counts[i]));return tr;
+      bar.textContent=tablePercent(100*counts[i]/shots,1);bars.append(bar);
+      tr.append(node("th",bits),node("td",tablePercent(100*p[i],2)),bars,node("td",counts[i]));return tr;
     }));}
     rows(false);root.replaceChildren(head,note,wrap);
     if(ids.length>12){const all=node("button","Show all "+ids.length+" outcomes");all.type="button";all.onclick=()=>{rows(true);all.remove()};root.append(all);}

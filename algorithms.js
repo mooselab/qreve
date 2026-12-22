@@ -46,7 +46,7 @@ const AlgorithmLessons = (() => {
     "phase-kickback":{
       intro:"A controlled gate is drawn as if only its target could change. Put the control in superposition, choose the target with care, and find out which wire's state the gate really changes.",
       task:"Start with control |+⟩ and target |−⟩. Step through the gate and compare the arrows of q0 and q1. Then try target |0⟩, and control |1⟩.",
-      read:"Read q0, the control. After the final H, P(q0 = 1) = sin²(φ/2), where φ is the relative phase of the control. Starting from |+⟩, a kicked-back sign flip gives 1 with certainty; a smaller phase gives a random bit.",
+      read:"Read q0, the control. With the final H on, use the control's X coordinate just before H: P(q0 = 1) = (1 − X)/2, even when the wires are entangled. For a pure, equal-amplitude superposition this simplifies to sin²(φ/2), where φ is its relative phase. With H off, read Z directly: P(q0 = 1) = (1 − Z)/2.",
       fixed:"Two wires: q0 is the control (top wire), q1 the target. The final H on the control can be switched off."},
     deutsch:{
       intro:"Imagine a switch with two settings and a lamp behind a closed door. You want to know whether moving the switch changes the lamp, not whether the lamp is on.",
@@ -164,7 +164,7 @@ const AlgorithmLessons = (() => {
     const asked = "The controlled gate is drawn as acting on the target q1. For this preparation, which wire's state does the gate actually change?";
     if (finish === "On") {
       gate("h",0);
-      stage("Turn the phase into a bit", "H on the control converts its relative phase into Z probabilities. Read q0 only.");
+      stage("Read the control in the X basis", "H turns the control's previous X coordinate into its Z coordinate. Read q0 only.");
     }
     return designed({
       key:"phase-kickback", module:moduleName, title:"Phase kickback: which qubit changes?", short:"Phase kickback",
@@ -299,7 +299,7 @@ const AlgorithmLessons = (() => {
     const roundOptions = ["auto",...wires(9).map(String)];
     choice(roundChoice,roundOptions);
     const scratch = Math.max(0,width-3), n = width+scratch, N = 2 ** width, M = marks.length;
-    if (2*M >= N) throw Error("Mark fewer than half of the "+N+" strings: otherwise the amplitudes cannot be amplified.");
+    if (2*M >= N) throw Error("For this exercise, mark fewer than half of the "+N+" strings so that the first round increases the total marked probability.");
     // Work wire width+k holds the AND of address bits 0 through k+1.
     const ladder = wires(scratch).map(k => [k===0 ? 0 : width+k-1,k+1,width+k]);
     const theta = Math.asin(Math.sqrt(M / N)), rounds = roundChoice === "auto" ?
@@ -403,13 +403,13 @@ const AlgorithmLessons = (() => {
     const {ops, stages, gate, stage} = circuit();
     const observations = [
       "From site 0, coin 0 moves clockwise to site 1 (bits 10); coin 1 moves counterclockwise to site 3 (bits 11). Read the position wires left to right: q0 q1.",
-      "The position histogram is half at 00 and half at 10, just as for two classical steps. The full ket still records the signs of the paths.",
-      "The Hadamard combines amplitudes arriving at each site. Paths to 11 cancel and all probability reaches 01.",
-      "At site 01 the coin amplitudes add for a clockwise move and cancel for a counterclockwise move. The walker reaches 10 with certainty; a fair classical walk returns to 00 half the time.",
-      "The walker leaves 10 for its two neighbors. No measurement or coin reset took place at 10.",
+      "The position histogram is half at 00 and half at 01, just as for two classical steps. The full ket still records the signs of the paths.",
+      "The Hadamard combines amplitudes arriving at each site. Paths to 11 cancel and all probability reaches 10.",
+      "At site 10 the coin amplitudes add for a clockwise move and cancel for a counterclockwise move. The walker reaches 01 with certainty; a fair classical walk returns to 00 half the time.",
+      "The walker leaves 01 for its two neighbors. No measurement or coin reset took place at 01.",
       "The even sites are equally likely again. Equal probabilities alone do not tell us how the next paths will interfere.",
-      "This time the paths to 01 cancel. The walker reaches 11 with certainty.",
-      "The walker returns to 00 with certainty. Compare with the four-step readout, which was entirely at 10."
+      "This time the paths to 10 cancel. The walker reaches 11 with certainty.",
+      "The walker returns to 00 with certainty. Compare with the four-step readout, which was entirely at 01."
     ];
     for (const q of readout) if (start & (1<<q)) gate("x",q);
     prepareSpin(gate,width,coin);

@@ -7,7 +7,7 @@ const DistributionView=(()=>{
   const short=v=>Number.isFinite(v)?Number(v.toPrecision(4)).toString():"—";
   // In sentences a negative number takes a true minus sign, as in "3, −3, 1". Tables keep "-" so values paste as numbers.
   const signed=v=>short(Math.abs(v)<1e-12?0:v).replace(/^-/,"−");
-  const percent=v=>(100*v).toFixed(3)+"%";
+  const percent=v=>(v>0&&v<5e-6?(100*v).toExponential(5):(100*v).toFixed(3))+"%";
   const plural=(count,word)=>count+" "+word+(count===1?"":"s");
   function table(headers,rows,caption,cls=""){
     const box=el("div",null,"dv-table "+cls),t=el("table"),head=el("thead"),tr=el("tr"),body=el("tbody");box.tabIndex=0;

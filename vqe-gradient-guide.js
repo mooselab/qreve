@@ -5,8 +5,8 @@ const VqeGradientGuide = (() => {
   const optimization = common ? require("./optimization.js") : Optimization;
   const ket = common ? require("./engine.js") : Ket;
   const delta = 1e-5, angleLimit = 1e6;
-  const rounded = x => x.toFixed(10);
-  const texNumber = x => rounded(x);
+  const rounded = x => x !== 0 && Math.abs(x) < 1e-6 ? x.toExponential(10) : x.toFixed(10);
+  const texNumber = x => rounded(x).replace(/e([+-]?\d+)$/, "\\times 10^{$1}");
   function analyticSum(terms) {
     const numeric = value => String(value).replace(/e([+-]?\d+)$/, "\\times 10^{$1}");
     return terms.filter(([coefficient]) => coefficient !== 0).map(([coefficient, expression], index) =>
@@ -123,7 +123,7 @@ const VqeGradientGuide = (() => {
       const denominator = central ? "2\\delta" : "\\delta", numericDenominator = central ? "2\\times10^{-5}" : "10^{-5}";
       result.append(node("h4", "2. Subtract energies on the classical computer"), math(String.raw`g_{i,j}=\left.\frac{\partial E}{\partial\theta_j}\right|_{\boldsymbol\theta_i}\approx\frac{E_${high.sub}-E_${low.sub}}{${denominator}}\approx\frac{(${texNumber(high.value)})-(${texNumber(low.value)})}{${numericDenominator}}\approx ${texNumber(r.derivative)}`, "Substituting the actual energies into the " + r.method + " finite difference"));
       result.append(node("p", "Recomputed derivative = " + rounded(r.derivative) + "; stored gradient at iteration " + r.baseIteration + " = " + rounded(r.storedGradient) +
-        ". Displayed numbers are rounded to 10 decimal places; calculations use full precision."));
+        ". Displayed numbers are rounded to 10 decimal places, using scientific notation for very small values; calculations use full precision."));
       result.append(node("p", "In this pseudocode, simulate runs the complete trial circuit and expectation calculates one Pauli average. On hardware, that average would instead be estimated from measurements."));
       result.append(node("pre", `def energy(theta):
     state = simulate(full_circuit(theta))

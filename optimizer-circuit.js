@@ -7,8 +7,7 @@ const OptimizerCircuit = (() => {
     classifier: "Variational classifier circuit", kernel: "Fixed kernel overlap circuit"
   };
   const noValue = "\u2013";
-  // Floating-point leftovers of an exact zero read as 0, as in the readout.
-  const format = x => Number.isFinite(x) ? String(Math.abs(x) < 1e-12 ? 0 : Number(x.toPrecision(6))) : noValue;
+  const format = x => Number.isFinite(x) ? String(Math.abs(x) >= 1e5 ? x : Number(x.toPrecision(6))) : noValue;
   const difference = x => { const text = format(x); return x > 0 && text !== "0" ? "+" + text : text; };
   const id = i => "G" + String(i + 1).padStart(2, "0");
   const stageLabel = a => a.section || (a.layer === 0 ? "Initialization" : "Layer " + a.layer);

@@ -10,7 +10,19 @@ const QecTeaching = (() => {
   const values=l=>Object.fromEntries(l.design.fields.map(f=>[f.key,f.value]));
   const wires=text=>[...String(text).matchAll(/q([0-9]+)/g)].map(m=>+m[1]);
   const mask=qs=>qs.length?qs.sort((a,b)=>a-b).map(q=>"q"+q).join("+"):"None";
-  const pct=p=>(100*p).toFixed(2)+"%";
+  function pct(p){
+    const rounded=(100*Math.min(1,p)).toFixed(2);
+    if(rounded==="0.00"&&p>0)return (100*p).toExponential(3)+"%";
+    if(rounded==="100.00"&&p<1-16*Number.EPSILON)return ">99.99%";
+    return rounded+"%";
+  }
+  function recoverySummary(joint){
+    // Sum the failure outcomes directly: 1 - P(0) can erase a small residual.
+    const [success,failure]=marginal(joint,[0]);
+    const verdict=failure<1e-10?"This chosen input passes within the numerical tolerance (failure probability below 1e-10).":"This chosen input is not fully restored.";
+    const chance=success>0.99995&&failure>=1e-10?">99.99%":pct(success);
+    return "Simulated P(q0=0): "+chance+". Failure P(q0=1): "+pct(failure)+". "+verdict;
+  }
   const circuitViews=new WeakMap();
   const phaseLabels={prepare:"PREPARE",encode:"ENCODE",fault:"FAULT",check:"CHECK",decode:"DECODE",recover:"RECOVER",test:"VERIFY"};
   function circuitLayout(ops,bands){
@@ -251,14 +263,14 @@ const QecTeaching = (() => {
     counts.forEach((c,i)=>{if(!c&&!reference.counts[i]&&p[i]<1e-10&&reference.p[i]<1e-10)return;const r=node("div",null,"qec-bar-row");r.append(node("b",Ket.display.bits(i,result.readout.length)));for(const [kind,value] of [["reference",reference.counts[i]/N],["faulted",c/N]]){const track=node("div",null,"qec-bar-track"),bar=node("span",pct(value));bar.style.setProperty("--qec-frequency",100*value+"%");bar.dataset.kind=kind;track.append(bar);r.append(track);}hist.append(r);});
     root.append(node("p","Blue: no-fault reference. Red: selected errors. Bars show sampled frequencies, not prefilled answers."),hist,table(["Outcome","Reference exact P","Reference counts","Reference frequency","Selected exact P","Selected counts","Selected frequency"],rows));
     if(m.testWire!==null){
-      const exact=marginal(result.joint,[0])[0],observed=marginal(result.fullCounts,[0])[0],base=marginal(reference.fullCounts,[0])[0];
-      root.append(card("Recovery test: did this input return?","After inverse preparation, q0=0 occurred "+observed+" / "+N+" times ("+pct(observed/N)+"). No-fault reference: "+base+" / "+N+". Exact P(q0=0) = "+pct(exact)+". "+(exact>1-1e-10?"This chosen input passes.":"This chosen input is not fully restored.")+" This is an overlap test for this input, not proof for all possible inputs.","qec-test-result"));
+      const observed=marginal(result.fullCounts,[0])[0],base=marginal(reference.fullCounts,[0])[0];
+      root.append(card("Recovery test: did this input return?","After inverse preparation, q0=0 occurred "+observed+" / "+N+" times ("+pct(observed/N)+"). No-fault reference: "+base+" / "+N+". "+recoverySummary(result.joint)+" This is an overlap test for this input, not proof for all possible inputs.","qec-test-result"));
       if(m.phase||m.bitCode)root.append(node("p","The q0 recovery test and the q3 q4 error record are marginals of the SAME shots. An error record such as 11 can coexist with 100% recovery: the record describes what happened before correction."));
     }
     if(m.detector){const observed=marginal(result.fullCounts,[4,5])[0];root.append(card("Detection decision",(N-observed)+" / "+N+" shots raised an alarm; "+observed+" / "+N+" passed both checks. Passing does not prove no logical error: even-weight fault patterns can escape. This experiment never applies a repair.","qec-warning"));}
     if(m.bit)root.append(card("What the result means",l.answer,"qec-goal"));
     root.hidden=false;return reference;
   }
-  return {supports,describe,faultNames,toggle,introduction,references,render,renderResults,marginal,majorityModel,majorityFailure,majorityPanel,circuitLayout,mount};
+  return {supports,describe,faultNames,toggle,introduction,references,render,renderResults,marginal,majorityModel,majorityFailure,majorityPanel,circuitLayout,mount,recoverySummary};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=QecTeaching;
