@@ -78,12 +78,15 @@ const Foundation = (() => {
     v[2*j]=m; v[2*j+1]=0;
     return v;
   }
+  // A branch weight is a squared amplitude. Keep the same numerical floor for
+  // conditioning, sampling and discarding, including weak entanglement.
+  const branchFloor=1e-28;
   function conditional(v,q,basis,bit) {
     // Rotate to the requested basis, project one wire, then return to lab coordinates.
     if (bit!==0 && bit!==1) throw Error("A measurement branch is 0 or 1.");
     const n = width(v), rotated = K.evolve(n,basisOps(q,basis),v);
     const p = marginal(K.probabilities(rotated),q)[bit];
-    if (p<1e-28) throw Error("This outcome has zero probability.");
+    if (p<branchFloor) throw Error("This outcome has zero probability.");
     for (let i=0; i<rotated.length/2; i++) {
       const k = ((i>>q)&1)===bit ? 1/Math.sqrt(p) : 0;
       rotated[2*i]*=k; rotated[2*i+1]*=k;
@@ -92,31 +95,34 @@ const Foundation = (() => {
   }
   function measure(v,q,basis,rng=Math.random) {
     const [p0,p1] = marginal(binsIn(v,basis,[q]),q);
-    const bit = p1<1e-28 ? 0 : p0<1e-28 ? 1 : Number(rng()>=p0/(p0+p1));
+    const bit = p1<branchFloor ? 0 : p0<branchFloor ? 1 : Number(rng()>=p0/(p0+p1));
     return conditional(v,q,basis,bit);
   }
   function conditionEnsemble(ens,q,basis,bit){
     const parts=[];let probability=0;
     for(const {w,v} of ens){
-      const p=marginal(binsIn(v,basis,[q]),q)[bit];if(p<1e-28)continue;
+      const p=marginal(binsIn(v,basis,[q]),q)[bit];if(p<branchFloor)continue;
       const state=conditional(v,q,basis,bit).state,weight=w*p;probability+=weight;
       const same=parts.find(x=>x.v.every((a,i)=>Math.abs(a-state[i])<1e-12));
       if(same)same.w+=weight;else parts.push({w:weight,v:state});
     }
-    if(probability<1e-28)throw Error("This outcome has zero probability.");
+    if(probability<branchFloor)throw Error("This outcome has zero probability.");
     return {ens:parts.map(x=>({w:x.w/probability,v:x.v})),probability,bit};
   }
   function measureEnsemble(ens,q,basis,rng=Math.random){
-    const p0=ens.reduce((sum,{w,v})=>sum+w*marginal(binsIn(v,basis,[q]),q)[0],0),u=rng();
+    const [p0,p1]=ens.reduce(([a,b],{w,v})=>{
+      const [x,y]=marginal(binsIn(v,basis,[q]),q);
+      return [a+w*x,b+w*y];
+    },[0,0]),u=rng();
     if(!Number.isFinite(u)||u<0||u>=1)throw Error("A random draw must be in [0, 1).");
-    const bit=p0<1e-14?1:p0>1-1e-14?0:Number(u>=p0);
+    const bit=p1<branchFloor?0:p0<branchFloor?1:Number(u>=p0/(p0+p1));
     return conditionEnsemble(ens,q,basis,bit);
   }
   function discardMeasurement(ens,q,basis){
     const result=[];
     for(const bit of [0,1]){
       const p=ens.reduce((s,{w,v})=>s+w*marginal(binsIn(v,basis,[q]),q)[bit],0);
-      if(p<1e-14)continue;
+      if(p<branchFloor)continue;
       const branch=conditionEnsemble(ens,q,basis,bit);
       for(const {w,v} of branch.ens)result.push({w:w*branch.probability,v});
     }
@@ -693,10 +699,14 @@ const Foundation = (() => {
         return;
       }
       const lengths=wires().map(q=>{const trail=states.map(v=>K.bloch(v,q));shows[q](trail.at(-1),trail);return Math.hypot(...trail.at(-1));});
-      spheres(n===1?"One wire: the arrow shows the whole state, except a global phase that no measurement can see.":
-        "Arrow lengths: q0 "+fmt(lengths[0])+", q1 "+fmt(lengths[1])+". "+(lengths.every(x=>x>1-1e-9)?
-          "Both arrows have length 1: the wires are not entangled, and each sphere describes its wire completely.":
-          "An arrow shorter than 1 means the two wires are entangled: the four amplitudes hold what no single sphere shows (see Entanglement)."));
+      if(n===1)spheres("One wire: the arrow shows the whole state, except a global phase that no measurement can see.");
+      else{
+        const split=Schmidt.split(current,0),a2=split.amplitudes[1];
+        spheres("Arrow lengths (rounded): q0 "+fmt(lengths[0])+", q1 "+fmt(lengths[1])+". "+
+          (split.rank===2?"The two wires are entangled. The second Schmidt amplitude is about "+(a2<1e-5?a2.toExponential(3):Number(a2.toPrecision(5)))+"."+
+            (fmt(lengths[0])==="1"?" Both arrow lengths round to 1, but the second amplitude is nonzero.":""):
+            "The wires are not entangled. The second Schmidt amplitude is zero at this precision, so each wire has its own pure state."));
+      }
       const start="|"+"0".repeat(n)+"⟩";
       seq(start+program.map((g,i)=>" → "+(i+1===index?"["+gateLabel(g)+"]":gateLabel(g))).join("")+"   ·   frame "+index+"/"+program.length);
       back.disabled=!index; next.disabled=index===program.length;

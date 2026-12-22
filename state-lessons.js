@@ -7,10 +7,54 @@ const StateLessons=(()=>{
   const num=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(6)).toString();
   // A resolved Schmidt amplitude can have a weight far below the usual display cutoff.
   const schmidtNum=x=>x>0&&x<1e-5?x.toExponential(3):num(x);
-  function overlap(a,b){let re=0,im=0;for(let i=0;i<a.length;i+=2){re+=a[i]*b[i]+a[i+1]*b[i+1];im+=a[i]*b[i+1]-a[i+1]*b[i];}return re*re+im*im;}
-  // Tr(rho^2) from a short ensemble, without allocating a 4^n density matrix.
-  function globalPurity(ens){return ens.reduce((s,a)=>s+ens.reduce((t,b)=>t+a.w*b.w*overlap(a.v,b.v),0),0);}
-  function local(ens,q){const r=[0,0,0];for(const {w,v} of ens)K().bloch(v,q).forEach((x,i)=>r[i]+=w*x);return {r,matrix:P().density(r),purity:P().purity(r)};}
+  // For a qubit, 1 - Tr(rho^2) = 2 a1^2 a2^2. Compare on the squared
+  // amplitude scale before subtraction can round a tiny deficit away.
+  function purityResult(deficit){
+    const mixed=deficit>2*S().EPSILON**2;
+    return {mixed,deficit,purity:mixed?1-deficit:1};
+  }
+  function purityText(s){
+    return s.mixed&&num(s.purity)==="1"?"1 − "+schmidtNum(s.deficit):num(s.purity);
+  }
+  const asTex=x=>schmidtNum(x).replace(/e(-?\d+)$/,"\\times 10^{$1}");
+  const purityValue=s=>s.mixed?String(Number(s.purity.toPrecision(15))):"1";
+  // For normalized vectors, ||b - a<a|b>||^2 = 1 - |<a|b>|^2.
+  // The residual also vanishes when branches differ only by global phase.
+  function residual(a,b){
+    let re=0,im=0,norm=0;
+    for(let i=0;i<a.length;i+=2){
+      re+=a[i]*b[i]+a[i+1]*b[i+1];im+=a[i]*b[i+1]-a[i+1]*b[i];
+      norm+=a[i]**2+a[i+1]**2;
+    }
+    re/=norm;im/=norm;
+    let sum=0;
+    for(let i=0;i<a.length;i+=2){
+      sum+=(b[i]-a[i]*re+a[i+1]*im)**2+(b[i+1]-a[i]*im-a[i+1]*re)**2;
+    }
+    return sum;
+  }
+  function whole(ens){
+    let deficit=0;
+    for(let i=0;i<ens.length;i++)for(let j=0;j<i;j++)
+      deficit+=2*ens[i].w*ens[j].w*residual(ens[i].v,ens[j].v);
+    return purityResult(deficit);
+  }
+  const globalPurity=ens=>whole(ens).purity;
+  function local(ens,q){
+    const r=[0,0,0],vectors=ens.map(({v})=>K().bloch(v,q));
+    let deficit=0;
+    // Average each branch's local impurity, then add the Bloch-vector
+    // variance due to forgetting which branch was prepared.
+    ens.forEach(({w,v},i)=>{
+      const [a,b]=S().split(v,q).weights;
+      deficit+=w*2*a*b;
+      vectors[i].forEach((x,k)=>{
+        r[k]+=w*x;
+        for(let j=0;j<i;j++)deficit+=w*ens[j].w*(x-vectors[j][k])**2/2;
+      });
+    });
+    return {r,matrix:P().density(r),...purityResult(deficit)};
+  }
   function partition(v,q){
     const {amplitudes,weights,rank,epsilon}=S().split(v,q);
     const entropy=Math.max(0,-weights.reduce((s,x)=>s+(x>0?x*Math.log2(x):0),0));
@@ -80,25 +124,39 @@ const StateLessons=(()=>{
     function reset(){ens=[{w:1,v:snapshot.state}];measured=false;record="Fresh preparation at checkpoint "+snapshot.step+". No measurement has been made.";draw();}
     function matrix(rows,title){const c=el("section");c.append(el("h3",title),QuantumMath.math(QuantumMath.matrix(rows.map(row=>row.map(z=>K().format.complex(...z)))),title,true));return c;}
     function draw(){
-      const n=snapshot.program.n,prepared=[{w:1,v:snapshot.state}],locals=Array.from({length:n},(_,q)=>local(ens,q)),p=globalPurity(ens),split=partition(ens[0].v,wire);
-      root.dataset.globalPurity=num(p);root.dataset.selectedPurity=num(locals[wire].purity);root.dataset.checkpoint=snapshot.step;root.dataset.entangled=String(split.entangled);
+      const n=snapshot.program.n,prepared=[{w:1,v:snapshot.state}],locals=Array.from({length:n},(_,q)=>local(ens,q)),global=whole(ens),selectedState=locals[wire];
+      const split=global.mixed?null:partition(ens[0].v,wire);
+      root.dataset.globalPurity=purityValue(global);root.dataset.selectedPurity=purityValue(selectedState);root.dataset.checkpoint=snapshot.step;
+      if(split)root.dataset.entangled=String(split.entangled);else delete root.dataset.entangled;
       stepLabel.textContent="Checkpoint "+snapshot.step+" / "+snapshot.steps+" · "+n+" qubits · "+(measured?"after the measurement below":"before measurement")+". Bit strings read left to right: "+Array.from({length:n},(_,q)=>"q"+q).join(" ")+".";
       stateText.replaceChildren(el("h3",measured?"Joint state now":"Joint state at this checkpoint"));
-      if(ens.length===1)stateText.append(stateDisplay(ens[0].v,n));
-      else{stateText.append(para("Mixed state: no single ket describes it. This experiment's ensemble is:"));for(const {w,v} of ens)stateText.append(para("Weight "+num(w)+" on the projector onto this state:"),stateDisplay(v,n));}
+      if(!global.mixed)stateText.append(stateDisplay(ens[0].v,n));
+      else{
+        stateText.append(para("Mixed state: no single ket describes it. This experiment's ensemble is:"));
+        ens.forEach(({w,v},i)=>{
+          const weight=ens.length===2&&num(w)==="1"?"1 − "+schmidtNum(ens[1-i].w):schmidtNum(w);
+          stateText.append(para("Weight "+weight+" on the projector onto this state:"),stateDisplay(v,n));
+        });
+      }
       const selected=[wire,...(n>1?[partner]:[])];spheres.replaceChildren();
-      selected.forEach(q=>{const c=el("section"),plot=el("div");c.append(el("h3","q"+q+" · local state"),plot,para("Bloch (x, y, z) = ("+locals[q].r.map(num).join(", ")+"). "+(purity?"Purity = "+num(locals[q].purity):"Arrow length = "+num(Math.hypot(...locals[q].r)))+"."));spheres.append(c);BlochPlot.draw(plot,{vector:locals[q].r,label:"q"+q+" reduced state"});});
+      selected.forEach(q=>{const c=el("section"),plot=el("div");c.append(el("h3","q"+q+" · local state"),plot,para("Bloch (x, y, z) = ("+locals[q].r.map(num).join(", ")+"). "+(purity?"Purity = "+purityText(locals[q]):"Arrow length = "+num(Math.hypot(...locals[q].r)))+"."));spheres.append(c);BlochPlot.draw(plot,{vector:locals[q].r,label:"q"+q+" reduced state"});});
       otherSelect.replaceChildren(...Array.from({length:n},(_,q)=>q).filter(q=>q!==wire).map(q=>new Option("q"+q,q)));otherSelect.value=partner;
       otherSelect.parentElement.hidden=n<2;partnerButton.disabled=n<2;status.textContent=record;
       verdict.replaceChildren();data.replaceChildren();matrices.replaceChildren();explanation.replaceChildren();
       if(purity){
-        verdict.append(el("h3","Whole register purity: "+num(p)+" · "+(p>1-1e-9?"pure":"mixed")),para("Prepared register: purity 1. Selected q"+wire+" now: "+num(locals[wire].purity)+". Global and local purity answer different questions."));
-        data.append(table(["Wire","Purity before","Purity now","Local state now"],locals.map((x,q)=>["q"+q,num(local(prepared,q).purity),num(x.purity),x.purity>1-1e-9?"pure":"mixed"])));
+        verdict.append(el("h3","Whole register purity: "+purityText(global)+" · "+(global.mixed?"mixed":"pure")),para("Prepared register: purity 1. Selected q"+wire+" now: "+purityText(selectedState)+" ("+(selectedState.mixed?"mixed":"pure")+"). Global and local purity answer different questions."));
+        data.append(table(["Wire","Purity before","Purity now","Local state now"],locals.map((x,q)=>["q"+q,purityText(measured?local(prepared,q):x),purityText(x),x.mixed?"mixed":"pure"])));
         const d=2**n,indices=Array.from({length:Math.min(d,8)},(_,i)=>i),rows=matrixBlock(ens,indices);
         matrices.append(matrix(rows,n<=3?"Current joint density matrix":"Current joint density matrix: first 8 × 8 block"),matrix([locals[wire].matrix.slice(0,2),locals[wire].matrix.slice(2)],"Reduced density matrix of q"+wire));
         matrices.append(para("Joint row/column labels: "+indices.map(i=>"|"+K().display.bits(i,n)+"⟩").join(", ")+". "+(n>1?"As in the amplitude list, q0 is the leftmost bit and changes fastest. ":"")+(d>8?"This is a submatrix, not a normalized smaller state. The purity score uses the entire register.":"Local rows/columns: |0⟩, |1⟩.")));
-        const terms=locals[wire].matrix.map(([re,im])=>re*re+im*im);
-        explanation.append(equation(String.raw`\operatorname{Tr}(\rho_{q_`+wire+String.raw`}^2)=`+terms.map(num).join("+")+"="+num(locals[wire].purity)),para("These four terms are the squared magnitudes of ALL entries of the local matrix, including coherence. Squaring only diagonal probabilities would mistake a superposition for a mixture."),el("pre","# NumPy: for any normalized density matrix rho\npurity = np.trace(rho @ rho).real\n# Equivalent for Hermitian rho:\npurity = np.sum(np.abs(rho) ** 2)\n# Current whole register: "+num(p)+"\n# Current q"+wire+": "+num(locals[wire].purity)));
+        const trace=String.raw`\operatorname{Tr}(\rho_{q_`+wire+String.raw`}^2)`;
+        if(selectedState.mixed&&num(selectedState.purity)==="1"){
+          explanation.append(equation("1-"+trace+"\\approx "+asTex(selectedState.deficit)),para("The purity is just below 1. The difference is small enough to disappear when the matrix entries are rounded, so we show it separately."));
+        }else{
+          const terms=selectedState.matrix.map(([re,im])=>re*re+im*im);
+          explanation.append(equation(trace+"\\approx "+terms.map(num).join("+")+"\\approx "+num(selectedState.purity)),para("These four terms are the squared magnitudes of ALL entries of the local matrix, including coherence. Squaring only diagonal probabilities would mistake a superposition for a mixture."));
+        }
+        explanation.append(el("pre","# NumPy: for any normalized density matrix rho\npurity = np.trace(rho @ rho).real\n# Equivalent for Hermitian rho:\npurity = np.sum(np.abs(rho) ** 2)\n# Current whole register: "+purityText(global)+"\n# Current q"+wire+": "+purityText(selectedState)));
       }else{
         verdict.append(el("h3",n===1?"One wire: no other subsystem to entangle with":split.entangled?"q"+wire+" is entangled with the remaining wires":"q"+wire+" factors from the remaining wires at this precision"),
           para(n===1?"Add a second wire and a suitable interaction.":
@@ -127,6 +185,6 @@ const StateLessons=(()=>{
     for(const [name,label] of [...(purity?[["superposition","One-qubit superposition"]]:[]),["product","Independent rotations"],["partial","Unequal entanglement"],["phase","Controlled phase"],["ghz","Three-wire example"],["bell","Bell pair (special case)"]])buttons.append(button(label,()=>bench.set(examples[name])));
     return {destroy:()=>bench.destroy()};
   }
-  return {mount,globalPurity,local,partition,matrixBlock,stateDisplay,examples};
+  return {mount,whole,globalPurity,local,partition,matrixBlock,stateDisplay,examples};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=StateLessons;

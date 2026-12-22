@@ -283,12 +283,14 @@ const QMonLesson=(()=>{
       e.preventDefault();try{
         if(!planReady)throw Error("Select an eligible checkpoint and click Reconstruct candidate first.");
         const [a,b]=get(),r=simulate(a,b,read()),s=sample(r,Number(fields.shots.value));out.replaceChildren();
+        // Unlike small simulation residuals, nonzero p-values must not be rounded to zero by fmt.
+        const pValueText=Number(s.pvalue.toPrecision(7)).toString();
         const details=el("details",null,"qmon-details");details.dataset.qmonResultDetails="";details.append(el("summary","Read counts, replay walkthrough and method details"));
         details.append(el("p","Each of the "+s.shots+" shots runs: original prefix, read 1, reset, replay 1, basis rotation, read 2, reset target and ancillas, replay 2, original tail. These are not independent Z/X experiments."),
           table(["Read","Reference P(1)","Candidate exact P(1)","Observed ones / shots","Decision"],[
             ["1: incoming Z",fmt(r.expectedFirst),fmt(r.firstP),s.first+" / "+s.shots,s.firstFlag?"FLAG: binomial p-value < 0.05":"Not flagged by read 1"],
             ["2: expected-state basis",0,fmt(r.secondP),s.second+" / "+s.shots,s.secondFlag?"FLAG: at least one 1":"Not flagged by read 2"]]),
-          el("p","Read 1 exact two-sided binomial p-value = "+fmt(s.pvalue)+". Read 2 no-failure bound after "+s.shots+" clean shots: failure probability <= "+fmt(1-Math.pow(.05,1/s.shots))+" at one-sided 95% confidence (only applicable when no failure is observed)."),
+          el("p","Read 1 exact two-sided binomial p-value = "+pValueText+". Read 2 no-failure bound after "+s.shots+" clean shots: failure probability <= "+fmt(1-Math.pow(.05,1/s.shots))+" at one-sided 95% confidence (only applicable when no failure is observed)."),
           table(["Read 1, read 2","Exact joint probability","Count","Frequency"],r.joint.map((p,i)=>[Math.floor(i/2)+", "+i%2,fmt(p),s.counts[i],fmt(s.counts[i]/s.shots)])));
         const preservation=el("div",null,"sp-diagnosis");preservation.dataset.qmonPreservation="";
         preservation.append(el("h3","Did monitoring change the program?"),el("p","Candidate target purity before reading: "+fmt(r.candidatePurity)+". Full original-register fidelity after replay 2, compared with the unmonitored candidate checkpoint: "+fmt(r.restored)+". After the remaining program: "+fmt(r.finalFidelity)+"."),
@@ -307,7 +309,7 @@ const QMonLesson=(()=>{
         compare.append(el("h3","QMon and assertions at the same checkpoint"),el("p","Same reference and Candidate (CUT), after G"+r.plan.stop+" on q"+r.plan.wire+", with "+s.shots+" fresh candidate executions per method. No flag in finite shots is not proof of correctness."));
         const names={statistical:"Statistical assertion",projection:"Projection assertion",ancilla:"Ancilla assertion"};
         const comparisonRows=[
-          ["QMon","Local QMon: q"+r.plan.wire+", two reads",s.first+" / "+s.shots+" ones in read 1; "+s.second+" / "+s.shots+" failures in read 2",s.firstFlag||s.secondFlag?"Flagged":"Not flagged"],
+          ["QMon","Local QMon: q"+r.plan.wire+", two reads",s.first+" / "+s.shots+" ones in read 1 (p-value="+pValueText+"); "+s.second+" / "+s.shots+" failures in read 2",s.firstFlag||s.secondFlag?"Flagged":"Not flagged"],
           ...checks.map(c=>[names[c.method],c.comparisonScope==="local-Z"?"Local Z distribution: q"+c.wire:"Whole register",c.counts[1]+" / "+s.shots+(c.method==="statistical"?" ones":" failures"),c.flagged?"Flagged":"Not flagged"])
         ];
         compare.append(table(["Method","Check scope","Observed result","Decision this run"],comparisonRows));
@@ -322,7 +324,7 @@ const QMonLesson=(()=>{
         const link=el("a","How each assertion works");link.href="#lab=assertions";details.append(link);out.replaceChildren(compare,preservation,details);
         summary=[
           "Shots per method: "+s.shots+". Replay source gates: "+r.plan.cone.indices.map(i=>"G"+(i+1)).join(", "),
-          "Read 1: reference P(1)="+fmt(r.expectedFirst)+", candidate P(1)="+fmt(r.firstP)+", p-value="+fmt(s.pvalue)+".",
+          "Read 1: reference P(1)="+fmt(r.expectedFirst)+", candidate P(1)="+fmt(r.firstP)+", p-value="+pValueText+".",
           "Read 2: candidate P(1)="+fmt(r.secondP)+". Candidate fidelity after replay 2: "+fmt(r.restored)+".",
           ...comparisonRows.map(row=>row.join(" | "))
         ].join("\n");

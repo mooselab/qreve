@@ -1042,12 +1042,15 @@ const SoftwarePractice = (() => {
     grid.append(el("caption","Rows: the exact statevector comparison. Columns: the sampled check's decision. The highlighted cell is this run."));
     const hr=el("tr");for(const text of ["Simulator's exact comparison","Alarm raised","No alarm"]){const th=el("th",text);th.scope="col";hr.append(th);}
     const thead=el("thead");thead.append(hr);const tb=el("tbody");grid.append(thead,tb);
-    for(const [label,cells] of [["States differ",[["detected","Difference detected"],["missed","Difference missed"]]],["States are the same",[["false-alarm","False alarm"],["consistent","Correct: no alarm"]]]]){
+    for(const [differs,label,alarm,quiet] of [[true,"States differ","Difference detected","Difference missed"],[false,"States are the same","False alarm","Correct: no alarm"]]){
       const row=el("tr"),th=el("th",label);th.scope="row";row.append(th);
-      for(const [id,text] of cells){
-        const here=id===r.outcome||(id==="missed"&&r.differs&&!r.flagged)||(id==="false-alarm"&&r.outcome==="false-alarm"&&!r.differs)||
-          (id==="detected"&&r.outcome==="false-alarm"&&r.differs);
-        const td=el("td",here?(id==="missed"?verdicts[r.outcome][0]:id==="detected"&&r.outcome==="false-alarm"?"Flagged by accident":text)+" ← this run":text);
+      for(const flagged of [true,false]){
+        // A false alarm for this readout is possible even when the full states differ.
+        const here=differs===r.differs&&flagged===r.flagged;
+        let text=flagged?alarm:quiet;
+        if(here&&differs&&!flagged)text=verdicts[r.outcome][0];
+        if(here&&differs&&r.outcome==="false-alarm")text="Flagged by accident";
+        const td=el("td",text+(here?" ← this run":""));
         if(here)td.setAttribute("aria-current","true");row.append(td);
       }
       tb.append(row);
@@ -1063,8 +1066,11 @@ const SoftwarePractice = (() => {
       rows.map(x=>[names[x.method==="statistical"&&x.scope==="register"?"register":x.method]+(x===current?" ← this run":""),x.reads,!x.differs?"No difference to see":x.visible?"Yes":"No: blind spot",
         flagRate(x),
         fmt(x.retainedBoth[0])+" / "+fmt(x.retainedBoth[1]),x.gates+" / "+x.extraWires]),
-      "The same two programs under every check. Different readout probabilities do not guarantee a flag. The all-wires flag rate is the share of simulated runs that flagged unless the threshold alone determines the result. Projection and ancilla use the exact reference state as their condition.");
-    box.append(el("summary","Compare every kind of check on these two programs"),t,el("p","No check is best everywhere: a readout of one wire is cheap but blind to correlations and to any phase its basis does not probe; reading all wires sees more and changes any state that is not one definite word; undoing the reference sees the most and needs the reference circuit; a flag wire disturbs least and costs gates and extra qubits. The gate counts are not like for like: the flag check already restores the data, while the projection leaves them decoded, so continuing the program after it costs the reference gates once more.","sp-note"));
+      "State kept is each program's fidelity to its own state before the check, not to the other program. Different readout probabilities do not guarantee a flag. The all-wires flag rate is the share of simulated runs that flagged unless the threshold alone determines the result. Projection and ancilla use the exact reference state as their condition.");
+    box.append(el("summary","Compare every kind of check on these two programs"),t,el("p",
+      "Reading one wire can leave the state unchanged even when reading all wires would disturb it, but it misses correlations. "+
+      "For the same all-zero condition after undoing the reference, measuring only the flag can disturb the state less than reading every decoded wire: the flag does not distinguish different failing words. "+
+      "The flag costs extra gates and qubits. Its gate count includes restoring the data basis; the projection leaves the data decoded, so continuing the program costs the reference gates once more.","sp-note"));
     return box;
   }
   function assertionDetails(out,r){
@@ -1198,7 +1204,7 @@ const SoftwarePractice = (() => {
   };
   const codeLabel="Python-style pseudocode to show the idea. The page runs its own simulator, not this code.";
   const codeHelp={
-    assertions:"run(circuit, shots) prepares the circuit again for every shot,\nreads every bit, and returns integer counts such as {\"01\": 128}.",
+    assertions:"run(circuit, shots) prepares a fresh copy per shot and measures\nall wires by default. With read=[wire], it measures only that wire\nand returns counts for that bit alone (keys \"0\" and \"1\").",
     debugging:"simulate runs the full input preparation, then the first k program gates.\nCounts here mean expected frequencies (TVD <= 1e-9 to match), not sampled counts.",
     testing:"final_state(circuit, input) runs the COMPLETE circuit on that input.\nfinal_distribution(circuit, input, basis) returns exact final probabilities, not counts.",
     performance:"benchmark(circuit) times repeated simulated runs and counts gates and layers."
@@ -1219,11 +1225,12 @@ const SoftwarePractice = (() => {
      the register width n; r is the result of the last run, or null before a run. */
   function assertionCode(s,r){
     const stat=s.method==="statistical",joint=stat&&s.scope==="register",flag=s.method==="ancilla",whole=s.property!=="wire";
+    const fullWord=joint||(s.method==="projection"&&whole);
     const n=s.n,w=s.wire,shots=s.shots,cut=s.stop==null?"":"[:"+s.stop+"]",prep=s.input?"prepare("+pyWord(s.input)+") + ":"";
     const L=["# 1. Classical code: read the variable, compare, stop if it is wrong.","x = compute()","assert x == 0","",
       "# 2. The quantum version. A reading gives one bit string. Unless the",
       "#    outcome is certain it changes the state, so use fresh copies.",
-      ...codeHelp.assertions.split("\n").map(x=>"#    "+x),...(n>1?["#    These teaching helpers use q0 first; reverse raw Qiskit count keys."]:[]),
+      ...codeHelp.assertions.split("\n").map(x=>"#    "+x),...(fullWord&&n>1?["#    These teaching helpers use q0 first; reverse raw Qiskit count keys."]:[]),
       comment("reference = "+prep+"trusted_version()"+cut,"the version you trust"),
       comment("candidate = "+prep+"new_version()"+cut,"the version you are testing"),
       ...(s.input||cut?["# "+[s.input?"input "+s.input:"",cut?"checked after gate "+s.stop:""].filter(Boolean).join(", ")+"."]:[]),""];
@@ -1247,8 +1254,8 @@ const SoftwarePractice = (() => {
     }else if(stat){
       name="test_q"+w+"_reads_like_reference";
       L.push("def "+name+"():",shotLine,
-        comment("    counts = run(candidate"+turn+", shots)",s.basis==="X"?"H first: read q"+w+" in X":"read in Z"),
-        comment("    ones = count_ones(counts, wire="+w+")","shots in which q"+w+" read 1"),
+        comment("    counts = run(candidate"+turn+", shots, read=["+w+"])","read only q"+w+" in "+s.basis),
+        comment('    ones = counts.get("1", 0)',"shots in which q"+w+" read 1"),
         comment("    expected = "+(r?num(r.rates[0]):"exact_p1(reference"+turn+", wire="+w+")"),"exact P(q"+w+" = 1) of the trusted version"),
         tolerance,
         "    assert abs(ones / shots - expected) <= tolerance");
@@ -1259,9 +1266,10 @@ const SoftwarePractice = (() => {
       if(whole)L.push("# This example reads the whole decoded word. Other projection assertions","# read less, for example a single pass/fail bit.");
       L.push("def "+name+"():",shotLine,
         comment("    check = candidate + inverse(reference)","undo the trusted preparation"),
-        comment("    counts = run(check, shots)","read every data bit"),
-        ...(whole?[comment("    assert counts == {"+pyWord("0".repeat(n))+": shots}","only all zeros = the reference state")]:
-          [comment("    assert count_ones(counts, wire="+w+") == 0","only decoded q"+w+" must be 0")]));
+        ...(whole?[comment("    counts = run(check, shots)","read every data bit"),
+          comment("    assert counts == {"+pyWord("0".repeat(n))+": shots}","only all zeros = the reference state")]:
+          [comment("    counts = run(check, shots, read=["+w+"])","read only decoded q"+w),
+          comment('    assert counts.get("1", 0) == 0',"only decoded q"+w+" must be 0")]));
       if(r){
         measured=whole?"counts = "+pyCounts(r.outcomes.map(o=>[o.label,o.counts[1]])):"decoded q"+w+" read 1 in "+r.counts[1]+" of "+plural(r.shots,"shot");
         if(r.flagged)failure=whole?r.counts[1]+" of "+plural(r.shots,"shot")+" decoded to a nonzero word":"decoded q"+w+" read 1 in "+r.counts[1]+" of "+plural(r.shots,"shot");
@@ -1568,7 +1576,7 @@ const SoftwarePractice = (() => {
         btn.dataset.check=id;btn.append(el("b",String(i+1)),el("strong",c.name),el("span",c.tab));choices.append(btn);
       });
       const intro=el("p",undefined,"sp-note");
-      intro.append("Classical code checks a value with ",el("code","assert x == 0"),". A quantum state cannot be read without disturbing it, and one reading is a single random bit string, so quantum checks come in three families. Choose one: the panel below says why it works, how it is done, and what it can and cannot see.");
+      intro.append("Classical code checks a value with ",el("code","assert x == 0"),". A quantum measurement gives one bit string and can disturb the state. Choose one of three checks: the panel below says why it works, how it is done, and what it can and cannot see.");
       explain.append(intro,choices,el("div",undefined,"sp-method-holder"));
       // Step 2: the example of the chosen method fills both circuits. Nothing runs yet.
       const setup=settings=>{for(const [k,v] of Object.entries({scope:"wire",wire:"0",basis:"Z",input:"",stop:"",property:"target",shots:"128",...settings}))controls[k].value=v;};

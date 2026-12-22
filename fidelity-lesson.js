@@ -4,7 +4,16 @@ const FidelityLesson=(()=>{
   const noiseEngine=()=>isNode?require("./noise-engine.js"):NoiseEngine;
   // P(a) = exp(i a/2) RZ(a). Drop that global phase only for noise calculations, never for CP or the editor.
   const noiseOp=op=>op.g==="p"&&op.q.length===1?{...op,g:"rz"}:op;
-  const noiseProgram=program=>({...program,ops:program.ops.map(noiseOp)});
+  function limitWarning(count){
+    const max=noiseEngine().limits.gates;
+    return count>max?"This circuit expands to "+count+" elementary gates. Shorten it to at most "+max+" for noise simulation, timing or transfer.":"";
+  }
+  function noiseProgram(program,selectedCount=0){
+    // A checkpoint executes both the prefix and the selected gate's expansion.
+    const warning=limitWarning(program.ops.length+selectedCount);
+    if(warning)throw Error(warning);
+    return {...program,ops:program.ops.map(noiseOp)};
+  }
   const number=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(8)).toString();
   const word=(i,n)=>i.toString(2).padStart(n,"0").split("").reverse().join("");
   function calculationCode(p,counts,shots){
@@ -58,7 +67,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
   }
   const sessions=new WeakMap();
   function mount(root,owner=root){
-    const saved=sessions.get(owner)||{program:defaultProgram,noise:{kind:"depolar",p:.08,time:5,t1:80,t2:60},shots:1000,basis:"Z"};sessions.set(owner,saved);
+    const saved=sessions.get(owner)||{editor:defaultProgram,noise:{kind:"depolar",p:.08,time:5,t1:80,t2:60},shots:1000,basis:"Z"};sessions.set(owner,saved);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
     const formula=tex=>{const n=el("div",null,"qm-equation");n.append(QuantumMath.tex(tex,tex,true));return n;};
     const button=(label,fn)=>{const b=el("button",label);b.type="button";b.onclick=fn;return b;};
@@ -66,7 +75,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     root.className="fl-lesson";root.dataset.fidelityLesson="";
     root.append(el("h2","Does your circuit survive noise?"),el("p","Fidelity is a comparison, not a property reserved for Bell states. Build any circuit supported here, keep its gates fixed, and change only the environment. Start with its ideal probability distribution, then measure many fresh noisy executions and quantify the difference."));
     const build=section("01 / Same program","Build the state you want to evaluate"),host=el("div");
-    build.append(el("p","All wires start at |0⟩. Drag gates to prepare a product state, a superposition or an entangled state. This exact density-matrix experiment supports 1–5 qubits and up to 128 gates; it is a browser simulation, not a QPU run."),host);
+    build.append(el("p","All wires start at |0⟩. Drag gates to prepare a product state, a superposition or an entangled state. This exact density-matrix experiment supports 1–5 qubits and up to 128 elementary gates after decomposition; it is a browser simulation, not a QPU run."),host);
     const examples=el("div",null,"fl-examples");build.append(examples);
     const design=section("02 / Two environments","Set the noise and the sampling budget"),form=el("form",null,"fl-form"),controls={};
     function field(name,label,value,choices){const l=el("label"),c=el(choices?"select":"input");l.append(el("span",label),c);c.name=name;c.dataset.fidelityControl=name;if(choices)choices.forEach(([v,t])=>c.add(new Option(t,v)));else{c.type="number";c.required=true;c.step="any";}c.value=value;form.append(l);controls[name]=c;return c;}
@@ -91,12 +100,12 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     const timeButton=button("Benchmark this circuit",async()=>{
       const stamp=token;timeButton.disabled=true;timingStatus.textContent="Warming up, then measuring seven runs per environment...";
       try{readSettings();await new Promise(resolve=>setTimeout(resolve,25));if(disposed||stamp!==token)return;
-        const circuit=noiseProgram(saved.program);
+        const circuit=noiseProgram(selection.program);
         const execute=k=>Ket.sample(NoiseEngine.distribution(circuit,k?saved.noise:{...saved.noise,p:0,time:0},saved.basis).probabilities,saved.shots);
         const r=SoftwarePractice.timeBatches(execute,1),resolution=SoftwarePractice.timerStep(),ms=x=>SoftwarePractice.timeText(x,resolution);
         timingBody.replaceChildren(table(["Run","Ideal ms","Noisy ms"],r.times[0].map((x,i)=>[i+1,ms(x),ms(r.times[1][i])])),
           el("pre","Ideal median = "+ms(r.medians[0])+" ms\nNoisy median = "+ms(r.medians[1])+" ms\nSeven values sorted; the median is the fourth value.\nTimer step observed: "+(resolution?ms(resolution)+" ms":"unresolved")+". Zero means below timer resolution, not zero work."));
-        const code=el("details");code.append(el("summary","Actual timing procedure with your circuit and settings"),el("pre",timingCode(saved.program,saved.noise,saved.basis,saved.shots)));timingBody.append(code);timingStatus.textContent="Fresh measurements on this browser. Repeating the benchmark will give different times.";
+        const code=el("details");code.append(el("summary","Actual timing procedure with your circuit and settings"),el("pre",timingCode(selection.program,saved.noise,saved.basis,saved.shots)));timingBody.append(code);timingStatus.textContent="Fresh measurements on this browser. Repeating the benchmark will give different times.";
       }catch(e){timingStatus.textContent=e.message;}finally{timeButton.disabled=false;}
     });timing.insertBefore(timeButton,timingBody);
     const next=section("07 / Ask the next question","A good histogram is not the whole story");
@@ -107,7 +116,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     const links=el("div",null,"fl-next");next.append(links);
     const debugging=el("a","Find where a program diverges → Debugging");debugging.href="#lab=debugging";links.append(debugging);
     links.append(button("Take this circuit to quantum noise",()=>{
-      try{readSettings();NoiseStudio.state.update("noise-compare",{program:noiseProgram(saved.program),noise:saved.noise,shots:saved.shots,basis:saved.basis,wire:0});location.hash="lab=noise-compare";}
+      try{readSettings();NoiseStudio.state.update("noise-compare",{program:noiseProgram(selection.program),noise:saved.noise,shots:saved.shots,basis:saved.basis,wire:0});location.hash="lab=noise-compare";}
       catch(e){status.textContent=e.message;}
     }));
     next.append(el("p","The transfer button explicitly replaces the noise module's shared experiment with this circuit and noise model. From Compare executions, ZNE and QPD / PEC can use that same experiment. Mitigation reduces bias in estimates; it does not repair the already measured quantum state."));
@@ -123,11 +132,20 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       saved.noise=NoiseEngine.validateNoise(n);saved.shots=shots;saved.basis=controls.basis.value;model.textContent=NoiseEngine.describe(n)+" Basis-analysis gates are ideal. No hidden device noise is added.";
     }
     const checkpoint=el("div",null,"sl-state");build.append(checkpoint);
-    const bench=Foundation.mountCircuit(host,{program:saved.program,maxQubits:5,maxOps:128,sampling:false,
-      onUpdate:s=>{selection=s;checkpoint.replaceChildren(el("h3","Ideal checkpoint "+s.step+" / "+s.steps),StateLessons.stateDisplay(s.state,s.program.n),el("p","Labels read q0, q1, ... from left to right. The noisy comparison always uses the final checkpoint, not this inspection position."));showGateCalculation();},
-      onChange:p=>{saved.program=p;invalidate();status.textContent="Circuit changed. Previous scores cleared.";}});
+    // Mount emits the final frame synchronously. Keep the previous cursor until we can seek.
+    const restoreStep=saved.step;
+    const bench=Foundation.mountCircuit(host,{program:saved.editor,maxQubits:5,maxOps:128,sampling:false,
+      onUpdate:s=>{
+        selection=s;
+        saved.editor={n:s.program.n,ops:s.sequence};
+        saved.step=s.step;
+        checkpoint.replaceChildren(el("h3","Ideal checkpoint "+s.step+" / "+s.steps),StateLessons.stateDisplay(s.state,s.program.n),el("p","Labels read q0, q1, ... from left to right. The noisy comparison always uses the final checkpoint, not this inspection position."));
+        showGateCalculation();
+      },
+      onChange:p=>{invalidate();status.textContent=limitWarning(p.ops.length)||"Circuit changed. Previous scores cleared.";}});
+    if(restoreStep!=null&&restoreStep!==selection.step)bench.seek(restoreStep);
     build.append(el("p","The editor's Play/Previous/Next controls inspect gate checkpoints. The comparison below always executes the complete circuit in both environments. Set shots and basis once, below. Controlled rotations and adjoint gates are decomposed into the simulator's elementary gates; noise is applied after those elementary gates."));
-    function load(p,noise){bench.set(p);saved.program=p;if(noise){saved.noise={...saved.noise,...noise};controls.kind.value=noise.kind;controls.p.value=noise.p;}explain();readSettings();invalidate();showGateCalculation();status.textContent="Example loaded; edit any gate before running.";}
+    function load(p,noise){bench.set(p);if(noise){saved.noise={...saved.noise,...noise};controls.kind.value=noise.kind;controls.p.value=noise.p;}explain();readSettings();invalidate();showGateCalculation();status.textContent="Example loaded; edit any gate before running.";}
     examples.append(button("Unequal superposition",()=>load(defaultProgram,{kind:"depolar",p:.08})),button("Phase error hidden in Z",()=>load({n:1,ops:[{g:"h",q:[0]}]},{kind:"dephase",p:1})),button("Excited state and T1",()=>load({n:1,ops:[{g:"x",q:[0]}]},{kind:"t1",p:.08})));
     function table(headers,rows){const box=el("div",null,"ml-table"),t=el("table"),h=el("tr");headers.forEach(x=>h.append(el("th",x)));const head=el("thead");head.append(h);const body=el("tbody");rows.forEach(row=>{const tr=el("tr");row.forEach(x=>tr.append(el("td",x)));body.append(tr);});t.append(head,body);box.append(t);return box;}
     function showGateCalculation(){
@@ -135,7 +153,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       delete worked.dataset.selectedGate;delete worked.dataset.gateStateFidelity;
       if(!selection?.step){workedBody.append(el("p","No gate is selected yet. Choose gate 1 (or Next frame) to see its matrix and numerical calculation. At step 0 all amplitudes except the all-zero amplitude are zero; no noise channel has been applied."));return;}
       try{
-        const s=selection,op=s.sequence[s.step-1],r=NoiseEngine.gateCalculation(noiseProgram(s.beforeProgram),s.selectedOps.map(noiseOp),saved.noise),complex=(re,im)=>Ket.format.complex(re,im);
+        const s=selection,op=s.sequence[s.step-1],r=NoiseEngine.gateCalculation(noiseProgram(s.beforeProgram,s.selectedOps.length),s.selectedOps.map(noiseOp),saved.noise),complex=(re,im)=>Ket.format.complex(re,im);
         workedBody.append(el("h3","Gate "+s.step+": "+op.name.toUpperCase()+" on "+op.q.map(q=>"q"+q).join(", ")+(op.a==null?"":"; angle = "+number(op.a)+" rad")),
           el("p","1. Apply the selected gate to the ideal input state. The gate inspector beside the circuit shows its local matrix and parameter. Below, the amplitudes refer to the entire register."),
           formula(String.raw`|\psi_{k}\rangle=U_k|\psi_{k-1}\rangle`),StateLessons.stateDisplay(r.idealBefore,r.n),el("p","After this gate:"),StateLessons.stateDisplay(r.idealAfter,r.n),
@@ -157,12 +175,12 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
         worked.dataset.selectedGate=s.step;worked.dataset.gateStateFidelity=r.fidelity;
       }catch(e){workedBody.append(el("p",e.message));}
     }
-    form.oninput=form.onchange=()=>{invalidate();explain();try{readSettings();showGateCalculation();status.textContent="Settings changed. Run again.";}catch(e){status.textContent=e.message;workedBody.replaceChildren(el("p","Complete valid noise settings to calculate this gate."));run.disabled=true;}};
+    form.oninput=form.onchange=()=>{invalidate();explain();try{readSettings();showGateCalculation();status.textContent=limitWarning(selection.program.ops.length)||"Settings changed. Run again.";}catch(e){status.textContent=e.message;workedBody.replaceChildren(el("p","Complete valid noise settings to calculate this gate."));run.disabled=true;}};
     form.onsubmit=async e=>{
       e.preventDefault();invalidate();const id=token;run.disabled=true;status.textContent="Simulating the same gates twice and drawing independent shots…";
       try{
         readSettings();await new Promise(r=>setTimeout(r,25));if(disposed||token!==id)return;
-        const r=calculate(saved.program,saved.noise,{shots:saved.shots,basis:saved.basis}),d=r.report;
+        const r=calculate(selection.program,saved.noise,{shots:saved.shots,basis:saved.basis}),d=r.report;
         DistributionView.render(chart,d);
         calculation.replaceChildren(el("h3","Compute the score from this run"),
           table(["x (q0 first)","Exact ideal pₓ","Exact noisy qₓ","Noisy cₓ / N","Observed q̂ₓ","√(pₓ q̂ₓ)"],r.terms.map(t=>[word(t.index,d.n),number(t.p),number(d.raw.exact[t.index]),t.count+" / "+d.shots,number(t.q),number(t.root)])),

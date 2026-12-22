@@ -77,13 +77,15 @@ const OptimizerReadout = (() => {
     if (family === "partition") {
       if (weights?.length !== n || !weights.every(Number.isFinite)) return;
       const totals = [0,0];
+      const headingY = 34, totalY = 146;
       for (const side of [0,1]) {
         const x = 8 + side*156, group = ids.filter(i => bit(i) === side);
+        const rowStep = Math.min(18,(totalY-headingY)/(group.length+1));
         diagram.append(svg("rect",{x,y:10,width:148,height:150,rx:8,class:"or-tray"}));
-        text(x+74,34,side ? "Right tray (1)" : "Left tray (0)","or-legend");
+        text(x+74,headingY,side ? "Right tray (1)" : "Left tray (0)","or-legend");
         totals[side] = sum(group.map(i => weights[i]));
-        group.forEach((i,j) => text(x+74,55+18*j,`q${i}: ${fmt(weights[i])}`,"or-legend"));
-        text(x+74,146,"Total: "+fmt(totals[side]),"or-legend");
+        group.forEach((i,j) => text(x+74,headingY+rowStep*(j+1),`q${i}: ${fmt(weights[i])}`,"or-legend"));
+        text(x+74,totalY,"Total: "+fmt(totals[side]),"or-legend");
       }
       explanation = `Squared load difference: (${fmt(totals[0])} - ${fmt(totals[1])})${square} = ${fmt(outcome.score)}.`;
     } else {
