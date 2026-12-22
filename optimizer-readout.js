@@ -165,7 +165,8 @@ const OptimizerReadout = (() => {
     if (feasibility) note(parent,"Infeasible outcomes still count, with their penalized score.");
     if (Array.isArray(spec.optima) && spec.optima.length) {
       const chance = sum(bins.filter(b => spec.optima.includes(b.bits)).map(b => b.probability));
-      note(parent,`Chance of an optimal bit string on one shot: ${fmt(100*chance)}%. This is a probability, not the expected score.`);
+      const percent = Number((100*chance).toPrecision(6));
+      note(parent,`Chance of an optimal bit string on one shot: ${percent}%. This is the total probability of ${count(spec.optima.length,"optimal assignment")}, not the expected score.`);
     }
   }
 

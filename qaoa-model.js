@@ -53,12 +53,12 @@ const QaoaModel = (() => {
       ...cut(4, [[0,1,3],[1,2,2],[0,2,1],[2,3,2]]), section:"3.2", gamma:0.16, rate:0.08
     },
     cover: {
-      title:"Cover a three-spoke star", direction:"min", objective:"Expected station count plus uncovered-link penalties",
+      title:"Cover a three-spoke star", direction:"min", objective:"Expected monitor cost plus uncovered-edge penalties",
       problem:"Place monitors (bit 1) at stations. Each link from hub q0 to q1, q2 or q3 needs a monitored endpoint. A monitor costs 1; each uncovered link costs 2, more than adding a monitor to cover it.",
       equation:"C = number of monitors + 2 * number of uncovered links. Feasible means no uncovered links.",
       instance:{...graph("vertex-cover",4,[[0,1,1],[0,2,1],[0,3,1]]),penalty:2},
       qubo:{constant:6, linear:[-5,-1,-1,-1], pairs:[[0,1,2],[0,2,2],[0,3,2]]},
-      feasible:x => x[0] === 1 || x.slice(1).every(b => b === 1), section:"4.1", gamma:-0.18, rate:0.12
+      section:"4.1", gamma:-0.18, rate:0.12
     },
     partition: {
       title:"Balance three loads", direction:"min", objective:"Expected squared load difference",
@@ -72,7 +72,7 @@ const QaoaModel = (() => {
       equation:"C = 3x0 + 2x1 + 2x2 - 4 * number of accepted pairs sharing a room. Feasible means no shared room.",
       instance:{family:"set-packing",sets:[["A","B"],["A"],["B"]],weights:[3,2,2],penalty:4},
       qubo:{constant:0, linear:[3,2,2], pairs:[[0,1,-4],[0,2,-4]]},
-      feasible:x => x[0] === 0 || (x[1] === 0 && x[2] === 0), section:"4.2", gamma:0.15, rate:0.08
+      section:"4.2", gamma:0.15, rate:0.08
     }
   };
 
@@ -104,17 +104,51 @@ const QaoaModel = (() => {
     return text || "0";
   }
 
+  function assignmentScorer({instance,qubo}) {
+    const {family,penalty,weights,edges} = instance;
+    if (family === "maxcut" || family === "partition") {
+      return x => {
+        const score = family === "maxcut"
+          ? edges.reduce((s,{u,v,weight}) => s + (x[u] !== x[v] ? weight : 0), 0)
+          : weights.reduce((s,w,i) => s + w*(1-2*x[i]), 0)**2;
+        return {score,rank:score,feasible:true};
+      };
+    }
+
+    // Costs and rewards are integers. Compare in units of the penalty's last
+    // decimal place, before rounding to Number for the simulator and UI.
+    const [mantissa,exponent = "0"] = String(penalty).split("e");
+    const places = (mantissa.split(".")[1] || "").length - Number(exponent);
+    const unit = 10n ** BigInt(places), charge = BigInt(mantissa.replace(".",""));
+    const cover = family === "vertex-cover";
+    const values = cover ? instance.costs ?? instance.vertices.map(() => 1) : weights;
+    return x => {
+      const selected = values.reduce((s,v,i) => s + v*x[i], 0);
+      const violations = cover
+        ? edges.filter(({u,v}) => !x[u] && !x[v]).length
+        : qubo.pairs.filter(([i,j]) => x[i] && x[j]).length;
+      const rank = BigInt(selected)*unit + BigInt(cover ? violations : -violations)*charge;
+      return {score:Number(rank+"e-"+places),rank,feasible:violations === 0};
+    };
+  }
+
   function compileInstance(instance) {
-    const {constant,linear,pairs} = instance.qubo, n = linear.length;
+    const {linear} = instance.qubo, n = linear.length, scoreAssignment = assignmentScorer(instance);
+    const optima = [];
+    let best, reference;
     const table = Array.from({length:2**n}, (_,k) => {
       const x = linear.map((_,i) => (k >> i) & 1);
-      const score = constant + linear.reduce((s,a,i) => s+a*x[i], 0) +
-        pairs.reduce((s,[i,j,b]) => s+b*x[i]*x[j], 0);
-      return {bits:k.toString(2).padStart(n,"0"), score, feasible:!instance.feasible || instance.feasible(x)};
+      const bits = k.toString(2).padStart(n,"0");
+      const {score,rank,feasible} = scoreAssignment(x);
+      if (best === undefined || (instance.direction === "max" ? rank > best : rank < best)) {
+        best = rank;
+        reference = score;
+        optima.length = 0;
+      }
+      if (rank === best) optima.push(bits);
+      return {bits,score,feasible};
     });
-    const best = instance.direction === "max" ? Math.max : Math.min;
-    const reference = best(...table.map(row => row.score));
-    return {...instance, n, table, reference, optima:table.filter(r => r.score === reference).map(r => r.bits),
+    return {...instance, n, table, reference, optima,
       spin:ising(instance.qubo), plans:new Map()};
   }
   const models = new Map(Object.entries(instances).map(([id,data]) => [id,compileInstance(data)]));
@@ -197,7 +231,6 @@ const QaoaModel = (() => {
       const linear=[...costs];edges.forEach(([u,v])=>{linear[u]-=p;linear[v]-=p;});
       data={...instances.cover,title:"Your vertex-cover problem",instance:{...graph(family,n,edges),costs,penalty:p},
         qubo:{constant:p*edges.length,linear,pairs:edges.map(([u,v])=>[u,v,p])},
-        feasible:x=>edges.every(([u,v])=>x[u]||x[v]),
         problem:"Choose monitors on "+n+" nodes. Each edge must have a selected endpoint. Node costs and the penalty are your inputs; the optimizer chooses the bits.",
         equation:"C = "+costs.map((c,i)=>c+"x"+i).join(" + ")+" + "+p+" * uncovered edges.",
         warning:p>Math.max(...costs)?"The penalty exceeds every node cost: a penalized optimum covers every edge.":"The penalty does not exceed every node cost. An optimum of the penalized objective may leave edges uncovered; check feasibility."};
@@ -213,7 +246,6 @@ const QaoaModel = (() => {
       const conflicts=sets.flatMap((s,i)=>sets.slice(i+1).flatMap((t,k)=>s.some(r=>t.includes(r))?[[i,i+1+k]]:[]));
       data={...instances.packing,title:"Your set-packing problem",instance:{family,sets:sets.map(s=>[...s]),weights,penalty:p},
         qubo:{constant:0,linear:weights,pairs:conflicts.map(([i,j])=>[i,j,-p])},
-        feasible:x=>conflicts.every(([i,j])=>!x[i]||!x[j]),
         problem:"Accept bookings for rewards without sharing resources. Bit 1 accepts a booking. A penalty is charged once per accepted conflicting pair, not per shared resource.",
         equation:"C = "+weights.map((w,i)=>w+"x"+i).join(" + ")+" - "+p+" * accepted conflicting pairs.",
         warning:p>Math.max(...weights)?"The penalty exceeds every booking reward: a penalized optimum has no resource conflicts.":"The penalty does not exceed every booking reward. The penalized optimum may include conflicts; check feasibility."};
@@ -248,7 +280,7 @@ const QaoaModel = (() => {
       limit:(model.warning?model.warning+" ":"")+"More layers can reach a better mean score, but they do not guarantee one after a fixed number of updates, and the optimizer can stop at a poor local optimum. One layer cannot reach the exact "+best+" on every graph.",
       ising:"H_C = "+polynomial(spin.offset,"Z",spin.fields,spin.couplings),
       description:"Displayed bit strings read "+order+" from left to right; x0 is the leftmost bit. "+
-        (model.feasible ? "Infeasible outcomes keep their penalized score." : "Every assignment is feasible."),
+        (model.instance.penalty ? "Infeasible outcomes keep their penalized score." : "Every assignment is feasible."),
       procedure:["Start in an equal superposition with H on each qubit.",
         "Write the score as C(x) = "+polynomial(qubo.constant,"x",qubo.linear,qubo.pairs)+
           ". Each pair appears once (an upper-triangular Q); a symmetric Q matrix would put half of a pair's coefficient on each off-diagonal entry. Substitute x_i = (I - Z_i)/2, so spin +1 is bit 0. The identity offset affects the score but gives only a global phase.",

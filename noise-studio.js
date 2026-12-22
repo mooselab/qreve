@@ -48,7 +48,7 @@ const NoiseStudio=(()=>{
     reset.type="button";origin.append(originText,reset);page.append(origin);
     function provenance(){
       cfg=state.get(key);
-      originText.textContent=primary?"Shared experiment · Edits here update every noise lesson that is still following. Other modules never replace this circuit.":
+      originText.textContent=primary?"Shared experiment · Edits here update every noise lesson that is still following. Another lesson can replace this circuit only when you explicitly transfer it.":
         cfg.linked?"Following Compare executions · revision "+cfg.revision+". Editing below creates an independent experiment only on this page.":
         "Independent experiment · Your edits stay on this page. Compare executions and the other pages are unchanged.";
       origin.dataset.linked=cfg.linked;reset.hidden=primary||cfg.linked;
@@ -260,7 +260,7 @@ const NoiseStudio=(()=>{
     };
     if(primary){
       const details=el("details",null,"ns-section"),open=el("button","Open optional backend comparison");
-      details.append(el("summary","Optional: local Aer and IBM fake devices"),el("p","Uses this module's circuit, never a circuit from another module. Aer and fake devices have separate noise settings; the custom channel above is not silently substituted for a backend calibration."),open);page.append(details);
+      details.append(el("summary","Optional: local Aer and IBM fake devices"),el("p","This comparison uses the current shared circuit. Aer and fake devices have separate noise settings; the custom channel above is not silently substituted for a backend calibration."),open);page.append(details);
       open.onclick=()=>{if(compareBox)SimulatorPanel.close(compareBox);else {compareBox=el("div");details.append(compareBox);}
         compareBox.id="simulator-panel";
         SimulatorPanel.open(compareBox,{...cfg.program,readout:Array.from({length:cfg.program.n},(_,q)=>q),...service,hideMitigation:true});};

@@ -99,6 +99,7 @@ const QecTeaching = (() => {
       view.step=step;
     }
   }
+  const faultNames=items=>[...new Set(items.map(item=>item.g.toUpperCase()))].join(" or ");
   function describe(l){
     if(!supports(l.key))return null;
     if(l.teaching)return l.teaching;
@@ -107,6 +108,13 @@ const QecTeaching = (() => {
     const zs=majority?v.fault.startsWith("Z")?[0]:[]:bit?[]:wires(v.zFault);
     const prep=bit?l.circuitStory.steps[0].at:majority?1+(Number(v.phase)!==0?1:0):l.stages[0].step;
     const encoded=prep+(phase?5:detector?6:2),end=encoded+xs.length+zs.length;
+    const items=[];
+    for(const [g,qs,offset] of [["x",xs,0],["z",zs,xs.length]]){
+      if(g==="z"&&bit)continue;
+      if(l.protectedFault&&g!==l.protectedFault)continue;
+      const count=majority&&g==="z"?1:detector?4:3;
+      for(let q=0;q<count;q++)items.push({g,q,at:qs.includes(q)?encoded+offset+qs.indexOf(q):null});
+    }
     const selected=[...xs.map(q=>"X on q"+q),...zs.map(q=>"Z on q"+q)].join("; ")||"No injected errors";
     const checked=detector?[4,5]:majority?null:[3,4],testWire=majority||phase?0:null;
     const error=phase?zs:xs,[a,b,c]=[0,1,2].map(q=>Number(error.includes(q)));
@@ -115,7 +123,7 @@ const QecTeaching = (() => {
     function block(from,to,kind,title,text){steps.push({from,to,kind,title,text});}
     block(0,prep,"prepare","Prepare the information to protect",bit?"Prepare "+"|"+v.state+"> on q0. All other wires start in |0>. This is the input, not an error.":detector?"q0 and q1 start with the two logical inputs chosen below. q2 and q3 are encoding workspace; q4 and q5 will hold the alarms.":"RY("+v.theta+" degrees) sets the weights of |0> and |1>; RZ("+(v.phase||v.phi)+" degrees) sets their relative phase. Together these gates prepare the input |psi>. We will undo them only at the end to test recovery.");
     block(prep,encoded,"encode","Encode, without copying an unknown state",phase?"Two CNOTs form alpha|000> + beta|111>. H on each data wire changes this to alpha|+++> + beta|--->. Now a Z error swaps a + and a -.":detector?"The first two CNOTs put the input parity in q2. H on q3 followed by three CNOTs pairs every branch with its bitwise complement. Both checks are now guaranteed to return 0 in the absence of faults.":"CNOT q0 to q1, then q0 to q2, maps alpha|0> + beta|1> to alpha|000> + beta|111>. The amplitudes remain one shared quantum state; these are not three independent copies.");
-    block(encoded,end,"fault","Inject a deliberate error",selected+". Click the marked X/Z slots in the circuit to toggle errors. These gates model damage AFTER encoding, not recovery.");
+    block(encoded,end,"fault","Inject a deliberate error",selected+". Click the marked "+faultNames(items)+" slots in the circuit to toggle errors. These gates model damage after encoding, not recovery.");
     if(majority){
       block(end,end+2,"check","Compare both neighbours with q0","The two CNOTs store q0 XOR q1 in q1 and q0 XOR q2 in q2. They do not measure the original bit. These are working bits for the majority circuit, not the adjacent-pair syndrome from the previous page.");
       block(end+2,end+3,"recover","Take the majority coherently","CCX flips q0 only if BOTH neighbours disagree with it. If q0 was the one bad bit, flip it back; if q1 or q2 was bad, keep q0. This works on both branches of a superposition without measuring them.");
@@ -129,13 +137,6 @@ const QecTeaching = (() => {
     }else{
       block(end,end+(detector?4:2),"check",detector?"Check even Z-basis parity":"Compare q0 with q1",detector?"Four CNOTs toggle q4 for each data 1. Even parity returns q4=0. A single X changes the parity, so q4=1 flags an error.":"CNOT q0 to q3, then q1 to q3, writes their XOR into q3. 0 means equal, 1 means different. Both encoded branches give the same parity, so the check does not reveal the stored logical bit.");
       block(end+(detector?4:2),l.ops.length,"check",detector?"Check the sign under flipping all data":"Compare q1 with q2",detector?"H on q5, controlled X on each data wire, then H on q5 tests XXXX. q5=0 means sign +1; q5=1 means sign -1. A single Z changes this sign. Read q4 q5 as two alarms, not a wire address.":"CNOT q1 to q4, then q2 to q4, writes their XOR into q4. Read q3 q4 left to right. This page ends at detection; it does not apply the correction from the table.");
-    }
-    const items=[];
-    for(const [g,qs,offset] of [["x",xs,0],["z",zs,xs.length]]){
-      if(g==="z"&&bit)continue;
-      if(l.protectedFault&&g!==l.protectedFault)continue;
-      const count=majority&&g==="z"?1:detector?4:3;
-      for(let q=0;q<count;q++)items.push({g,q,at:qs.includes(q)?encoded+offset+qs.indexOf(q):null});
     }
     const title=bit?"Find an X error without reading the data":majority?"Recover the input with a quantum majority vote":phase?"Turn a phase error into a detectable disagreement":"Detect damage; do not guess a correction";
     return {key:l.key,bit,majority,phase,detector,v,xs,zs,prep,encoded,selected,syndrome,checked,testWire,title,steps,
@@ -244,7 +245,7 @@ const QecTeaching = (() => {
   function renderResults(root,l,result){
     const m=describe(l),reference=ExperimentDesign.simulate({n:l.n,ops:m.referenceOps,readout:result.readout,captureJoint:true},result.shots);
     const counts=result.counts,p=result.p,N=result.shots;
-    root.replaceChildren(node("h3","No-fault reference versus your selected errors"),node("p","Two independent batches of "+N+" ideal shots ("+(2*N)+" total). Both use the same input, encoder and checks. Only the deliberately injected X/Z gates are removed in the reference. This is not a noisy-hardware run."),node("p","Read left to right: "+result.readout.map(q=>"q"+q).join(" ")+". Frequency = counts / shots."));
+    root.replaceChildren(node("h3","No-fault reference versus your selected errors"),node("p","Two independent batches of "+N+" ideal shots ("+(2*N)+" total). Both use the same input, encoder and checks. Only the injected faults are removed in the reference. This is not a noisy-hardware run."),node("p","Read left to right: "+result.readout.map(q=>"q"+q).join(" ")+". Frequency = counts / shots."));
     const rows=counts.map((c,i)=>[Ket.display.bits(i,result.readout.length),pct(reference.p[i]),reference.counts[i]+" / "+N,pct(reference.counts[i]/N),pct(p[i]),c+" / "+N,pct(c/N)]);
     const hist=node("div",null,"qec-histogram");hist.setAttribute("aria-label","Observed frequencies: blue reference, red selected errors");
     counts.forEach((c,i)=>{if(!c&&!reference.counts[i]&&p[i]<1e-10&&reference.p[i]<1e-10)return;const r=node("div",null,"qec-bar-row");r.append(node("b",Ket.display.bits(i,result.readout.length)));for(const [kind,value] of [["reference",reference.counts[i]/N],["faulted",c/N]]){const track=node("div",null,"qec-bar-track"),bar=node("span",pct(value));bar.style.setProperty("--qec-frequency",100*value+"%");bar.dataset.kind=kind;track.append(bar);r.append(track);}hist.append(r);});
@@ -258,6 +259,6 @@ const QecTeaching = (() => {
     if(m.bit)root.append(card("What the result means",l.answer,"qec-goal"));
     root.hidden=false;return reference;
   }
-  return {supports,describe,toggle,introduction,references,render,renderResults,marginal,majorityModel,majorityFailure,majorityPanel,circuitLayout,mount};
+  return {supports,describe,faultNames,toggle,introduction,references,render,renderResults,marginal,majorityModel,majorityFailure,majorityPanel,circuitLayout,mount};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=QecTeaching;

@@ -54,6 +54,16 @@ const QMonLesson=(()=>{
   function reset(parts,q,width){
     return measure(parts,q,"resetBit").map(part=>({...part,v:part.resetBit?K.evolve(width,[{g:"x",q:[q]}],part.v):part.v}));
   }
+  // Sum branch weights in readout order 00, 01, 10, 11. Normalize before
+  // computing either marginal so the displayed probabilities match sampling.
+  function readDistribution(parts,first,second){
+    const joint=[0,0,0,0];
+    for(const s of parts)joint[2*s[first]+(s[second]??0)]+=s.w;
+    const total=joint.reduce((sum,w)=>sum+w,0);
+    if(!Number.isFinite(total)||total<=0)throw Error("Invalid QMon readout distribution.");
+    for(let i=0;i<joint.length;i++)joint[i]/=total;
+    return {joint,firstP:clamp(joint[2]+joint[3]),secondP:clamp(joint[1]+joint[3])};
+  }
   function overlap(parts,expected,n){
     const d=1<<n;let sum=0;
     for(const part of parts)for(let scratch=0;scratch<part.v.length/(2*d);scratch++){
@@ -84,20 +94,19 @@ const QMonLesson=(()=>{
     const evolve=ops=>{parts=parts.map(s=>({...s,v:K.evolve(p.width,ops,s.v)}));};
     const save=(title,explanation,ops=[],expected=incoming)=>{const b=local(parts,p.wire);stages.push({title,explanation,ops,bloch:b,purity:purity(b),fidelity:overlap(parts,expected,p.n)});};
     save("Incoming state","Run the CUT from the all-zero register up to this checkpoint. The first read samples this incoming target state.");
-    const firstP=clamp((1-local(parts,p.wire)[2])/2);
     parts=measure(parts,p.wire,"first");save("Read 1: measure Z","Record 0 or 1 on the original monitored wire. The state shown averages over the recorded branches; it is not a single selected shot.");
     parts=reset(parts,p.wire,p.width);save("Reset the target","Reset only the measured target to 0. Do not reset or reprepare the other original program wires.");
     evolve(p.replay);save("Replay 1: rebuild from the CUT","Replay the candidate's causal-cone gates and angles. Non-target cone wires use fresh ancillas; they do not reuse the original program wires.",p.replay);
     const reconstructed=local(parts,p.wire);
     parts=parts.map(s=>({...s,v:applyMatrix(s.v,p.wire,p.basis.matrix)}));save("Rotate to the expected-state basis","Apply Uq dagger, derived from the reference target state. A matching target becomes 0. This unitary is not a replacement preparation.");
     parts=measure(parts,p.wire,"second");save("Read 2: measure Z after the rotation","Record the second bit. A 1 rejects the expected one-qubit pure state in this ideal model. This read tests the state after replay 1, not necessarily the incoming state.");
-    const joint=[0,0,0,0];for(const s of parts)joint[2*s.first+s.second]+=s.w;
+    const reads=readDistribution(parts,"first","second");
     for(const q of [p.wire,...p.scratch])parts=reset(parts,q,p.width);
     save("Reset target and replay ancillas","All replay ancillas are reset before reuse. The original non-target program wires are still left alone.");
     evolve(p.replay);save("Replay 2: rebuild again","Use exactly the same CUT cone and wire mapping. Only now is the program ready to continue.",p.replay);
     const restored=overlap(parts,incoming,p.n);
     evolve(candidate.ops.slice(p.stop));save("Continue the original program","Execute the remaining candidate gates on the original program wires. The replay ancillas are not used by the tail.",candidate.ops.slice(p.stop),whole);
-    return {plan:p,stages,joint,firstP,secondP:joint[1]+joint[3],expectedFirst:clamp((1-p.bloch[2])/2),reconstructed,
+    return {plan:p,stages,...reads,expectedFirst:clamp((1-p.bloch[2])/2),reconstructed,
       candidateCertificate:S.split(incoming,p.wire),candidatePurity:purity(K.bloch(incoming,p.wire)),restored,finalFidelity:overlap(parts,whole,p.n)};
   }
   function instrument(reference,candidate,settings){
@@ -112,11 +121,18 @@ const QMonLesson=(()=>{
     p.replay.forEach((op,i)=>gate(op,7,p.cone.indices[i]));
     candidate.ops.slice(p.stop).forEach((op,i)=>gate(op,8,p.stop+i));
     let parts=[{w:1,v:K.evolve(p.width,[])}];
-    const frames=[],save=()=>{const b=local(parts,p.wire);frames.push({bloch:b,purity:purity(b),reads:[0,1].map(bit=>parts.some(s=>s["ec"+bit]!==undefined)?parts.reduce((a,s)=>a+s.w*(s["ec"+bit]||0),0):null)});};save();
+    const frames=[],reads=[null,null];
+    const save=()=>{const b=local(parts,p.wire);frames.push({bloch:b,purity:purity(b),reads:[...reads]});};
+    save();
     for(const e of events){
       if(e.kind==="gate")parts=parts.map(s=>({...s,v:K.evolve(p.width,[e.op],s.v)}));
       else if(e.kind==="basis")parts=parts.map(s=>({...s,v:applyMatrix(s.v,p.wire,p.basis.matrix)}));
-      else if(e.kind==="measure")parts=measure(parts,p.wire,"ec"+e.bit);
+      else if(e.kind==="measure"){
+        parts=measure(parts,p.wire,"ec"+e.bit);
+        const {firstP,secondP}=readDistribution(parts,"ec0","ec1");
+        reads[0]=firstP;
+        if(e.bit===1)reads[1]=secondP;
+      }
       else parts=reset(parts,e.q[0],p.width);
       save();
     }
@@ -130,8 +146,8 @@ const QMonLesson=(()=>{
   }
   function sample(report,shots,rng=Math.random){
     if(!Number.isInteger(shots)||shots<1||shots>8192)throw Error("Use 1-8192 whole shots.");
-    const counts=[0,0,0,0],total=report.joint.reduce((a,b)=>a+b,0);
-    for(let s=0;s<shots;s++){let x=rng()*total,i=0;while(i<3&&x>=report.joint[i])x-=report.joint[i++];counts[i]++;}
+    const counts=[0,0,0,0],last=report.joint.findLastIndex(p=>p>0);
+    for(let s=0;s<shots;s++){let x=rng(),i=0;while(i<last&&x>=report.joint[i])x-=report.joint[i++];counts[i]++;}
     const first=counts[2]+counts[3],second=counts[1]+counts[3],pvalue=binomialPValue(first,shots,report.expectedFirst);
     return {shots,counts,first,second,pvalue,firstFlag:pvalue<.05,secondFlag:second>0};
   }
@@ -167,6 +183,7 @@ const QMonLesson=(()=>{
     ["Schmidt scan: find qubits separable from the rest.","Path trace: mark the earlier gates needed for reconstruction.","Instrument: add extra read bits, resets, helpers and replay gates.","Run: sample both read records and check whether the candidate was preserved."].forEach(x=>workflow.append(el("li",x)));intro.append(workflow);
     const build=section("01 / Design","Build the reference and the candidate"),presets=el("div",null,"sp-actions"),twins=el("div",null,"sp-builders"),hosts=[el("div"),el("div")];twins.append(...hosts);build.append(presets,twins);
     build.append(el("p","The left Reference feeds the live Schmidt scan and backward path below. The right Candidate (CUT) supplies every original and replayed gate, including its own angles. Add or remove gates in either circuit to update both. Replace a candidate gate with one using the same number of wires, or change its angle, without changing the reference. Reference edits restart the scan and clear the old checkpoint. After Reconstruct candidate, candidate-only edits automatically refresh a still-valid reconstruction and clear old shot results."));
+    build.append(el("p","Export QASM saves the current Candidate with final measurements only. The monitor's intermediate reads, resets and replays are not part of that file."));
     const selection=section("02 / Schmidt scan","Find all eligible monitoring points"),scanBox=el("div"),actions=el("div",null,"sp-actions qmon-reconstruct-actions"),replay=button("Reconstruct candidate",()=>showReplay()),selectionStatus=el("p",null,"sp-status");
     const copyCandidate=()=>pair.copyReference();
     const repair=button("Copy reference into candidate",copyCandidate);repair.hidden=true;
@@ -191,11 +208,12 @@ const QMonLesson=(()=>{
     const refs=section("05 / Implementation reference","Where this procedure comes from");
     refs.append(el("p","This teaching implementation scans every gate operand, then expands one selected monitor. It does not implement grouped monitors, resource-budget scheduling, noise experiments or published benchmarks."));
     for(const [label,url] of [["QMon paper: Mid-Circuit Measurement and Reset","https://arxiv.org/abs/2512.13422"],["Checkpoint selection: re-test after each gate (no permanent lock)","https://github.com/mooselab/quantum_monitoring/blob/main/src/fast_analysis.py"],["Direct singular-value separability test","https://github.com/mooselab/quantum_monitoring/blob/main/src/circuits_selection.py"],["Two-read checkpoint implementation","https://github.com/mooselab/quantum_monitoring/blob/main/src/rq3_two_read_checkpoint.py"]]){const a=el("a",label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";const p=el("p");p.append(a);refs.append(p);}
-    let pair,disposed=false,planReady=false,scanner,selectedRow=null;
+    let pair,disposed=false,planReady=false,scanner,selectedRow=null,summary="";
     const read=()=>({stop:record.stop,wire:record.wire});
     const get=()=>pair?pair.get():record.programs.map(copy);
     const fmt=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(7)).toString();
     function validateShots(){
+      summary="";
       out.replaceChildren(el("p","No result for these settings. Run the experiment above."));
       if(!planReady)return;
       const shots=Number(fields.shots.value);
@@ -204,6 +222,7 @@ const QMonLesson=(()=>{
       status.textContent=run.disabled?"Use 1-8192 whole shots.":"Ready. Editing either circuit invalidates earlier results.";
     }
     function invalidate(){
+      summary="";
       planReady=false;run.disabled=true;continuation.hidden=setup.hidden=result.hidden=true;out.replaceChildren();planBox.replaceChildren();diagramBox.replaceChildren();
     }
     function select(row){
@@ -243,7 +262,14 @@ const QMonLesson=(()=>{
         if(refresh&&!replay.disabled)showReplay({automatic:true});
       }
     }});
-    presets.append(button("Copy reference into candidate",copyCandidate),button("Path trace",()=>{scanner.restart();selection.scrollIntoView({behavior:"smooth",block:"start"});}));
+    presets.append(button("Copy reference into candidate",copyCandidate),button("Path trace",()=>{
+      if(selectedRow?.eligible&&!replay.disabled){
+        const point=scanBox.querySelector('[data-schmidt-checkpoint][aria-pressed="true"]');
+        (point||selection).scrollIntoView({behavior:"smooth",block:"center",inline:"nearest"});
+        return;
+      }
+      scanner.restart();selection.scrollIntoView({behavior:"smooth",block:"start"});
+    }));
     const examplesBox=el("details"),exampleButtons=el("div",null,"sp-actions");examplesBox.append(el("summary","Optional examples (replace both circuits)"),exampleButtons);build.append(examplesBox);
     for(const e of Object.values(examples).filter(e=>e!==examples.tracing))exampleButtons.append(button(e.label,()=>pair.set([{n:e.n,ops:e.reference},{n:e.n,ops:e.candidate}].map(copy))));
     // Shot edits must not rebuild earlier diagrams: their reflow can swallow the Run click on blur.
@@ -275,10 +301,11 @@ const QMonLesson=(()=>{
         const checks=compareAssertions(a,b,read(),s.shots),compare=el("section",null,"qmon-comparison");compare.dataset.qmonComparison="";
         compare.append(el("h3","QMon and assertions at the same checkpoint"),el("p","Same reference and Candidate (CUT), after G"+r.plan.stop+" on q"+r.plan.wire+", with "+s.shots+" fresh candidate executions per method. No flag in finite shots is not proof of correctness."));
         const names={statistical:"Statistical assertion",projection:"Projection assertion",ancilla:"Ancilla assertion"};
-        compare.append(table(["Method","Check scope","Observed result","Decision this run"],[
+        const comparisonRows=[
           ["QMon","Local QMon: q"+r.plan.wire+", two reads",s.first+" / "+s.shots+" ones in read 1; "+s.second+" / "+s.shots+" failures in read 2",s.firstFlag||s.secondFlag?"Flagged":"Not flagged"],
           ...checks.map(c=>[names[c.method],c.comparisonScope==="local-Z"?"Local Z distribution: q"+c.wire:"Whole register",c.counts[1]+" / "+s.shots+(c.method==="statistical"?" ones":" failures"),c.flagged?"Flagged":"Not flagged"])
-        ]));
+        ];
+        compare.append(table(["Method","Check scope","Observed result","Decision this run"],comparisonRows));
         details.append(el("h3","Separate executions, scopes and costs"),el("p","All methods use all-zero input. Assertions run separately from the unchecked candidate checkpoint: they do not reuse QMon's measurement records or its disturbed output. QMon reads q"+r.plan.wire+" twice in one instrumented execution; projection and ancilla assertions check the full reference pure state. Their scopes and costs are different."),
           el("p","Statistical assertion reference P(1) = "+fmt(checks[0].rates[0])+"; tolerance = "+fmt(checks[0].radius)+"."),
           table(["Method","Inserted unitary gates / extra qubits","Candidate fidelity (outcomes forgotten)"],[
@@ -288,11 +315,28 @@ const QMonLesson=(()=>{
           el("p","These counts are not a fair total-cost benchmark: they omit hardware decomposition, preparation, readout and reset costs. Each assertion also draws a separate reference sample, but its decision uses exact reference probabilities. Equal candidate shots do not mean equal resources or equal properties checked."),
           el("p","A statistical assertion flags when the observed fraction differs from the reference by more than sqrt(ln(40)/(2N)). Projection and ancilla assertions flag any failure. QMon read 1 uses its binomial test instead. These are different decision rules, not a guaranteed ranking of methods. No flag in finitely many shots is not proof of correctness."));
         const link=el("a","How each assertion works");link.href="#lab=assertions";details.append(link);out.replaceChildren(compare,preservation,details);
+        summary=[
+          "Shots per method: "+s.shots+". Replay source gates: "+r.plan.cone.indices.map(i=>"G"+(i+1)).join(", "),
+          "Read 1: reference P(1)="+fmt(r.expectedFirst)+", candidate P(1)="+fmt(r.firstP)+", p-value="+fmt(s.pvalue)+".",
+          "Read 2: candidate P(1)="+fmt(r.secondP)+". Candidate fidelity after replay 2: "+fmt(r.restored)+".",
+          ...comparisonRows.map(row=>row.join(" | "))
+        ].join("\n");
         status.textContent="Completed. Fresh QMon counts and three separately sampled assertion results are shown below.";
-      }catch(err){status.textContent=err.message;out.replaceChildren();}
+      }catch(err){summary="";status.textContent=err.message;out.replaceChildren();}
     };
+    function evidence(){
+      const describe=p=>p.n+" qubits; "+(p.ops.map((op,i)=>
+        "G"+(i+1)+" "+op.g.toUpperCase()+(op.a==null?"":"("+op.a+" rad)")+" "+op.q.map(q=>"q"+q).join(",")
+      ).join("; ")||"no gates");
+      const [a,b]=get();
+      return ["Reference: "+describe(a),"Candidate (CUT): "+describe(b),
+        selectedRow?"Checkpoint: after G"+record.stop+" on q"+record.wire+". "+(selectedRow.eligible?"Eligible.":"Not eligible."):"No checkpoint selected.",
+        summary||(planReady?"Reconstructed. No result for these settings.":"No reconstruction or results yet.")
+      ].join("\n");
+    }
     scan();
     const observer=new MutationObserver(()=>{if(page.parentElement!==root&&!disposed){disposed=true;scanner?.destroy();pair.destroy();observer.disconnect();}});observer.observe(root,{childList:true});
+    return {candidate:()=>get()[1],evidence};
   }
   return {cone,pathTrace,instrument,expectedBasis,applyMatrix,plan,simulate,sample,compareAssertions,binomialPValue,examples,render};
 })();

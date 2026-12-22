@@ -71,7 +71,7 @@ const NoisyState = (() => {
       actions.hidden = !remote;
       button.disabled = !remote || !!pending || !!result || n > 4 || offline;
       status.textContent = !remote ? "" : n > 4 ? "Comparison supports up to 4 logical qubits." :
-        offline ? "Start the local Moose Quantum server for an Aer comparison." : error ? "Comparison unavailable. " + error :
+        offline ? "Start the local QReve server for an Aer comparison." : error ? "Comparison unavailable. " + error :
         pending ? "Computing the logical density matrix..." : result ? "Comparison ready." :
         "Runs only when requested for this circuit prefix.";
       if (result) results(output, input, result);

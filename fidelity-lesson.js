@@ -2,6 +2,9 @@
 const FidelityLesson=(()=>{
   const isNode=typeof module!=="undefined"&&module.exports;
   const noiseEngine=()=>isNode?require("./noise-engine.js"):NoiseEngine;
+  // P(a) = exp(i a/2) RZ(a). Drop that global phase only for noise calculations, never for CP or the editor.
+  const noiseOp=op=>op.g==="p"&&op.q.length===1?{...op,g:"rz"}:op;
+  const noiseProgram=program=>({...program,ops:program.ops.map(noiseOp)});
   const number=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(8)).toString();
   const word=(i,n)=>i.toString(2).padStart(n,"0").split("").reverse().join("");
   function calculationCode(p,counts,shots){
@@ -22,8 +25,8 @@ const q = counts.map(c => c / ${shots});
 console.log(distributionFidelity(p, q));`;
   }
   function calculate(program,noise,{shots=1000,basis="Z",rng=Math.random}={}){
-    const E=noiseEngine(),report=E.runDistribution(program,noise,{shots,basis,zne:false,pec:false,rng});
-    const state=E.evaluate(program,noise),p=report.idealProbabilities,q=report.raw.frequencies;
+    const E=noiseEngine(),circuit=noiseProgram(program),report=E.runDistribution(circuit,noise,{shots,basis,zne:false,pec:false,rng});
+    const state=E.evaluate(circuit,noise),p=report.idealProbabilities,q=report.raw.frequencies;
     const terms=p.map((x,i)=>({index:i,p:x,count:report.raw.counts[i],q:q[i],root:Math.sqrt(x*q[i])}));
     return {report,state,terms,sum:terms.reduce((s,t)=>s+t.root,0),
       exactF:E.hellingerFidelity(p,report.raw.exact),sampledPairF:E.hellingerFidelity(report.ideal.frequencies,q)};
@@ -31,11 +34,11 @@ console.log(distributionFidelity(p, q));`;
   const defaultProgram={n:2,ops:[{g:"ry",q:[0],a:.9},{g:"ry",q:[1],a:.4},{g:"cx",q:[0,1]},{g:"rz",q:[1],a:.7}]};
   function timingCode(program,noise,basis,shots){
     return `// Run in this page's developer console: Ket and NoiseEngine are loaded.
-const program = ${JSON.stringify(program)};
+const program = ${JSON.stringify(noiseProgram(program))};
 const noise = ${JSON.stringify(noise)};
 const basis = ${JSON.stringify(basis)}, shots = ${shots};
 function execute(noisy) {
-  // distribution includes channel propagation and the ideal basis-analysis gates.
+  // Readout-only noise applies detector flips to ideal basis probabilities.
   const p = NoiseEngine.distribution(program, noisy ? noise : {...noise, p:0, time:0}, basis).probabilities;
   return Ket.sample(p, shots);
 }
@@ -83,11 +86,13 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     const result=section("05 / Execute and inspect","Your distributions and worked calculation"),chart=el("div"),calculation=el("div",null,"fl-result"),states=el("div");
     result.append(chart,calculation,states);
     const timing=section("06 / Running time","Time this same circuit, not a fixed example"),timingBody=el("div"),timingStatus=el("p");timingStatus.setAttribute("role","status");
-    timing.append(el("p","The button below measures seven fresh executions per environment after three warm-ups. One execution includes circuit compilation, density-matrix propagation, basis probabilities, and the requested shots. Both sides use the same density-matrix code path. It excludes rendering and is not QPU running time."),timingBody,timingStatus);
+    timing.append(el("p","After three warm-ups, the benchmark measures seven executions per environment. The timer includes browser-side circuit preparation, probability calculation and sampling. It excludes rendering, backend transpilation, queueing and QPU execution."),
+      el("p","For gate noise, the simulator propagates a density matrix. For readout-only noise, it applies detector flips to the ideal probabilities instead."),timingBody,timingStatus);
     const timeButton=button("Benchmark this circuit",async()=>{
       const stamp=token;timeButton.disabled=true;timingStatus.textContent="Warming up, then measuring seven runs per environment...";
       try{readSettings();await new Promise(resolve=>setTimeout(resolve,25));if(disposed||stamp!==token)return;
-        const execute=k=>Ket.sample(NoiseEngine.distribution(saved.program,k?saved.noise:{...saved.noise,p:0,time:0},saved.basis).probabilities,saved.shots);
+        const circuit=noiseProgram(saved.program);
+        const execute=k=>Ket.sample(NoiseEngine.distribution(circuit,k?saved.noise:{...saved.noise,p:0,time:0},saved.basis).probabilities,saved.shots);
         const r=SoftwarePractice.timeBatches(execute,1),resolution=SoftwarePractice.timerStep(),ms=x=>SoftwarePractice.timeText(x,resolution);
         timingBody.replaceChildren(table(["Run","Ideal ms","Noisy ms"],r.times[0].map((x,i)=>[i+1,ms(x),ms(r.times[1][i])])),
           el("pre","Ideal median = "+ms(r.medians[0])+" ms\nNoisy median = "+ms(r.medians[1])+" ms\nSeven values sorted; the median is the fourth value.\nTimer step observed: "+(resolution?ms(resolution)+" ms":"unresolved")+". Zero means below timer resolution, not zero work."));
@@ -102,7 +107,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     const links=el("div",null,"fl-next");next.append(links);
     const debugging=el("a","Find where a program diverges → Debugging");debugging.href="#lab=debugging";links.append(debugging);
     links.append(button("Take this circuit to quantum noise",()=>{
-      try{readSettings();NoiseStudio.state.update("noise-compare",{program:saved.program,noise:saved.noise,shots:saved.shots,basis:saved.basis,wire:0});location.hash="lab=noise-compare";}
+      try{readSettings();NoiseStudio.state.update("noise-compare",{program:noiseProgram(saved.program),noise:saved.noise,shots:saved.shots,basis:saved.basis,wire:0});location.hash="lab=noise-compare";}
       catch(e){status.textContent=e.message;}
     }));
     next.append(el("p","The transfer button explicitly replaces the noise module's shared experiment with this circuit and noise model. From Compare executions, ZNE and QPD / PEC can use that same experiment. Mitigation reduces bias in estimates; it does not repair the already measured quantum state."));
@@ -130,7 +135,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       delete worked.dataset.selectedGate;delete worked.dataset.gateStateFidelity;
       if(!selection?.step){workedBody.append(el("p","No gate is selected yet. Choose gate 1 (or Next frame) to see its matrix and numerical calculation. At step 0 all amplitudes except the all-zero amplitude are zero; no noise channel has been applied."));return;}
       try{
-        const s=selection,op=s.sequence[s.step-1],r=NoiseEngine.gateCalculation(s.beforeProgram,s.selectedOps,saved.noise),complex=(re,im)=>Ket.format.complex(re,im);
+        const s=selection,op=s.sequence[s.step-1],r=NoiseEngine.gateCalculation(noiseProgram(s.beforeProgram),s.selectedOps.map(noiseOp),saved.noise),complex=(re,im)=>Ket.format.complex(re,im);
         workedBody.append(el("h3","Gate "+s.step+": "+op.name.toUpperCase()+" on "+op.q.map(q=>"q"+q).join(", ")+(op.a==null?"":"; angle = "+number(op.a)+" rad")),
           el("p","1. Apply the selected gate to the ideal input state. The gate inspector beside the circuit shows its local matrix and parameter. Below, the amplitudes refer to the entire register."),
           formula(String.raw`|\psi_{k}\rangle=U_k|\psi_{k-1}\rangle`),StateLessons.stateDisplay(r.idealBefore,r.n),el("p","After this gate:"),StateLessons.stateDisplay(r.idealAfter,r.n),

@@ -61,14 +61,14 @@ const AlgorithmLessons = (() => {
       fixed:"Prepare equal input amplitudes and a |−⟩ oracle target so table entries become relative signs."},
     bv:{
       intro:"A checker returns the parity of a secret subset of input bits. Each individual answer is one bit, but the signs of a superposition can encode which switches the checker used.",
-      task:"Choose a register width and one mask bit per wire. Try a mask with leading zeros as well as the all-zero mask. Then switch the oracle style and compare the two circuits.",
+      task:"Choose a register width and one mask bit per wire. Try a mask with leading zeros as well as the all-zero mask. With up to 9 inputs, switch the oracle style and compare the circuits.",
       read:"Read the input register left to right: q0, q1, ... . An ideal final shot reproduces the mask exactly; a kickback target is never read.",
-      fixed:"Two equivalent oracles: phase gates (one Z per mask bit, no extra wire), or CNOTs onto a |−⟩ target wire, which kick the same signs back onto the inputs."},
+      fixed:"Each 1 in the mask selects one input. Use a Z on each selected input, or a CNOT from each to a shared |−⟩ target for the same signs. The extra target limits kickback to 9 inputs."},
     grover:{
-      intro:"One locker has the right combination. The checker can mark its amplitude with a minus sign, but that sign alone does not make the locker any more likely to be sampled.",
-      task:"Choose the number of address bits, the marked address, and how many rounds of phase inversion and inversion about the mean to try. Compare a good stopping point with one round too many.",
-      read:"Watch the signed amplitude bars and their mean after each stage, then the marked string's probability. The bars appear only when the whole circuit, work wires included, has at most 16 basis states (bit strings), that is with 2 or 3 address bits; from 4 address bits on, the work wires make it larger. Measure only the address; any work wires return to zero after each reflection.",
-      fixed:"Start uniformly over all addresses. For one marked string among N, a rough guide is about (π/4)·√N rounds. The best count is the integer nearest π/(4θ) − 1/2, where sin θ = √(M/N) for M marked strings. That is 2 rounds for one item among 8, where a third round would lower success to 33%. Above three address bits, each additional bit needs one clean work wire."},
+      intro:"One or more lockers hold a prize. The checker marks each winning address with a minus sign, but that sign alone does not make it any more likely to be sampled.",
+      task:"Choose the address width and the targets. Compare the uniform baseline (0 rounds) with Auto, then try more rounds. Each round applies phase inversion followed by inversion about the mean.",
+      read:"The metric adds the probabilities of all marked addresses. Compare it with the signed amplitude bars and their mean. The bars appear only when the whole circuit, work wires included, has at most 16 basis states (bit strings), that is with 2 or 3 address bits; from 4 address bits on, the work wires make it larger. Measure only the address; any work wires return to zero after each reflection.",
+      fixed:"For one marked string among N, a rough guide is about (π/4)·√N rounds. To stop near the first success-probability peak, Auto chooses the integer nearest π/(4θ) − 1/2, where sin θ = √(M/N) for M marked strings. A later peak can be higher: for one target among 8, Auto gives about 94.53% after 2 rounds, versus 99.98% after 6. Above three address bits, each additional bit needs one clean work wire."},
     simon:{
       intro:"A label printer gives each label to two addresses. Every pair differs by the same hidden XOR mask. Instead of measuring a pair, the circuit samples linear clues about that mask.",
       task:"Choose a nonzero period that fits the input width. Collect independent rows y and solve their binary parity equations for the period.",
@@ -282,12 +282,12 @@ const AlgorithmLessons = (() => {
       key:"bv", module:moduleName, title:"Bernstein-Vazirani: recover a parity mask", short:"Bernstein-Vazirani",
       n:n+Number(kick), ops, stages, readout, at:ops.length, question:"A classical parity query returns just one bit. Which property lets one quantum query reveal the entire mask?",
       answer:`The oracle sign factors into one sign per selected input bit. The final Hadamards decode these relative phases as ${secret}, including any leading zeros.` +
-        (kick ? " This is phase kickback applied once per mask bit." : " The kickback oracle (CNOTs onto a |−⟩ target) writes exactly the same signs."),
+        (kick ? " Each 1 in the mask selects a CNOT for phase kickback." : " The kickback oracle (CNOTs onto a |−⟩ target) writes exactly the same signs."),
       source:`${notes}, sec. 2.4.2, p. 19 (PDF 31); phase-query convention on p. 18 (PDF 30). Kickback form: LOG 8490 Lecture 3, ${deutschDeck}.`,
       input:{kind:"bits", label:"Secret mask", value:secret, hint:"Enter 1 to 10 bits. Leading zeros count."}, configure:value => bv(value),
       metric:probability(n, mask, `P(${secret})`)
     }, [widthField(n,1,10),textField("secret","Parity mask",secret,"Exactly one bit per input wire, left to right: q0, q1, ... ."),
-      select("style","Oracle style",style,oracleStyles,"phase: one Z per mask bit. kickback: CNOTs onto a |−⟩ target wire.")],
+      select("style","Oracle style",style,oracleStyles,"For each 1 in the mask, phase uses a Z and kickback uses a CNOT onto a |−⟩ target.")],
     v => bv(exactWord(v.secret,bounded(v.width,1,10),"Parity mask"),v.style));
   }
 
@@ -304,6 +304,12 @@ const AlgorithmLessons = (() => {
     const ladder = wires(scratch).map(k => [k===0 ? 0 : width+k-1,k+1,width+k]);
     const theta = Math.asin(Math.sqrt(M / N)), rounds = roundChoice === "auto" ?
       Math.round(Math.PI / (4 * theta) - 0.5) : bounded(roundChoice,0,8);
+    function successText(r) {
+      const p = Math.sin((2 * r + 1) * theta) ** 2;
+      if (p === 1) return "100%";
+      const percent = Number((100 * p).toPrecision(4));
+      return percent === 100 ? "over 99.99%" : "about " + percent + "%";
+    }
     const names = words.join(" and "), plural = M > 1;
     // The signed bars are drawn only when all wires together have at most 16 basis states.
     const drawn = 2 ** n <= 16;
@@ -338,14 +344,14 @@ const AlgorithmLessons = (() => {
         others && drawn ? ` On the bars, every other bar changes sign instead, and ${names} ${plural ? "keep their signs" : "keeps its sign"}. That is the same state: to keep their mean at or above zero, the bars change the sign of every amplitude at once, which changes no measurement.` : "";
       stage(`Phase inversion ${r}`, `The oracle flips the sign of ${plural ? "the amplitudes of" : "the amplitude of"} ${names}${r === 1 ? " and lowers the mean" : ""}.${seen} Compare the probabilities with the preceding stage: none change.`);
       layer("h", readout); mark(0); layer("h", readout);
-      const percent = (100 * Math.sin((2 * r + 1) * theta) ** 2).toFixed(2);
-      stage(`Inversion about the mean ${r}`, `Every amplitude is reflected about the mean (this circuit does it up to a global sign). P(${plural ? "a marked string" : names}) becomes ${percent}%.`);
+      stage(`Inversion about the mean ${r}`, `Every amplitude is reflected about the mean (this circuit does it up to a global sign). P(${plural ? "any marked string" : names}) becomes ${successText(r)}.`);
     }
     const label = plural ? "P(" + words.join(" or ") + ")" : `P(${words[0]})`;
     return designed({
       key:"grover", module:moduleName, title:plural ? "Grover: amplify several marked strings" : "Grover: amplify a marked string", short:"Grover search",
-      n, ops, stages, readout, at:(stages[1] || stages[0]).step, question:rounds ? "After the first phase inversion, can a computational-basis measurement already identify the marked string?" : "Without an oracle call, is any address favored?",
-      answer:rounds ? `No. Phase inversion changes a relative phase; inversion about the mean turns it into a probability difference. Compare ${label} before and after. This search stops after ${rounds} oracle call${rounds === 1 ? "" : "s"}; more rounds can reduce success.` : `No. All addresses have probability 1/${N}.`,
+      n, ops, stages, readout, at:(stages[1] || stages[0]).step, question:rounds ? "Does the first phase inversion alone make a marked address more likely to be measured?" : "Without an oracle call, is any address favored?",
+      answer:rounds ? `No. Phase inversion changes a relative phase; inversion about the mean turns it into a probability difference. After ${amount(rounds,"round")}, the ideal ${label} is ${successText(rounds)}. More rounds can reduce success.` :
+        `No. All addresses have probability 1/${N}.` + (plural ? ` Together, the marked addresses have probability ${M}/${N}.` : ""),
       source:`LOG 8490 Lecture 4, Grover's Search Algorithm; ${notes}, sec. 7.2, pp. 53-56 (PDF 65-68).`,
       input:{kind:"bits", label:"Marked string", value:target, hint:"Enter 2 to 6 address bits. Six-bit search uses three clean work wires."},
       configure:grover, metric:p => {

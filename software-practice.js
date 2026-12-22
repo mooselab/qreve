@@ -196,8 +196,9 @@ const SoftwarePractice = (() => {
   }
   function testVerdict(rows,criterion="distribution"){
     if(!["distribution","state"].includes(criterion))throw Error("Choose final distribution or full state.");
-    const failed=rows.map(r=>criterion==="state"?1-r.f>epsilon:r.tv>epsilon);
-    return {criterion,failed,count:failed.filter(Boolean).length,detected:failed.some(Boolean)};
+    const errors=rows.map(r=>criterion==="state"?1-r.f:r.tv);
+    const failed=errors.map(error=>error>epsilon);
+    return {criterion,errors,failed,count:failed.filter(Boolean).length,detected:failed.some(Boolean)};
   }
   // Flip the flag iff the decoded word is nonzero. Clean scratch wires
   // compute a multi-control AND and are uncomputed before restoring the data.
@@ -254,6 +255,15 @@ const SoftwarePractice = (() => {
     for(let t=0;t<trials;t++)if(halfL1(sampleHistogram(p,shots,random).map(c=>c/shots),reference)>radius)flagged++;
     return flagged/trials;
   }
+  // A sample can only contain outcomes in the candidate's support. TVD is at least
+  // the reference mass outside it, and largest when all shots give its rarest word.
+  // Use these bounds, not a rounded or Monte Carlo flag rate, to claim certainty.
+  function gapBounds(reference,candidate,observedGap){
+    const possible=reference.filter((_,i)=>candidate[i]>0);
+    // With just one possible histogram, reuse the actual comparison down to its last bit.
+    if(possible.length===1)return {min:observedGap,max:observedGap};
+    return {min:clamp(1-possible.reduce((s,p)=>s+p,0)),max:clamp(1-Math.min(...possible))};
+  }
   /* scope: a statistical check reads one wire ("wire") or every data wire ("register").
      Besides the sampled evidence, the result says what a simulator can know and hardware
      cannot: whether the two states really differ (differs), whether this check could see
@@ -297,9 +307,9 @@ const SoftwarePractice = (() => {
     }));
     // One planned comparison with a false-alarm bound of 5%. For two outcomes this is
     // sqrt(ln 40 / 2N); for K outcomes the union bound over outcome subsets gives ln((2^K-2) 20).
-    const K=joint?1<<n:2,radius=Math.sqrt(Math.log((2**K-2)*20)/(2*shots));
-    const observedGap=joint?halfL1(bins[1].map(c=>c/shots),dists[0]):null;
-    const flagged=joint?observedGap>radius:stat?Math.abs(counts[1]/shots-rates[0])>radius:counts[1]>0;
+    const radius=toleranceFor(n,shots,joint);
+    const observedGap=joint?halfL1(bins[1].map(c=>c/shots),dists[0]):stat?Math.abs(counts[1]/shots-rates[0]):null;
+    const flagged=stat?observedGap>radius:counts[1]>0;
     const measure=flag?"Measure flag q"+n+": 1 rejects.":joint?"Measure every data wire in "+basis+"; compare the whole distribution with the reference.":
       stat?"Measure q"+wire+" in "+basis+"; count ones.":
       property==="target"?"Measure all data wires in Z: any nonzero word rejects.":"Measure decoded q"+wire+" in Z: 1 rejects.";
@@ -308,9 +318,11 @@ const SoftwarePractice = (() => {
     const decoded=stat?null:initialStates.map(v=>snapshot(sim.evolve(n,blocks[0].ops,v),n,wire));
     const f=fidelity(...initialStates),differs=1-f>epsilon;
     const visible=joint?exactGap>epsilon:stat?Math.abs(rates[1]-rates[0])>epsilon:rates[1]>epsilon;
-    const detectProb=joint?simulatedFlagRate(dists[1],dists[0],shots,radius):stat?binomialOutside(shots,rates[1],rates[0],radius):1-(1-rates[1])**shots;
+    const bounds=stat?gapBounds(...(joint?dists:rates.map(p=>[1-p,p])),observedGap):null;
+    const blocked=stat&&bounds.max<=radius,guaranteed=stat&&bounds.min>radius;
+    const detectProb=blocked?0:guaranteed?1:joint?simulatedFlagRate(dists[1],dists[0],shots,radius):stat?binomialOutside(shots,rates[1],rates[0],radius):1-(1-rates[1])**shots;
     const falseAlarm=joint?simulatedFlagRate(dists[0],dists[0],shots,radius):stat?binomialOutside(shots,rates[0],rates[0],radius):1-(1-rates[0])**shots;
-    const outcome=flagged?(visible?"detected":"false-alarm"):!differs?"consistent":visible?"missed-sampling":"blind";
+    const outcome=flagged?(visible?"detected":"false-alarm"):!differs?"consistent":!visible?"blind":blocked?"missed-threshold":"missed-sampling";
     // The three statistical assertion types of Huang and Martonosi, read off the reference.
     // A projection or flag on one decoded wire of a wider register checks less than the whole state.
     let kind=property==="wire"&&n>1?"wire":"state";
@@ -321,7 +333,7 @@ const SoftwarePractice = (() => {
       kind=support===1?"classical":joint&&!independent?"entanglement":ref.every(x=>Math.abs(x-1/ref.length)<1e-9)?"superposition":"distribution";
     }
     return {method,property,scope:joint?"register":"wire",joint,kind,wire,basis,n,at,shots,width,prefixes,blocks,gates,measure,rates,counts,outcomes,decoded,radius,flagged,flagStages:flag?.stages??[],
-      retained:retainedBoth[1],retainedBoth,reference:dists[0],exactGap,observedGap,differs,visible,detectProb,falseAlarm,estimateRuns:joint?estimateRuns(shots):null,outcome,
+      retained:retainedBoth[1],retainedBoth,reference:dists[0],exactGap,observedGap,differs,visible,bounds,blocked,guaranteed,detectProb,falseAlarm,estimateRuns:joint?estimateRuns(shots):null,outcome,
       states:initialStates.map(v=>snapshot(v,n,wire)),f,
       step(j){const v=replay(1,j);return {...snapshot(v,width,wire),flag:flag?one(v,n):null};}};
   }
@@ -362,7 +374,7 @@ const SoftwarePractice = (() => {
       const r=checkPrograms(a,b,{method,scope,property:"target",input,stop,wire,basis,shots},steadyRandom(7));
       return {method,scope:r.scope,reads:r.joint?a.n+" data bit"+(a.n===1?"":"s")+" in "+basis:method==="statistical"?"q"+wire+" in "+basis:
           method==="projection"?a.n+" decoded bit"+(a.n===1?"":"s"):"1 flag bit",
-        differs:r.differs,visible:r.visible,detectProb:r.detectProb,falseAlarm:r.falseAlarm,estimateRuns:r.estimateRuns,retainedBoth:r.retainedBoth,gates:r.gates.length,extraWires:r.width-a.n};
+        differs:r.differs,visible:r.visible,blocked:r.blocked,guaranteed:r.guaranteed,detectProb:r.detectProb,falseAlarm:r.falseAlarm,estimateRuns:r.estimateRuns,retainedBoth:r.retainedBoth,gates:r.gates.length,extraWires:r.width-a.n};
     });
   }
   function timeBatches(run,batch,now=()=>performance.now()){
@@ -426,7 +438,15 @@ const SoftwarePractice = (() => {
     return {shots,batch,wire,n:a.n,f:overlap.value,overlap,step:timerStep(now),states:last.map(s=>snapshot(s.v,a.n,wire)),
       sides:plans.map((ops,k)=>({...costs(a.n,ops),ms:medians[k],ones:last[k].ones,times:times[k],durations:durations[k]}))};
   }
-  const fmt=v=>Number(v.toFixed(5)).toString();
+  function fmt(v){
+    // Keep small signals visible, including which side of the roundoff cutoff they fall on.
+    if(Math.abs(v)<1e-4){
+      const short=Number(v.toPrecision(6));
+      return String(short===epsilon?v:short);
+    }
+    if(v>0.9999&&v<1)return String(v);
+    return String(Number(v.toFixed(5)));
+  }
   function el(tag,text,cls) {
     const n=document.createElement(tag);
     if(text!==undefined)n.textContent=text;
@@ -519,7 +539,7 @@ const SoftwarePractice = (() => {
         ["Measure","Read the chosen wire, or every wire, in the chosen basis and record the bits. Unless the outcome was certain, this copy is now changed."],
         ["Repeat and compare","Do this for N shots. Compare the fraction of ones, or the whole histogram, with the reference value; flag a gap above the tolerance."]],
       sketch:"Sketch: the program runs to the checkpoint, one wire is measured, and the counts of many shots are compared with the expected counts.",
-      catches:"Any bug that changes the measured probabilities, such as a bit flip.",
+      catches:"A change in the measured probabilities, such as a bit flip, if the sampled gap exceeds the tolerance. Too few shots can make that impossible.",
       misses:"Any bug that leaves these probabilities unchanged: a sign (phase) error read in the wrong basis, or a lost correlation when one wire is read alone. More shots do not help.",
       cost:"N fresh runs and no extra qubit. A reading in Z needs no extra gate; a reading in X adds one H gate on each read wire just before the measurement.",
       after:"Reading changes nothing only when its outcome is certain (for example a wire that is surely 0). Otherwise the reading changes the state: the check must be the last step of each run, or run on separate copies.",
@@ -579,7 +599,7 @@ const SoftwarePractice = (() => {
       ["Choose the tests","Fix the input list and the comparison rule. By default we compare final measurement distributions, not intermediate states."],
       ["Read the verdict","At least one failed test kills the mutant. If every chosen test passes, it survives these tests; this does not establish equivalence."]],
     debugging:["Trace a difference",
-      ["Align the runs","Start with the same input. The paired editors keep gate slots and ordered operand wires aligned; compare after the same number of gates."],
+      ["Align the runs","Finish preparing the same input on both sides. That is step 0. Compare after each program gate, without counting preparation gates."],
       ["Use two views","Fidelity compares whole states and ignores global phase. A histogram compares outcomes in one basis."],
       ["Find the first split","Step to the first state difference. Does the histogram change there, later, or never?"]],
     testing:["Build an input suite",
@@ -638,7 +658,7 @@ const SoftwarePractice = (() => {
         mathParagraph(String.raw`\(K=2^n\) is the number of possible bit strings, not the number \(n\) of qubits. For two wires \(K=4\); with \(N=256\) and \(\alpha=0.05\), \(\varepsilon_K\approx0.1049\). TVD and its threshold use a 0–1 distance scale. This multinomial bound checks all outcomes together; it is not a separate 5% test for every bar.`,""));
       grid.append(single,whole);box.append(grid);
       const radius=valid?toleranceFor(n,shots,joint):null;
-      box.append(el("p",valid?"Current settings: "+shots+" shots; "+(joint?"all "+n+" wires, K = "+(2**n)+". Flag if TVD > "+fmt(radius):"one wire. Flag if the absolute probability difference > "+fmt(radius)+" ("+points(radius)+" percentage points)")+".":"Enter a whole number of shots from 1 to 8192 to calculate the current threshold.","sp-rule-live"));
+      box.append(el("p",valid?"Current settings: "+plural(shots,"shot")+"; "+(joint?"all "+n+" wires, K = "+(2**n)+". Flag if TVD > "+fmt(radius):"one wire. Flag if the absolute probability difference > "+fmt(radius)+" ("+points(radius)+" percentage points)")+".":"Enter a whole number of shots from 1 to 8192 to calculate the current threshold.","sp-rule-live"));
       if(valid&&radius>=1)box.append(el("p","This shot budget gives a threshold of at least 1, so this check cannot flag any distribution. Increase the number of shots or check fewer wires.","sp-note"));
       box.append(el("p","Assumptions: independent, identically prepared shots and an exact reference distribution. If the measured distribution really matches, this one prespecified test has a false-alarm probability of at most 5%. This is not a 95% probability that a passing program is correct, nor a guarantee over many repeated tests. Four times as many shots halves the tolerance; it cannot reveal a phase error invisible in the chosen basis.","sp-note"));
     }else{
@@ -858,7 +878,9 @@ const SoftwarePractice = (() => {
     box.append(player,readout);return box;
   }
   const gateText=op=>op?prettyOp(op):"hold";
-  const percent=p=>Number((100*p).toFixed(2))+"%";
+  const points=v=>v>0&&v<1e-4?Number((100*v).toPrecision(6)):
+    v>.9999&&v<1-1e-14?100*v:Number((100*v).toFixed(2));
+  const percent=p=>points(p)+"%";
   function stepList(steps){
     const list=el("ol");
     for(const [verb,...lines] of steps){
@@ -917,20 +939,47 @@ const SoftwarePractice = (() => {
   const verdicts={
     detected:["Detected","The states differ and the check flagged the candidate."],
     blind:["Missed: blind spot","The states differ, but this readout cannot tell them apart."],
-    "missed-sampling":["Missed: too few shots","The states differ and the check could see it, but not in this run."],
+    "missed-threshold":["Missed: unreachable threshold","No sample from this candidate can exceed the tolerance with this shot budget."],
+    "missed-sampling":["Missed in this sample","The states differ, but this run did not flag the candidate."],
     "false-alarm":["False alarm","The check flagged a candidate that its readout cannot distinguish from the reference."],
     consistent:["Consistent","Same state, no flag. Evidence for this input, not a proof."]
   };
-  const points=v=>Number((100*v).toFixed(2));
+  // A rounded percentage point or probability must not reverse the strict comparison.
+  function closeThreshold(r){
+    return r?.method==="statistical"&&[r.observedGap,r.bounds.min,r.bounds.max].some(x=>Math.abs(x-r.radius)<1e-4);
+  }
+  function flagRate(r){
+    if(r.blocked)return "0% (threshold unreachable)";
+    if(r.guaranteed)return "100% (guaranteed for this input)";
+    if(r.estimateRuns)return percent(r.detectProb)+" of "+r.estimateRuns+" simulated runs";
+    if(r.method!=="statistical"&&(r.detectProb===0||r.detectProb===1))return percent(r.detectProb)+" of runs";
+    // Even a binomial tail can round to 0 or 1.
+    return (r.detectProb===0?"<0.01%":r.detectProb>.99995?">99.99%":percent(r.detectProb))+" of runs";
+  }
+  function powerNote(r){
+    const budget="With "+plural(r.shots,"shot")+", ",num=closeThreshold(r)?String:fmt;
+    if(r.blocked){
+      const limit=r.radius>=1?"no probability gap can exceed 1":"this candidate's gap is at most "+num(r.bounds.max);
+      return budget+limit+". The rule requires a gap strictly above "+num(r.radius)+", so the flag probability is 0%.";
+    }
+    if(r.guaranteed){
+      const limit=r.bounds.min===r.bounds.max?"always ":"at least ";
+      return budget+"the gap is "+limit+num(r.bounds.min)+", above "+num(r.radius)+". Detection is guaranteed (100%) for this input and readout. Other settings can give different results.";
+    }
+    return budget+"this check flags this candidate in "+flagRate(r)+".";
+  }
   function assertionView(out,r,guess=""){
     const stat=r.method==="statistical",flag=r.method==="ancilla",full=r.property==="target",joint=r.joint;
-    const obs=r.counts[1]/r.shots,gap=Math.abs(obs-r.rates[0]),decision=el("div",undefined,"sp-check-verdict"+(r.flagged?" sp-check-reject":""));
+    const obs=r.counts[1]/r.shots,decision=el("div",undefined,"sp-check-verdict"+(r.flagged?" sp-check-reject":""));
+    const close=closeThreshold(r),num=close?String:fmt,pp=close?v=>100*v:points;
     decision.dataset.decision=r.flagged?"flagged":"not-flagged";decision.dataset.outcome=r.outcome;
     decision.append(el("small",checks[r.method].name+" · What the results mean"),el("h4",r.flagged?"Flagged":"Not flagged"));
     if(joint){
-      decision.append(el("p","Over "+plural(r.shots,"shot")+", the candidate's recorded words differ from the reference distribution by a total variation distance of "+fmt(r.observedGap)+", "+(r.flagged?"above":"within")+" the tolerance of "+fmt(r.radius)+" for "+(1<<r.n)+" possible words."));
+      decision.append(el("p","Over "+plural(r.shots,"shot")+", the candidate's recorded words differ from the reference distribution by a total variation distance of "+num(r.observedGap)+", "+(r.flagged?"above":"within")+" the tolerance of "+num(r.radius)+" for "+(1<<r.n)+" possible words."));
     }else if(stat){
-      decision.append(el("p","In the candidate, q"+r.wire+" read 1 in "+r.counts[1]+" of "+plural(r.shots,"shot")+" ("+percent(obs)+"). The reference predicts "+percent(r.rates[0])+". The gap is "+plural(points(gap),"percentage point")+", "+(r.flagged?"above":"within")+" the tolerance of "+points(r.radius)+" percentage points (probability difference "+fmt(r.radius)+")."));
+      const gap=close?num(r.observedGap):plural(pp(r.observedGap),"percentage point");
+      const tolerance=close?num(r.radius):pp(r.radius)+" percentage points (probability difference "+num(r.radius)+")";
+      decision.append(el("p","In the candidate, q"+r.wire+" read 1 in "+r.counts[1]+" of "+plural(r.shots,"shot")+" ("+pp(obs)+"%). The reference predicts "+pp(r.rates[0])+"%. The gap is "+gap+", "+(r.flagged?"above":"within")+" the tolerance of "+tolerance+"."));
     }else{
       decision.append(el("p","Successful shots: "+(r.shots-r.counts[1])+" / "+r.shots+". "+plural(r.counts[1],"candidate shot")+" ("+percent(obs)+") "+(flag?"raised flag 1":"failed the decoded-zero check")+". One failure is enough to flag this run."));
     }
@@ -941,9 +990,6 @@ const SoftwarePractice = (() => {
     // Three questions every assertion must answer, always visible.
     const three=el("div",undefined,"sp-three");three.append(el("h4","Three questions to ask of every check"));
     const card=(title,...lines)=>{const d=el("section");d.append(el("h5",title),...lines.map(text=>el("p",text)));three.append(d);return d;};
-    const chance=p=>p>.9995?"practically every run":p<.0005?"practically no run":"about "+percent(p)+" of runs";
-    // The all-wires rates are shares of simulated experiments; say so instead of rounding them to a certainty.
-    const rate=p=>joint?percent(p)+" of "+r.estimateRuns+" simulated runs":chance(p);
     // Equal odds also come from a mixed wire, such as one half of a Bell pair. The programs are pure,
     // so a wire whose arrow is shorter than 1 is entangled with the rest of the register.
     const arrow=Math.hypot(...r.states[0].bloch);
@@ -952,27 +998,28 @@ const SoftwarePractice = (() => {
       (arrow<1e-9?"maximally mixed: it reads 50/50 in every basis, and its arrow on the sphere has length 0":"partly mixed: its arrow on the sphere has length "+fmt(arrow)+", not 1")+
       ". Such a mixed wire gives the same counts.":"";
     card("1 · Which condition was checked?",kinds[r.kind]+mixed,
-      joint?"Rule: flag if the distance between the recorded distribution and the reference distribution exceeds "+fmt(r.radius)+" ("+plural(r.shots,"shot")+", "+(1<<r.n)+" possible words).":
-      stat?"Rule: flag if |fraction of ones − "+percent(r.rates[0])+"| exceeds "+points(r.radius)+" percentage points (probability difference "+fmt(r.radius)+"). The "+percent(r.rates[0])+" comes from the exact reference.":
+      joint?"Rule: flag if the distance between the recorded distribution and the reference distribution exceeds "+num(r.radius)+" ("+plural(r.shots,"shot")+", "+(1<<r.n)+" possible words).":
+      stat?"Rule: flag if |fraction of ones − "+pp(r.rates[0])+"%| exceeds "+pp(r.radius)+" percentage points (probability difference "+num(r.radius)+"). The "+pp(r.rates[0])+"% comes from the exact reference.":
       full?(flag?"Rule: undo the reference preparation, set the spare flag to 1 unless the decoded word is all zeros, restore the data, read only the flag. Flag 0 passes.":
         "Rule: undo the reference preparation and read every data wire. Only the all-zero word passes. P(pass) = |⟨reference|candidate⟩|², the squared overlap of the two states, which this site calls the fidelity."):
       // With one data wire there are no other wires to leave unchecked.
       "Rule: undo the reference preparation and "+(flag?"copy decoded q"+r.wire+" to the flag.":"read decoded q"+r.wire+".")+(r.n>1?" Only decoded q"+r.wire+" must be zero; other wires may differ.":""));
-    const power="With "+plural(r.shots,"shot")+" this check flags this candidate in "+rate(r.detectProb)+".";
+    const power=powerNote(r);
     const miss={
-      detected:["Not this time. "+power,"A flag says the condition failed for this input. It does not say which gate is wrong."],
-      blind:[joint?"Yes, every time. In this basis the candidate's exact distribution is identical to the reference, although the simulator sees different states (fidelity "+fmt(r.f)+").":
-          stat?"Yes, every time. The exact candidate rate is "+percent(r.rates[1])+", the same as the reference, although the simulator sees different states (fidelity "+fmt(r.f)+").":
+      detected:[(r.guaranteed?"No. ":"Not this time. ")+power,"A flag says the condition failed for this input. It does not say which gate is wrong."],
+      blind:[joint?"Yes. In this basis the candidate's exact distribution is identical to the reference, although the simulator sees different states (fidelity "+fmt(r.f)+").":
+          stat?"Yes. The exact candidate rate is "+percent(r.rates[1])+", the same as the reference, although the simulator sees different states (fidelity "+fmt(r.f)+").":
           "Yes, every time. The states differ (fidelity "+fmt(r.f)+"), but the checked wire decodes to zero for both.",
         "More shots cannot help. Change what is read: another basis, more wires together, or a projection onto the reference.",
-        stat?"With "+plural(r.shots,"shot")+" it flags this candidate only by chance, in "+rate(r.detectProb)+".":"With "+plural(r.shots,"shot")+" it flags this candidate in "+rate(r.detectProb)+"."],
-      "missed-sampling":["Yes, by chance. The exact failure signal is "+(joint?"a distance of "+fmt(r.exactGap):stat?plural(points(Math.abs(r.rates[1]-r.rates[0])),"percentage point"):percent(r.rates[1]))+", too small to show up reliably. "+power,
-        "More shots can reduce this kind of miss, but a finite run never guarantees detection."],
-      "false-alarm":["This flag is an accident of sampling: the exact statistics of candidate and reference are equal for this readout.","Repeat the run. A matching candidate is flagged in "+rate(r.falseAlarm)+"."],
+        power+(stat&&!r.blocked?" Any flags here are false alarms for this readout.":"")],
+      "missed-threshold":["Yes, every time. "+power,"Repeating with the same settings cannot help. Increase the shot count to lower the threshold."],
+      "missed-sampling":["Yes. The exact failure signal is "+(joint?"a distance of "+fmt(r.exactGap):stat?plural(points(Math.abs(r.rates[1]-r.rates[0])),"percentage point"):percent(r.rates[1]))+". "+power,
+        "A different sample can give a different result. More shots can reduce this kind of miss."],
+      "false-alarm":["This flag is an accident of sampling: the exact statistics of candidate and reference are equal for this readout."],
       consistent:["There is nothing to miss for this input: the simulator finds the same state (fidelity "+fmt(r.f)+").",
-        stat?"Other inputs and other bases are untested.":"No observed failure is still not a proof. With "+plural(r.shots,"clean shot")+", the one-sided 95% upper bound on the failure probability is "+percent(1-0.05**(1/r.shots))+"."]
+        stat?(r.blocked?power+" ":"")+"Other inputs and other bases are untested.":"No observed failure is still not a proof. With "+plural(r.shots,"clean shot")+", the one-sided 95% upper bound on the failure probability is "+percent(1-0.05**(1/r.shots))+"."]
     }[r.outcome];
-    card("2 · Could it miss the fault?",...miss,...(joint?["False alarms for a matching candidate: "+rate(r.falseAlarm)+" (at most 5% by construction)."]:
+    card("2 · Could it miss the fault?",...miss,...(joint?["False alarms for a matching candidate: "+percent(r.falseAlarm)+" of "+r.estimateRuns+" simulated runs (true probability at most 5% by construction)."]:
       stat?["False-alarm probability for a matching candidate: "+percent(r.falseAlarm)+" (at most 5% by construction)."]:[]));
     const [keptRef,keptCand]=r.retainedBoth,untouched=keptRef>1-1e-9&&keptCand>1-1e-9;
     card("3 · What did reading do to the state?",
@@ -998,7 +1045,7 @@ const SoftwarePractice = (() => {
     for(const [label,cells] of [["States differ",[["detected","Difference detected"],["missed","Difference missed"]]],["States are the same",[["false-alarm","False alarm"],["consistent","Correct: no alarm"]]]]){
       const row=el("tr"),th=el("th",label);th.scope="row";row.append(th);
       for(const [id,text] of cells){
-        const here=id===r.outcome||(id==="missed"&&(r.outcome==="blind"||r.outcome==="missed-sampling"))||(id==="false-alarm"&&r.outcome==="false-alarm"&&!r.differs)||
+        const here=id===r.outcome||(id==="missed"&&r.differs&&!r.flagged)||(id==="false-alarm"&&r.outcome==="false-alarm"&&!r.differs)||
           (id==="detected"&&r.outcome==="false-alarm"&&r.differs);
         const td=el("td",here?(id==="missed"?verdicts[r.outcome][0]:id==="detected"&&r.outcome==="false-alarm"?"Flagged by accident":text)+" ← this run":text);
         if(here)td.setAttribute("aria-current","true");row.append(td);
@@ -1011,12 +1058,12 @@ const SoftwarePractice = (() => {
   // The same pair under every check: what each reads, sees, costs and disturbs.
   function comparisonTable(rows,current,shots){
     const box=el("details",undefined,"sp-compare"),names={statistical:"Statistical, one wire",register:"Statistical, all wires",projection:"Projection",ancilla:"Ancilla flag"};
-    const t=table(["Check","Reads","Sees this fault?","Flags with "+plural(shots,"shot"),"State kept: reference / candidate","Extra gates / wires"],
+    const t=table(["Check","Reads","Readout differs?","Flags with "+plural(shots,"shot"),"State kept: reference / candidate","Extra gates / wires"],
       // A blind spot needs a difference: when the two states are the same, there is no fault to see.
       rows.map(x=>[names[x.method==="statistical"&&x.scope==="register"?"register":x.method]+(x===current?" ← this run":""),x.reads,!x.differs?"No difference to see":x.visible?"Yes":"No: blind spot",
-        x.estimateRuns?percent(x.detectProb)+" of "+x.estimateRuns+" simulated runs":x.detectProb>.9995?"always":x.detectProb<.0005?"never":percent(x.detectProb)+" of runs",
+        flagRate(x),
         fmt(x.retainedBoth[0])+" / "+fmt(x.retainedBoth[1]),x.gates+" / "+x.extraWires]),
-      "The same two programs under every check. Exact values for the current input, except the flag rate of the all-wires check, which is the share of simulated runs that flagged. Projection and ancilla use the exact reference state as their condition.");
+      "The same two programs under every check. Different readout probabilities do not guarantee a flag. The all-wires flag rate is the share of simulated runs that flagged unless the threshold alone determines the result. Projection and ancilla use the exact reference state as their condition.");
     box.append(el("summary","Compare every kind of check on these two programs"),t,el("p","No check is best everywhere: a readout of one wire is cheap but blind to correlations and to any phase its basis does not probe; reading all wires sees more and changes any state that is not one definite word; undoing the reference sees the most and needs the reference circuit; a flag wire disturbs least and costs gates and extra qubits. The gate counts are not like for like: the flag check already restores the data, while the projection leaves them decoded, so continuing the program after it costs the reference gates once more.","sp-note"));
     return box;
   }
@@ -1027,8 +1074,9 @@ const SoftwarePractice = (() => {
     const limits=el("div",undefined,"sp-check-notes");
     const fact=(label,text)=>{const d=el("div");d.append(el("strong",label),el("p",text));limits.append(d);};
     if(stat){
-      fact("Threshold applied",r.joint?"With "+r.shots+" shots and "+(1<<r.n)+" possible bit strings, flag if TVD > "+fmt(r.radius)+". The formula is introduced in step 1.":
-        "With "+r.shots+" shots, flag if the probability difference > "+fmt(r.radius)+" ("+points(r.radius)+" percentage points). The formula is introduced in step 1.");
+      const threshold=closeThreshold(r)?String(r.radius):fmt(r.radius);
+      fact("Threshold applied",r.joint?"With "+plural(r.shots,"shot")+" and "+(1<<r.n)+" possible bit strings, flag if TVD > "+threshold+". The formula is introduced in step 1.":
+        "With "+plural(r.shots,"shot")+", flag if the probability difference > "+threshold+" (about "+points(r.radius)+" percentage points). The formula is introduced in step 1.");
     }else{
       const d=r.decoded,word=x=>x.peak+" ("+percent(x.peakP)+")";
       fact("What was decoded?","Predicted data word after the inverse (most likely): reference "+word(d[0])+", candidate "+word(d[1])+". "+(r.n>1?"Read left to right: q0, q1, ... . ":"")+(full?"Only all zeros pass.":"Only decoded q"+r.wire+" must be zero"+(r.n>1?"; other wires may differ.":"."))+(flag?" The chart measures the flag, not these words.":""));
@@ -1063,8 +1111,8 @@ const SoftwarePractice = (() => {
   }
   function debugView(out,r,a,b,wire,basis,repair){
     const first=i=>i===null?"None":"Gate "+i;
-    metrics(out,signal("First state difference",first(r.firstState),"Squared overlap falls below 1",r.firstState!==null),
-      signal("First "+basis+" histogram difference",first(r.firstDist),"All wires measured in "+basis,r.firstDist!==null));
+    metrics(out,signal("First state difference",first(r.firstState),"1 - fidelity > "+epsilon,r.firstState!==null),
+      signal("First "+basis+" histogram difference",first(r.firstDist),"All wires in "+basis+": TVD > "+epsilon,r.firstDist!==null));
     const diagnosis=el("section",undefined,"sp-diagnosis"),k=r.firstState,final=r.rows.at(-1);
     diagnosis.dataset.debugDiagnosis="";
     diagnosis.append(el("h4",k===null?"No state mismatch on this input":"Investigate gate "+k));
@@ -1079,7 +1127,7 @@ const SoftwarePractice = (() => {
     }else diagnosis.append(el("p","Every checkpoint agrees up to global phase for this input. Try more inputs in Testing before concluding that the circuits implement the same operation."));
     out.append(diagnosis);
     const walk=scrubber(r.rows.length-1,k??r.rows.length-1,"Gate",(v,j)=>{
-      const row=r.rows[j];v.append(el("h4",j?"After gate "+j:"Before any gate"),el("p","Reference: "+(j?gateText(a.ops[j-1]):"input")+". Candidate: "+(j?gateText(b.ops[j-1]):"input")+". State fidelity = "+fmt(row.f)+"; "+basis+" TVD = "+fmt(row.tv)+"."));
+      const row=r.rows[j];v.append(el("h4",j?"After gate "+j:"Prepared input (before any program gate)"),el("p","Reference: "+(j?gateText(a.ops[j-1]):"input")+". Candidate: "+(j?gateText(b.ops[j-1]):"input")+". State fidelity = "+fmt(row.f)+"; "+basis+" TVD = "+fmt(row.tv)+"."));
       vectorPair(v,row.vectors,a.n,basis);
     });
     out.append(el("h4","Inspect the step before, at, and after the mismatch"),walk);
@@ -1104,7 +1152,7 @@ const SoftwarePractice = (() => {
         ["Prepare the same input","Read symbols left to right as q0, q1, ... . + and - are superpositions; r means +i and l means -i."],
         ["Run both complete circuits","The reference defines the expected final output. The candidate produces the actual final output."],
         ["Compare "+(state?"the final quantum states":"the final "+basis+" distributions"),
-          (bad?"FAILED: ":"PASSED: ")+(state?"1 - fidelity = "+fmt(1-row.f):"TVD = "+fmt(row.tv))+(bad?" > ":" ≤ ")+"\\(10^{-9}\\)."]]));
+          (bad?"FAILED: ":"PASSED: ")+(state?"1 - fidelity = ":"TVD = ")+fmt(verdict.errors[i])+(bad?" > ":" ≤ ")+"\\(10^{-9}\\)."]]));
       if(state){
         vectorPair(v,row.vectors,row.n,basis);
         v.append(el("p","The probability table is supplementary; only state fidelity determines this run's verdict.","sp-note"));
@@ -1120,7 +1168,7 @@ const SoftwarePractice = (() => {
         });
       }
     });
-    const results=table(["Test input",state?"Final-state fidelity":"Final "+basis+" TVD","Selected test"],rows.map((r,i)=>[r.input,fmt(state?r.f:r.tv),verdict.failed[i]?"FAIL":"PASS"]),"One pass/fail rule per run. Select an input to inspect its final output.");
+    const results=table(["Test input",state?"1 - final-state fidelity":"Final "+basis+" TVD","Selected test"],rows.map((r,i)=>[r.input,fmt(verdict.errors[i]),verdict.failed[i]?"FAIL":"PASS"]),"One pass/fail rule per run. Select an input to inspect its final output.");
     results.querySelectorAll("tbody tr").forEach((tr,i)=>tr.cells[0].replaceChildren(action(rows[i].input,()=>walk.setStep(i))));out.append(results,walk,
       el("p","Exact probabilities describe an ideal infinite-shot distribution. To test finite-shot counts with a statistical tolerance, use Statistical assertions. To locate an intermediate deviation, use Debugging.","sp-note"));
   }
@@ -1142,7 +1190,7 @@ const SoftwarePractice = (() => {
     assertions:{story:"You trust version A of a circuit. A teammate hands you version B. Before you use it, you write a check that fails if B behaves differently.",
       terms:[["Reference","the version you trust"],["Candidate","the version you are testing"],["Flagged","the check failed"]]},
     debugging:{story:"Our circuit uses an incorrect gate, so its quantum state differs from the expected state. Compare it with the intended circuit after each gate to find where the difference first appears.",
-      terms:[["Reference","the intended circuit"],["Candidate","the circuit being checked"],["Gate k","the state after the first k gates; step 0 is the input before any gate"],["Fidelity","state similarity: 1 means the same state; 0 means zero overlap"]]},
+      terms:[["Reference","the intended circuit"],["Candidate","the circuit being checked"],["Gate k","the first k program gates after input preparation; step 0 is the prepared input"],["Fidelity","state similarity: 1 means the same state; 0 means zero overlap"]]},
     testing:{story:"We want to check whether the circuit uses the right gates and produces the expected output. A test prepares a chosen input, runs the circuit, and compares the result with the intended behavior.",
       terms:[["Reference","the intended circuit, which defines the expected result"],["Candidate","the circuit being tested"],["Test case","one input plus an expected final output and a comparison rule"]]},
     performance:{story:"A teammate proposes a different gate implementation with the same circuit structure. Before you merge it, you measure both versions on the same input and check that the output did not change.",
@@ -1151,7 +1199,7 @@ const SoftwarePractice = (() => {
   const codeLabel="Python-style pseudocode to show the idea. The page runs its own simulator, not this code.";
   const codeHelp={
     assertions:"run(circuit, shots) prepares the circuit again for every shot,\nreads every bit, and returns integer counts such as {\"01\": 128}.",
-    debugging:"state_after(circuit, gates=k) returns the exact simulated state\nafter the first k gates.",
+    debugging:"simulate runs the full input preparation, then the first k program gates.\nCounts here mean expected frequencies (TVD <= 1e-9 to match), not sampled counts.",
     testing:"final_state(circuit, input) runs the COMPLETE circuit on that input.\nfinal_distribution(circuit, input, basis) returns exact final probabilities, not counts.",
     performance:"benchmark(circuit) times repeated simulated runs and counts gates and layers."
   };
@@ -1173,14 +1221,17 @@ const SoftwarePractice = (() => {
     const stat=s.method==="statistical",joint=stat&&s.scope==="register",flag=s.method==="ancilla",whole=s.property!=="wire";
     const n=s.n,w=s.wire,shots=s.shots,cut=s.stop==null?"":"[:"+s.stop+"]",prep=s.input?"prepare("+pyWord(s.input)+") + ":"";
     const L=["# 1. Classical code: read the variable, compare, stop if it is wrong.","x = compute()","assert x == 0","",
-      "# 2. The quantum version. Reading a qubit changes it and gives one random",
-      "#    bit string, so the test runs many fresh copies and counts the results.",
+      "# 2. The quantum version. A reading gives one bit string. Unless the",
+      "#    outcome is certain it changes the state, so use fresh copies.",
       ...codeHelp.assertions.split("\n").map(x=>"#    "+x),...(n>1?["#    These teaching helpers use q0 first; reverse raw Qiskit count keys."]:[]),
       comment("reference = "+prep+"trusted_version()"+cut,"the version you trust"),
       comment("candidate = "+prep+"new_version()"+cut,"the version you are testing"),
       ...(s.input||cut?["# "+[s.input?"input "+s.input:"",cut?"checked after gate "+s.stop:""].filter(Boolean).join(", ")+"."]:[]),""];
     const shotLine="    shots = "+(Number.isInteger(shots)&&shots>0?shots:"N");
-    const tol=Number.isInteger(shots)&&shots>0?pyNum(toleranceFor(n,shots,joint)):"allowed_noise(shots)";
+    const radius=Number.isInteger(shots)&&shots>0?toleranceFor(n,shots,joint):null;
+    const num=closeThreshold(r)?String:pyNum;
+    const tolerance=comment("    tolerance = "+(radius===null?"allowed_noise(shots)":num(radius)),
+      radius>=1?"no gap can exceed 1; this test cannot flag":"allowed sampling noise; at most 5% false alarms");
     const xs=list=>list.map(q=>"H("+q+")").join(", ");
     const turn=s.basis==="X"?" + ["+xs(joint?Array.from({length:n},(_,q)=>q):[w])+"]":"";
     let name,failure=null,measured=null;
@@ -1188,21 +1239,21 @@ const SoftwarePractice = (() => {
       name="test_all_bits_match_reference";
       L.push("def "+name+"():",shotLine,
         comment("    counts = run(candidate"+turn+", shots)","every data bit"+(s.basis==="X"?", read in X":"")),
-        comment("    expected = "+(r?pyCounts(r.outcomes.map((o,i)=>[o.label,r.reference[i]]),6,pyNum):"exact_distribution(reference"+turn+")"),"exact shares from the trusted version"),
-        comment("    tolerance = "+tol,"allowed sampling noise; at most 5% false alarms"),
+        comment("    expected = "+(r?pyCounts(r.outcomes.map((o,i)=>[o.label,r.reference[i]]),6,num):"exact_distribution(reference"+turn+")"),"exact shares from the trusted version"),
+        tolerance,
         comment("    assert distance(counts, shots, expected) <= tolerance","total variation distance"));
-      if(r){measured="counts = "+pyCounts(r.outcomes.map(o=>[o.label,o.counts[1]]))+", distance "+pyNum(r.observedGap);
-        if(r.flagged)failure="distance "+pyNum(r.observedGap)+" > tolerance "+pyNum(r.radius);}
+      if(r){measured="counts = "+pyCounts(r.outcomes.map(o=>[o.label,o.counts[1]]))+", distance "+num(r.observedGap);
+        if(r.flagged)failure="distance "+num(r.observedGap)+" > tolerance "+num(r.radius);}
     }else if(stat){
       name="test_q"+w+"_reads_like_reference";
       L.push("def "+name+"():",shotLine,
         comment("    counts = run(candidate"+turn+", shots)",s.basis==="X"?"H first: read q"+w+" in X":"read in Z"),
         comment("    ones = count_ones(counts, wire="+w+")","shots in which q"+w+" read 1"),
-        comment("    expected = "+(r?pyNum(r.rates[0]):"exact_p1(reference"+turn+", wire="+w+")"),"exact P(q"+w+" = 1) of the trusted version"),
-        comment("    tolerance = "+tol,"allowed sampling noise; at most 5% false alarms"),
+        comment("    expected = "+(r?num(r.rates[0]):"exact_p1(reference"+turn+", wire="+w+")"),"exact P(q"+w+" = 1) of the trusted version"),
+        tolerance,
         "    assert abs(ones / shots - expected) <= tolerance");
-      if(r){const obs=r.counts[1]/r.shots;measured="q"+w+" read 1 in "+r.counts[1]+" of "+plural(r.shots,"shot")+", so ones / shots = "+pyNum(obs);
-        if(r.flagged)failure="|"+pyNum(obs)+" - "+pyNum(r.rates[0])+"| = "+pyNum(Math.abs(obs-r.rates[0]))+" > tolerance "+pyNum(r.radius);}
+      if(r){const obs=r.counts[1]/r.shots;measured="q"+w+" read 1 in "+r.counts[1]+" of "+plural(r.shots,"shot")+", so ones / shots = "+num(obs);
+        if(r.flagged)failure="|"+num(obs)+" - "+num(r.rates[0])+"| = "+num(r.observedGap)+" > tolerance "+num(r.radius);}
     }else if(!flag){
       name=whole?"test_candidate_is_reference_state":"test_decoded_q"+w+"_is_zero";
       if(whole)L.push("# This example reads the whole decoded word. Other projection assertions","# read less, for example a single pass/fail bit.");
@@ -1228,21 +1279,23 @@ const SoftwarePractice = (() => {
     }
     L.push("");
     if(!r){L.push(notRun(pages.assertions.run));return L.join("\n");}
-    L.push("# Measured: "+measured+".","# Only a simulator also knows: "+verdicts[r.outcome][0]+". "+verdicts[r.outcome][1],runner(name,failure));
+    L.push("# Measured: "+measured+".","# Only a simulator also knows: "+verdicts[r.outcome][0]+". "+verdicts[r.outcome][1]);
+    if(stat)L.push("# "+powerNote(r));
+    L.push(runner(name,failure));
     return L.join("\n");
   }
   function debuggingCode(s,r){
     const steps=s.steps,input=s.input||"0".repeat(s.n);
     const L=["# Print debugging for circuits: run both versions on the same input,",
-      "# stop after k gates, compare, and report the first k where they differ.",...codeHelp.debugging.split("\n").map(x=>"# "+x),"",
+      "# compare after k program gates and report the first difference.",...codeHelp.debugging.split("\n").map(x=>"# "+x),"",
       "def first_difference(same, input="+pyWord(input)+"):",
-      comment("    for k in range("+steps+" + 1):","k = 0 is the input itself; "+plural(steps,"gate")+" in the longer version"),
-      "        a = state_after(prepare(input) + reference, gates=k)",
-      "        b = state_after(prepare(input) + candidate, gates=k)",
+      comment("    for k in range("+steps+" + 1):","k = 0 is the prepared input; "+plural(steps,"program gate")+" in the longer version"),
+      "        a = simulate(prepare(input) + reference[:k])",
+      "        b = simulate(prepare(input) + candidate[:k])",
       "        if not same(a, b):","            return k",
       comment("    return None","the two versions never differ"),"",
       "def test_edit_changed_nothing():",
-      comment("    first = first_difference(same_state)","fidelity 1; a global sign is ignored"),
+      comment("    first = first_difference(same_state)","1 - fidelity <= 1e-9; global phase is ignored"),
       comment("    print(\""+s.basis+" counts first differ after gate\", first_difference(same_counts_in_"+s.basis+"))","what a detector could see"),
       "    assert first is None, f\"states first differ after gate {first}\"",""];
     if(!r){L.push(notRun(pages.debugging.run));return L.join("\n");}
@@ -1264,7 +1317,10 @@ const SoftwarePractice = (() => {
         comment("    assert tvd <= 1e-9","roundoff tolerance, NOT sampling tolerance")]),""];
     if(!rows){L.push(notRun(s.mutation?pages.mutation.run:pages.testing.run));return L.join("\n");}
     const verdict=testVerdict(rows,state?"state":"distribution");
-    rows.forEach((r,i)=>L.push(runner(name+"["+r.input+"]",verdict.failed[i]?(state?"fidelity "+pyNum(r.f):"final "+basis+" TVD "+pyNum(r.tv)):null)));
+    rows.forEach((r,i)=>{
+      const label=state?"fidelity "+pyNum(r.f)+"; 1 - fidelity = ":"final "+basis+" TVD ";
+      L.push(runner(name+"["+r.input+"]",verdict.failed[i]?label+pyNum(verdict.errors[i])+" > "+epsilon:null));
+    });
     L.push([rows.length-verdict.count?rows.length-verdict.count+" passed":"",verdict.count?verdict.count+" failed":""].filter(Boolean).join(", "));
     if(s.mutation)L.push("# Mutant "+(verdict.detected?"KILLED: a selected test failed.":"SURVIVED these tests; equivalence has not been established."));
     return L.join("\n");

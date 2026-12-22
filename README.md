@@ -1,4 +1,4 @@
-# Moose Quantum: public website
+# QReve: public website
 
 This is the browser edition, with a **Download local version** link in the header.
 That link downloads the full Python/Qiskit edition in `downloads/`.

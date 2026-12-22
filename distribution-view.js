@@ -70,7 +70,16 @@ const DistributionView=(()=>{
       const z=r.zne;
       page.append(callout("How much does the fit amplify shot noise?","Shot noise is the random scatter from using a finite number of shots. ZNE adds the frequencies measured at each scale with the fit weights "+z.weights.map(signed).join(", ")+". Their sizes add up to Σ|w| = "+short(z.weightNorm)+": if every frequency were off by 0.01, a raw ZNE value could be off by up to "+short(0.01*z.weightNorm)+". Each scale also gets only part of the shots. Standard error, the typical scatter between repeated runs (from the exact model): up to "+short(Math.max(...z.se))+" for a raw ZNE value, and up to "+short(Math.max(...r.raw.se))+" for a noisy-shot frequency."));
     }
-    if(mitigated.length){const improved=mitigated.filter(k=>r[k].tvd<r.raw.tvd);page.append(callout("Did mitigation help this run?",(improved.length?improved.map(k=>names[k]).join(" and ")+(improved.length>1?" have":" has")+" a smaller TVD than Noisy shots in this run.":"No displayed mitigation method has a smaller TVD than Noisy shots in this run.")+" This is one finite-shot run, not a guarantee: each TVD is itself noisy, so a second run with the same settings can come out the other way. More shots shrink this scatter, not a method's systematic error (its bias). Larger noise can make the correction less stable."));}
+    if(mitigated.length){
+      const verdicts=mitigated.map(k=>{
+        const delta=r[k].tvd-r.raw.tvd;
+        if(Math.abs(delta)<=1e-12)return names[k]+" and Noisy shots: the two TVDs agree within numerical precision.";
+        return names[k]+" has a "+(delta<0?"smaller":"larger")+" TVD than Noisy shots.";
+      });
+      const comparison=callout("Did mitigation help this run?",verdicts.join(" "));
+      comparison.append(el("p","This is one finite-shot run. Sampling variation can change the result on another run with the same settings. More shots reduce this variation, not a method's systematic error (bias). Larger noise can make the correction less stable."));
+      page.append(comparison);
+    }
     const deeper=el("details",null,"dv-detail dv-calculation");deeper.append(el("summary",mitigated.length?"3 / How the mitigation numbers were made":"3 / Inspect the exact model and sampling details"));
     page.append(deeper);
     if(mitigated.length){

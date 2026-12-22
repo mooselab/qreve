@@ -9,6 +9,22 @@
 const LessonFrame = (() => {
   const F = (why, action, watch, means, limit, next) =>
     ({why, do:action, watch, means, limit, ...(next ? {next} : {})});
+  const deutschAction = table =>
+    `The built function has f(0) = ${table[0]} and f(1) = ${table[1]} (see the table). Predict q0, step to the oracle and to the last H, then run shots.`;
+  const bvAction = mask =>
+    `The built mask is ${mask}. Predict the readout, step to the oracle, then run shots.`;
+  const simonAction = period =>
+    `The built period is ${period}. At the final readout, press “Inspect one recorded shot” repeatedly (it draws from the shots at this step); take more shots if several candidates remain.`;
+  function deutschJozsaFrame(width) {
+    const zero = "0".repeat(width);
+    return F(
+      "A promise plus interference separates two global properties of a function with one query.",
+      `For the built table, predict whether ${zero} can appear on the input register. Step through the circuit, then run shots.`,
+      `Watch the signs written by the oracle and the final metric P(${zero}).`,
+      `Under the promise, ${zero} is certain for a constant function and impossible for a balanced one. Any nonzero result certifies balance.`,
+      "Only constant or balanced functions satisfy the algorithm's promise. The builder rejects any other split of outputs.",
+      `Press “All 0” and build a constant function. Then choose “Balanced (parity)”, rebuild, and compare P(${zero}).`);
+  }
   const groverAction = targets =>
     `The built search marks ${targets}. Pause after “Phase inversion 1” and after “Inversion about the mean 1”, then run shots.`;
   const frames = {
@@ -79,35 +95,29 @@ const LessonFrame = (() => {
       "Choose the controlled-T gate with target |1⟩ and predict the control's phase."),
     deutsch: F(
       "The smallest quantum speed-up: one oracle call answers a question that needs two classical calls.",
-      "The built function has f(0) = 0 and f(1) = 1 (see the table). Predict q0, step to the oracle and to the last H, then run shots.",
+      deutschAction("01"),
       "The signs of the two paths in the joint state after the oracle; then q0 in the final table.",
       "q0 = 1 means f(0) ≠ f(1). The circuit learns whether the two outputs differ, never the outputs themselves.",
       "One input bit and ideal gates: the gain is one query, not a practical speed-up.",
-      "Flip both outputs in the table (f(0) = 1, f(1) = 0) and predict q0 before you rebuild."),
-    "deutsch-jozsa": F(
-      "A promise plus interference separates two global properties of a function with one query.",
-      "The built table is the parity function: f(x) = 1 when x has an odd number of 1s, so it is balanced. Predict whether 000 can appear, step through, then run.",
-      "The metric P(000) and the signs written by the oracle.",
-      "000 certain means constant; 000 impossible means balanced. Under the promise, any nonzero string certifies balance.",
-      "Only constant or balanced functions satisfy the algorithm's promise. The builder rejects any other split of outputs.",
-      "Press “All 0” and build a constant function. Then choose “Balanced (parity)”, rebuild, and compare P(000)."),
+      "Flip both outputs in the table and predict whether q0 will change before you rebuild."),
+    "deutsch-jozsa": deutschJozsaFrame(3),
     bv: F(
       "One quantum query returns a whole bit string: the oracle's sign pattern is the answer, written in the Hadamard basis.",
-      "The built mask is 101. Predict the readout, step to the oracle, then run. Try a mask with leading zeros.",
-      "Which basis states acquire a minus sign after the oracle; then the full register.",
-      "Each mask bit kicks a sign back onto one input wire. The final Hadamard layer turns those signs into the mask in one shot.",
-      "One logical query, several gates. Ideal circuit: noise would flip mask bits.",
-      "Switch the oracle style to kickback (CNOTs onto a |−⟩ target, as in the Deutsch circuit) and compare the two circuits."),
+      bvAction("101"),
+      "Look for sign changes after the oracle, then read the input register, not any kickback target.",
+      "Each 1 in the mask changes its input from |+⟩ to |−⟩. The final Hadamards turn those signs into the mask in one shot.",
+      "One logical query with ideal gates. Noise can flip mask bits.",
+      "Choose a mask of up to nine bits and compare the phase and kickback oracles. Does the input readout change?"),
     grover: F(
       "Search with a quadratic speed-up, and the standard example of amplitude amplification.",
       groverAction("11"),
       "Track the probability of measuring a marked string in the metric line. With two or three address bits, also watch the amplitude bars and their mean in the joint state.",
-      "Phase inversion flips the sign of each marked amplitude without changing any probability. The first inversion about the mean makes marked strings more likely: one marked item among four is found with certainty.",
-      "Ideal gates and 2 to 6 address bits. Most searches peak below 100%, and too many rounds make the result worse.",
-      "Search for 010 among eight items and find the number of rounds that passes 90%. Then mark two strings: 010,101."),
+      "Phase inversion changes signs, not probabilities. The first inversion about the mean makes marked strings more likely: for example, one marked item among four is found with certainty after one round.",
+      "Ideal gates and 2 to 6 address bits. Even if every recorded shot hits a target, that sample alone cannot prove the next shot must hit.",
+      "Search for 010 among eight items. Compare Auto with 3 and 6 rounds, then try two targets: 010,101."),
     simon: F(
       "The first exponential saving in oracle calls over every classical randomized method, and the template for Shor: quantum sampling followed by classical linear algebra.",
-      "The built period is 101. Go to the final readout, then press “Inspect one recorded shot” (it draws from the shots at this step) until one candidate remains.",
+      simonAction("101"),
       "The measured strings y and the list of candidate periods under “Inspect one recorded shot”.",
       "Each shot gives an equation y·s = 0 (mod 2) about the period, not the period. Independent equations pin it down.",
       "Needs several shots and classical post-processing. Width up to 5 bits; the two-to-one promise is assumed.",
@@ -261,7 +271,7 @@ const LessonFrame = (() => {
       "Select a gate to follow the state and density-matrix calculation at that checkpoint. Set the noise, basis and shots, then run the full-circuit comparison and benchmark separately.",
       "The selected-gate calculation, outcome counts, every term in the fidelity sum, and seven measured timing rounds with their median. Advanced program-version comparison remains optional.",
       "A matching Z histogram does not imply a matching quantum state. State fidelity uses amplitudes and phases; distribution fidelity uses one basis's probabilities.",
-      "Times are browser simulation and sampling on this computer, not time on a quantum processor (QPU), queueing or compilation. Hardware metrics such as T1/T2 times, gate and readout errors are not measured here."),
+      "The timer includes browser-side circuit preparation, probability calculation and sampling. It excludes rendering, backend transpilation, queueing and QPU execution. It does not measure hardware noise."),
     "bell-mutation": F(
       "Mutation testing asks whether your tests would notice a bug. Two oracles can disagree about the same mutant.",
       "Open the regression tests. Run them with the phase-flip mutant, then with the global-phase mutant.",
@@ -502,7 +512,13 @@ const LessonFrame = (() => {
   const HELD = "Shown after you run this circuit; compare the explanation with the measured results.";
   function get(key, lesson) {
     const frame = Object.hasOwn(frames, key) ? frames[key] : imported;
-    if (key !== "grover" || !lesson) return frame;
+    if (!lesson) return frame;
+    // Use the built circuit, not the unsubmitted values in the designer.
+    if (key === "deutsch") return {...frame, do:deutschAction(lesson.input.value)};
+    if (key === "bv") return {...frame, do:bvAction(lesson.input.value)};
+    if (key === "simon") return {...frame, do:simonAction(lesson.design.fields.find(f => f.key === "period").value)};
+    if (key === "deutsch-jozsa") return deutschJozsaFrame(lesson.readout.length);
+    if (key !== "grover") return frame;
     // The built input can also come from a link, with spaces around the commas.
     const targets = lesson.input.value.split(",").map(word => word.trim());
     if (lesson.stages.length > 1) return {...frame, do:groverAction(targets.join(", "))};

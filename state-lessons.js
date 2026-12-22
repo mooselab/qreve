@@ -3,12 +3,19 @@ const StateLessons=(()=>{
   const node=typeof module!=="undefined"&&module.exports;
   const K=()=>node?require("./engine.js"):Ket;
   const P=()=>node?require("./foundation.js").physics:Foundation.physics;
+  const S=()=>node?require("./schmidt.js"):Schmidt;
   const num=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(6)).toString();
+  // A resolved Schmidt amplitude can have a weight far below the usual display cutoff.
+  const schmidtNum=x=>x>0&&x<1e-5?x.toExponential(3):num(x);
   function overlap(a,b){let re=0,im=0;for(let i=0;i<a.length;i+=2){re+=a[i]*b[i]+a[i+1]*b[i+1];im+=a[i]*b[i+1]-a[i+1]*b[i];}return re*re+im*im;}
   // Tr(rho^2) from a short ensemble, without allocating a 4^n density matrix.
   function globalPurity(ens){return ens.reduce((s,a)=>s+ens.reduce((t,b)=>t+a.w*b.w*overlap(a.v,b.v),0),0);}
   function local(ens,q){const r=[0,0,0];for(const {w,v} of ens)K().bloch(v,q).forEach((x,i)=>r[i]+=w*x);return {r,matrix:P().density(r),purity:P().purity(r)};}
-  function partition(v,q){const length=Math.min(1,Math.hypot(...K().bloch(v,q))),weights=[(1+length)/2,(1-length)/2];return {weights,entangled:weights[1]>1e-10,entropy:-weights.reduce((s,x)=>s+(x>1e-15?x*Math.log2(x):0),0)};}
+  function partition(v,q){
+    const {amplitudes,weights,rank,epsilon}=S().split(v,q);
+    const entropy=Math.max(0,-weights.reduce((s,x)=>s+(x>0?x*Math.log2(x):0),0));
+    return {amplitudes,weights,epsilon,entangled:rank===2,entropy};
+  }
   function matrixBlock(ens,indices){return indices.map(i=>indices.map(j=>ens.reduce((z,{w,v})=>[z[0]+w*(v[2*i]*v[2*j]+v[2*i+1]*v[2*j+1]),z[1]+w*(v[2*i+1]*v[2*j]-v[2*i]*v[2*j+1])],[0,0])));}
   function stateDisplay(v,n){
     const host=document.createElement("div"),support=Array.from({length:v.length/2},(_,i)=>i).filter(i=>Math.hypot(v[2*i],v[2*i+1])>1e-12),shown=support.slice(0,32),approx=K().display.state(v,n,shown,support.length>32).includes("≈");
@@ -66,7 +73,7 @@ const StateLessons=(()=>{
     const details=section("05 / Explain",purity?"Calculate purity from the density matrix":"What the result does and does not say"),matrices=el("div",null,"sl-matrices"),explanation=el("div");details.append(matrices,explanation);
     if(purity){
       details.append(equation(String.raw`\rho_{\mid b}=\frac{P_b\rho P_b}{\operatorname{Tr}(P_b\rho)},\qquad\rho_{\rm ignored}=\sum_bP_b\rho P_b`),para("If you measure one member of an entangled system and ignore the result, every unmeasured wire has exactly the same reduced state as before. It remains mixed if it was mixed; a product-state partner stays pure. Keeping a rank-one result makes the measured wire pure. For two initially pure qubits, the other wire becomes pure too; with more qubits, the remaining wires can still be entangled."));
-    }else details.append(para("The spheres show local predictions, not two hidden pure-state vectors. A shorter arrow in this pure-state experiment means that wire is entangled with the rest. The two Schmidt weights are the eigenvalues of that wire's reduced density matrix. They add to 1 and can be calculated directly from its Bloch length:"),equation(String.raw`\lambda_{0,1}=\frac{1\pm|\mathbf r|}{2}`),para("Length 1 gives weights 1 and 0: one product term suffices. A shorter arrow gives two nonzero weights: both terms are needed. This is a simulator calculation from the full state, not an entanglement certification from shot counts."),para("Knowing one measurement result changes the conditional prediction for the other part. It does not send a controllable signal: someone who does not receive the result still predicts the same local statistics. In X or Y, the conditional state need not be |0⟩ or |1⟩."));
+    }else details.append(para("The spheres show local predictions, not two hidden pure-state vectors. The Schmidt weights are the eigenvalues of the wire's reduced density matrix. They add to 1 and are related to the exact Bloch length by:"),equation(String.raw`\lambda_{0,1}=\frac{1\pm|\mathbf r|}{2}`),para("An arrow can round to length 1 even when the second weight is nonzero. We test the second Schmidt amplitude directly from the full state, not from the displayed arrow or shot counts."),para("Knowing one measurement result changes the conditional prediction for the other part. It does not send a controllable signal: someone who does not receive the result still predicts the same local statistics. In X or Y, the conditional state need not be |0⟩ or |1⟩."));
     const onward=el("p",null,"sl-actions");onward.append(link(purity?"Explore entanglement":"Study purity and ignored measurements",purity?"entanglement":"local-purity"),link("Compare this kind of state under noise: fidelity","bell-fidelity"));details.append(onward);
     const refs=el("details"),a=el("a","IBM Quantum: density matrices and state descriptions");a.href="https://quantum.cloud.ibm.com/learning/en/courses/general-formulation-of-quantum-information/density-matrices/density-matrix-basics";a.target="_blank";a.rel="noopener noreferrer";refs.append(el("summary","Definitions and reference"),a);details.append(refs);
     function outcome(bit){return ({Z:["0","1"],X:["+","−"],Y:["+i","−i"]})[basis][bit];}
@@ -93,8 +100,14 @@ const StateLessons=(()=>{
         const terms=locals[wire].matrix.map(([re,im])=>re*re+im*im);
         explanation.append(equation(String.raw`\operatorname{Tr}(\rho_{q_`+wire+String.raw`}^2)=`+terms.map(num).join("+")+"="+num(locals[wire].purity)),para("These four terms are the squared magnitudes of ALL entries of the local matrix, including coherence. Squaring only diagonal probabilities would mistake a superposition for a mixture."),el("pre","# NumPy: for any normalized density matrix rho\npurity = np.trace(rho @ rho).real\n# Equivalent for Hermitian rho:\npurity = np.sum(np.abs(rho) ** 2)\n# Current whole register: "+num(p)+"\n# Current q"+wire+": "+num(locals[wire].purity)));
       }else{
-        verdict.append(el("h3",n===1?"One wire: no other subsystem to entangle with":split.entangled?"q"+wire+" is entangled with the remaining wires":"q"+wire+" factors from the remaining wires"),para(n===1?"Add a second wire and a suitable interaction.":"For this pure joint state, the two Schmidt weights across q"+wire+" | rest are "+split.weights.map(num).join(" and ")+". "+(split.entangled?"Both are nonzero; separate statevectors cannot reproduce the joint state.":"Only one is nonzero; this split is a product. Other wires may still be entangled with each other.")));
-        data.append(table(["Wire versus rest","Schmidt weight 0","Schmidt weight 1","Entangled across this split?"],Array.from({length:n},(_,q)=>{const s=partition(ens[0].v,q);return ["q"+q+" | rest",...s.weights.map(num),n>1&&s.entangled?"yes":"no"];})));
+        verdict.append(el("h3",n===1?"One wire: no other subsystem to entangle with":split.entangled?"q"+wire+" is entangled with the remaining wires":"q"+wire+" factors from the remaining wires at this precision"),
+          para(n===1?"Add a second wire and a suitable interaction.":
+            "Schmidt amplitudes (rounded): "+split.amplitudes.map(schmidtNum).join(" and ")+". Their squares are the Schmidt weights: "+split.weights.map(schmidtNum).join(" and ")+". "+
+            (split.entangled?"The second amplitude is nonzero, so both terms are needed.":"The second amplitude is zero to numerical precision. Other wires may still be entangled with each other.")));
+        data.append(table(["Wire versus rest","Second Schmidt amplitude","Larger weight","Smaller weight","Entangled?"],Array.from({length:n},(_,q)=>{
+          const s=q===wire?split:partition(ens[0].v,q);
+          return ["q"+q+" | rest",schmidtNum(s.amplitudes[1]),...s.weights.map(schmidtNum),s.entangled?"yes":"no"];
+        })));
         if(n>1){
           const bins=P().binsIn(ens[0].v,basis,[wire,partner]),joint=[0,0,0,0];bins.forEach((x,i)=>joint[2*((i>>wire)&1)+((i>>partner)&1)]+=x);
           const m=[joint[0]+joint[1],joint[2]+joint[3]],b=[joint[0]+joint[2],joint[1]+joint[3]];

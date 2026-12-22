@@ -60,27 +60,18 @@ const StateView = (() => {
   }
   const complex = K.format.complex, expression = K.display.state;
   const plural = (count, word) => count + " " + word + (count === 1 ? "" : "s");
-  // One test, used by every view of the circuit page (studio.js asks here too): in a pure
-  // register a wire is entangled with the rest exactly when its Bloch arrow is shorter than 1.
-  // "Shorter" means below 0.99999, far above rounding noise.
+  // Display threshold for the studio's Bloch arrows, not a separability test.
   const LINKED_BELOW = 0.99999;
   const linked = length => length < LINKED_BELOW;
   // Two decimals, but an arrow that counts as shorter than 1 never prints as "1.00".
   const arrow = length => linked(length) && length >= .995 ? length.toFixed(5) : (Math.abs(length) < .0005 ? 0 : length).toFixed(2);
   function entanglement(v,n) {
     if (n === 1) return "A single qubit has no other qubit to be entangled with.";
-    const mixed = [];
-    for (let q=0;q<n;q++) {
-      const mask=1<<q; let p0=0,p1=0,re=0,im=0;
-      for (let j=0;j<v.length/2;j++) if (!(j & mask)) {
-        const k=j|mask,a=v[2*j],b=v[2*j+1],c=v[2*k],d=v[2*k+1];
-        p0+=a*a+b*b; p1+=c*c+d*d; re+=a*c+b*d; im+=b*c-a*d;
-      }
-      // Wire q has the 2x2 reduced matrix [[p0, c], [c*, p1]]; its arrow length is sqrt(1 - 4 det).
-      if (linked(Math.sqrt(Math.max(0, 1-4*(p0*p1-re*re-im*im))))) mixed.push("q"+q);
-    }
-    return mixed.length ? "Entanglement: each of " + mixed.join(", ") + " is entangled with the rest of the register: its Bloch arrow is shorter than 1 (below 0.99999). These amplitudes hold what no single sphere shows." :
-      "No entanglement is detected at this precision: every wire's Bloch arrow has length 1 (at least 0.99999), so the register is a product of single-wire states. Multiple basis terms alone do not imply entanglement.";
+    // In the browser schmidt.js loads after this script, before the first render.
+    const S = typeof module !== "undefined" && module.exports ? require("./schmidt.js") : Schmidt;
+    const mixed = range(n).filter(q => S.split(v,q).rank === 2).map(q => "q"+q);
+    return mixed.length ? "Entanglement: each of " + mixed.join(", ") + " is entangled with the rest of the register. Its second Schmidt amplitude is nonzero, even if its Bloch arrow rounds to length 1." :
+      "No entanglement is detected at this precision: every wire's second Schmidt amplitude is zero to numerical precision. Multiple basis terms alone do not imply entanglement.";
   }
   function project(i, readout) {
     return readout.reduce((value,q,j) => value | (((i>>q)&1)<<j), 0);
@@ -262,6 +253,6 @@ const StateView = (() => {
     if (!matrices.has(root)) matrices.set(root,createMatrix(root));
     matrices.get(root)(v,n,component);
   }
-  return {render,matrix,linked,arrow};
+  return {render,matrix,linked,arrow,entanglement};
 })();
 if (typeof module!=="undefined") module.exports=StateView;

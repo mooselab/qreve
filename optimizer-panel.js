@@ -516,6 +516,13 @@ function problemPicture(key,spec){
   if(key==="vqe")show();
   return {panel,show};
 }
+function qaoaProblemKey(problem){
+  if(!problem.edges)return JSON.stringify(problem);
+  // Only normalize the comparison copy. The built edge order and CX directions define the replay.
+  const edges=problem.edges.map(([u,v,w])=>[Math.min(u,v),Math.max(u,v),w])
+    .sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]);
+  return JSON.stringify({...problem,edges});
+}
 function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
   const box=el("details",undefined,"hw-model instance-editor");box.open=key==="qaoa"||key==="vqe";
   box.append(el("summary","Define your "+({qaoa:"problem variables",vqe:"spins and Hamiltonian",classifier:"labeled dataset",kernel:"labeled dataset"})[key]));
@@ -642,7 +649,7 @@ function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
   }
   // Compare parsed values, not the raw text: retyping a weight or adding spaces
   // must not turn a textbook graph into a custom one with different defaults.
-  const builtProblem=key==="qaoa"?JSON.stringify(read().problem):null;
+  const builtProblem=key==="qaoa"?qaoaProblemKey(read().problem):null;
   const go=el("button","Build my instance");go.type="submit";
   const status=el("output");status.setAttribute("role","status");
   const textbook=Optimization.examples(key).some(e=>e.id===config.example)?config.example:Optimization.examples(key)[0].id;
@@ -657,7 +664,7 @@ function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
     e.preventDefault();
     try{
       const next=read();
-      if(key==="qaoa"&&JSON.stringify(next.problem)===builtProblem){
+      if(key==="qaoa"&&qaoaProblemKey(next.problem)===builtProblem){
         delete box.dataset.draft;
         status.textContent="Same problem. Kept the starting angles and learning rate.";
         rebuild();
@@ -808,7 +815,7 @@ function render(root,key,onInspect,onContext){
     references.hidden=!urls.length;
     const picture=key==="qaoa"||key==="vqe"?problemPicture(key,spec):null;
     const design=el("div",undefined,"hw-problem-design"),pending=el("p",undefined,"hw-draft-warning");pending.hidden=true;pending.setAttribute("role","status");
-    let rows=[],selected=0,draftPending=false;
+    let rows=[],selected=0,draftPending=false,initialRate;
     function setDraft(dirty){
       draftPending=dirty;next.disabled=run.disabled=reset.disabled=round.disabled=dirty;
       for(const f of [...starts,rate,...pickers.querySelectorAll("[data-hybrid-layers], [data-hybrid-ansatz]")])f.disabled=dirty;
@@ -851,7 +858,11 @@ function render(root,key,onInspect,onContext){
     function inputs(){return {initial:starts.map(x=>x.valueAsNumber),rate:rate.valueAsNumber,config}}
     function execute(fn){try{fn();error.textContent=""}catch(e){error.textContent=e.message}}
     function restart(){
-      try { rows=engine.run(key,{...inputs(),iterations:0}); }
+      try {
+        const settings=inputs();
+        rows=engine.run(key,{...settings,iterations:0});
+        initialRate=settings.rate;
+      }
       catch(e){ next.disabled=run.disabled=true; throw e; }
       selected=0;draw();
     }
@@ -905,7 +916,13 @@ function render(root,key,onInspect,onContext){
         inspect.setAttribute("aria-label","Inspect circuit at iteration "+s.iteration);cell(tr,"td",inspect);return tr;
       }));
       binding.evidence={context:spec.title+" · iteration "+selected,observation:"Parameters: "+spec.parameters.map((p,i)=>p+"="+fmt(r.params[i])).join(", ")+
-        "; "+spec.objective+" = "+fmt(r.value)+"; gap to reference: "+fmt(minimizing?r.value-spec.reference:spec.reference-r.value)+". "+(key==="qaoa"?"Depth p="+config.layers+". ":"")+(key==="vqe"?"Trial circuit: "+spec.parameterSummary+". "+(config.hamiltonian?"Hamiltonian: "+spec.equation+". ":""):"")+"Gradient: "+r.gradient.map(fmt).join(", ")+". Accepted rate: "+(prev?fmt(r.stepSize):"not yet updated")+". Instance: "+config.example+"."};
+        "; "+spec.objective+" = "+fmt(r.value)+"; gap to reference: "+fmt(minimizing?r.value-spec.reference:spec.reference-r.value)+". "+(key==="qaoa"?"Depth p="+config.layers+". ":"")+(key==="vqe"?"Trial circuit: "+spec.parameterSummary+". "+(config.hamiltonian?"Hamiltonian: "+spec.equation+". ":""):"")+"Gradient: "+r.gradient.map(fmt).join(", ")+". Accepted rate: "+(prev?fmt(r.stepSize):"not yet updated")+"."};
+      const customProblem=key==="qaoa"&&(config.problem||(config.graph&&{family:"maxcut",...config.graph}));
+      binding.evidence.observation+=(customProblem?" Base example: ":" Instance: ")+config.example+".";
+      if(key==="qaoa"){
+        binding.evidence.observation+="\nInitial angles (rad): "+JSON.stringify(rows[0].params)+". Learning rate: "+initialRate+".";
+        if(customProblem)binding.evidence.observation+="\nBuilt problem: "+JSON.stringify(customProblem);
+      }
     }
     round.oninput=()=>chooseRound(round.valueAsNumber);
     for(const f of [...starts,rate])f.onchange=()=>execute(restart);

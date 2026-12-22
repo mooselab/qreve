@@ -84,7 +84,10 @@ function inspectGate(source,open=false){
 // One teaching cycle per built circuit: step, run, explain. `runs` survives a
 // rebuild of the same experiment so that "change and verify" can be recognised.
 let journey={key:null,runs:new Set(),stepped:false,result:null,discussed:false};
-const percent = p => Number((100*p).toFixed(1))+"%";
+const percent = p => {
+  const value=Number((100*Math.max(0,Math.min(1,p))).toPrecision(4));
+  return value===100&&p<1-1e-12?">99.99%":value+"%";
+};
 let simEpoch=0,service={online:false,backends:[]},connection,connecting=false;
 // A long notice stays up longer, and a refusal (stay) until it is closed: it may hold a command to copy.
 function notice(msg,stay){
@@ -97,7 +100,8 @@ let pressedAt=[0,0];   // where the pointer went down on the notice
 $("notice").title="Click or press Escape to close";$("notice").onpointerdown=e=>{pressedAt=[e.clientX,e.clientY]};
 $("notice").onclick=e=>{if(Math.hypot(e.clientX-pressedAt[0],e.clientY-pressedAt[1])<10||!String(getSelection()))hideNotice()};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("notice").hidden)hideNotice()});
-// Export QASM saves the circuit of a circuit page; the activities' own editors have no QASM export.
+// A dedicated lesson must provide its own circuit instead of exporting the last workspace.
+let qmonSession=null;
 const exportTitle=$("export").title,exportOff="Not available on this page: this activity does not save QASM files. Export QASM saves the circuit of a page with a circuit workspace, such as an algorithm lesson, Blank circuit in Open circuits, or a training page's Inspect circuit view.";
 function stop(){clearInterval(timer);timer=null;elText("play","▶  Play")}
 let disposeEncodingPreview=()=>{},refreshEncodingPreview=()=>{};
@@ -138,6 +142,7 @@ function selectLesson(l){
   if(MLTeaching.supports(l.key))MLTeaching.render($("lesson-frame"),l.key);
   if(QecTeaching.supports(l.key)||l.key==="majority-voting"||["train-classifier","train-kernel"].includes(l.key))$("lesson-frame").hidden=true;
   $("back-to-trace").hidden=!l.parentLab;
+  qmonSession=null;
   $("export").disabled=dedicated;$("export").title=dedicated?exportOff:exportTitle;elText("workspace-view",moduleOf(l));
   for(const a of document.querySelectorAll('nav a:not([href="#workspace"])'))a.hidden=dedicated;
   if(dedicated){
@@ -152,7 +157,11 @@ function selectLesson(l){
       else if(l.key==="majority-voting")MajorityLesson.render(root);
       else if(l.key==="entanglement-check")SchmidtView.render(root);
       else if(l.module==="Foundations")Foundation.render(root,l.key);
-      else if(l.key==="qmon")QMonLesson.render(root);
+      else if(l.key==="qmon"){
+        qmonSession=QMonLesson.render(root);
+        $("export").disabled=false;
+        $("export").title="Export the current Candidate (CUT) with final measurements, without the QMon monitor.";
+      }
       else SoftwarePractice.render(root,l.key);
     }else if(l.method){
       elText("subtitle","Error mitigation   /   One observable, many circuit runs");elText("formula",l.formula);
@@ -290,7 +299,7 @@ function guide(){
     elText("circuit-heading",qec.title);
     $("circuit-context").hidden=false;
     const current=qec.steps.find(s=>step>s.from&&step<=s.to);
-    elText("circuit-context",step===0?"No gates have run. Start with preparation, then encode. The marked fault slots are editable: click once to add X or Z, click again to remove it.":(current?current.title+". "+current.text:"Inspect the final readout."));
+    elText("circuit-context",step===0?"No gates have run. Start with preparation, then encode. Click a marked slot to add "+QecTeaching.faultNames(qec.faultRegion.items)+". Click it again to remove the fault.":(current?current.title+". "+current.text:"Inspect the final readout."));
   }else{
   const story=$("circuit-story"),script=!modified&&lesson.circuitStory;
   story.hidden=!script;story.replaceChildren();
@@ -327,7 +336,7 @@ function guide(){
     active?(step===active.step?"Checkpoint reached. ":"Checkpoint goal (gate "+active.step+"). ")+active.text:"Inspect the ideal joint amplitudes before sampling the selected register.");
   if(openWorkbench){
     elText("stage-title","Build and run your circuit");
-    elText("stage-description","The example is only a starting point. Add gates from the palette, or select a placed gate to change its type, wires or angle. Remove selected gates or clear the circuit to start over. The states, measurements and QASM export below use your current circuit.");
+    if(ops.length)elText("stage-description","The example is only a starting point. Add gates from the palette, or select a placed gate to change its type, wires or angle. Remove selected gates or clear the circuit to start over. The states, measurements and QASM export below use your current circuit.");
   }
   const stops=[{step:0,title:"Preparation"},...stages.filter(s=>s.step>0)];
   $("stages").replaceChildren(...stops.map(s=>{
@@ -426,36 +435,41 @@ function drawLocal(){
   BlochPlot.draw($("sphere"),{vector:vec,previous:step?localValues(frames[step-1]):null,
     trail:frames.slice(from,step+1).map(localValues),label:"Reduced state of q"+inspected});
   $("coordinates").innerHTML=vec.map((v,i)=>`<span><b>${"XYZ"[i]}</b>${fixed(v)}</span>`).join("");
-  drawReading(frames[step],vec,r,purity);
-  elText("purity-q","q"+inspected);elText("purity",purityText(purity,r));$("purity-bar").style.width=purity*100+"%";
+  const splits=indices(n).map(q=>Schmidt.split(frames[step],q)),mixed=splits[inspected].rank===2;
+  drawReading(frames[step],vec,r,purity,splits);
+  elText("purity-q","q"+inspected);elText("purity",purityText(purity,mixed));$("purity-bar").style.width=purity*100+"%";
   const name=step?gateName(ops[step-1]):"Initial state";
   elText("note-title",step?name+" on "+ops[step-1].q.map(q=>"q"+q).join(", "):name);
-  const note=!step?"All qubits start in |0⟩. The circuit has not been measured.":r<1e-7?`q${inspected} is maximally mixed locally. Its Bloch vector ends at the centre. Inspect the joint probabilities to see correlations.`:mixedWire(r)?`q${inspected} is entangled with the remaining qubits in this ideal pure state. Its reduced Bloch vector has length ${StateView.arrow(r)}.`:`q${inspected}'s reduced state is pure at this precision (arrow length at least 0.99999). Its Bloch vector ends on the sphere. The Z coordinate predicts \\(P(0)-P(1)\\).`;
+  const note=!step?"All qubits start in |0⟩. The circuit has not been measured.":r<1e-7?`q${inspected} is maximally mixed locally. Its Bloch vector ends at the centre. Inspect the joint probabilities to see correlations.`:mixed?`q${inspected} is entangled with the remaining qubits in this ideal pure state. Its Bloch arrow has length ${StateView.arrow(r)} after rounding.`:`q${inspected}'s reduced state is pure at this precision. Its Bloch vector ends on the sphere. The Z coordinate predicts \\(P(0)-P(1)\\).`;
   elText("note",note);
 }
-// The joint-state note uses the same test (StateView.linked), so the two views never disagree.
-const mixedWire = len => StateView.linked(len);
-// Purity (1 + r²)/2 of an entangled wire is below 1; never print it as "1.00".
-const purityText = (purity,r) => mixedWire(r)&&purity>=.995?purity.toFixed(5):fixed(purity);
+// Rounded Bloch vectors can reach the surface even for Schmidt rank two.
+const purityText = (purity,mixed) => {
+  if(!mixed||purity<.995)return fixed(purity);
+  const rounded=purity.toFixed(5);
+  return Number(rounded)<1?rounded:"< 1";
+};
 // Two probabilities as percentages, with just enough decimals (at most 6) to tell them apart.
 function apart(x,y){
   let d=1;while(d<6&&(100*x).toFixed(d)===(100*y).toFixed(d))d++;
   return [x,y].map(v=>Number((100*v).toFixed(d))+"%");
 }
-function drawReading(v,vec,r,purity){
+function drawReading(v,vec,r,purity,splits){
   const strip=$("wire-strip"),lengths=indices(n).map(q=>Math.hypot(...Ket.bloch(v,q)));
   strip.hidden=n<2;
   strip.replaceChildren(...lengths.map((len,q)=>{
     const b=document.createElement("button");b.type="button";b.textContent="q"+q+" · "+StateView.arrow(len);
-    b.title="Arrow length |r| of q"+q+(mixedWire(len)?": entangled with other wires":": at least 0.99999, not entangled at this precision");
-    b.setAttribute("aria-pressed",q===inspected);b.dataset.mixed=mixedWire(len);
+    const mixed=splits[q].rank===2;
+    b.title="q"+q+(mixed?": entangled with the other wires":": separable from the other wires at this precision");
+    b.setAttribute("aria-pressed",q===inspected);b.dataset.mixed=mixed;
     b.onclick=()=>{inspected=q;$("qubit").value=q;drawLocal();drawHistory()};return b;
   }));
-  const q="q"+inspected,rows=[["This wire alone","P("+q+" = 1) = "+percent((1-vec[2])/2)+" in Z · arrow length |r| = "+StateView.arrow(r)+" · purity "+purityText(purity,r)+"."]];
+  const q="q"+inspected,split=splits[inspected],rows=[["This wire alone","P("+q+" = 1) = "+percent((1-vec[2])/2)+" in Z · arrow length |r| = "+StateView.arrow(r)+" · purity "+purityText(purity,split.rank===2)+"."]];
   if(n===1)rows.push(["Whole register","With one wire the arrow and the statevector carry the same information, except a global phase that no measurement can see."]);
   else{
-    rows.push(["Link to the other wires",mixedWire(r)?"Shorter than 1: "+q+" is entangled with other wires. The register as a whole is still pure; what is missing here is stored in the joint amplitudes, not in any sphere.":
-      "Length 1 (at least 0.99999): "+q+" is not entangled at this precision, so its arrow describes it completely."]);
+    rows.push(["Link to the other wires",split.rank===2?
+      q+" is entangled with other wires. Its second Schmidt amplitude is about "+Number(split.amplitudes[1].toPrecision(5))+". The full register is pure, but the state of "+q+" alone is mixed.":
+      q+" is separable from the other wires at this precision. Its second Schmidt amplitude is zero to numerical precision."]);
     // Compare the true joint Z distribution with the product of single-wire odds.
     const p=Ket.probabilities(v),ones=indices(n).map(w=>p.reduce((sum,x,i)=>sum+((i>>w)&1?x:0),0));
     const product=i=>ones.reduce((prod,one,w)=>prod*((i>>w)&1?one:1-one),1);
@@ -476,7 +490,7 @@ function drawHistory(){
   const start=Math.max(0,step-63);elText("history-count",start?"Steps "+start+"–"+step:plural(step+1,"row"));
   const rows=frames.slice(start,step+1).map((v,j)=>{const i=start+j;
     const p=Ket.probabilities(v),peak=Math.max(...p),r=Math.hypot(...localValues(v));
-    return `<tr><td><button data-step="${i}">${i}</button></td><td>${i?gateName(ops[i-1]):"Initial"}</td><td>${i?ops[i-1].q.join(", "):"–"}</td><td>${ket(p.indexOf(peak),n)} · ${fixed(peak)}</td><td>${purityText((1+r*r)/2,r)}</td></tr>`;
+    return `<tr><td><button data-step="${i}">${i}</button></td><td>${i?gateName(ops[i-1]):"Initial"}</td><td>${i?ops[i-1].q.join(", "):"–"}</td><td>${ket(p.indexOf(peak),n)} · ${Number(peak.toPrecision(7))}</td><td>${purityText((1+r*r)/2,Schmidt.split(v,inspected).rank===2)}</td></tr>`;
   });
   $("history-rows").innerHTML=`<table><thead><tr><th>Step</th><th>Gate</th><th>Qubits</th><th>One peak (ideal)</th><th>Purity q${inspected}</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
@@ -540,14 +554,17 @@ function paintExplain(){
     verdict.textContent="Run the circuit above to compare its exact probabilities with recorded counts.";
   }else{
     const w=r.readout.length,bits=i=>Ket.display.bits(i,w),max=Math.max(...r.p);
-    const winners=indices(r.p.length).filter(i=>r.p[i]>=max-1e-9),top=r.counts.indexOf(Math.max(...r.counts));
+    const winners=indices(r.p.length).filter(i=>r.p[i]>=max-1e-9),most=Math.max(...r.counts);
+    const leaders=indices(r.counts.length).filter(i=>r.counts[i]===most);
     const means=winners.length===1?outcomeMeaning(winners[0].toString(2).padStart(w,"0")):"";
     const exact=winners.length===1?"In the exact distribution, "+bits(winners[0])+" is the single most likely readout ("+percent(max)+")"+(means?": "+means+".":"."):
       "In the exact distribution, "+winners.length+" readouts tie for first at "+percent(max)+" each"+(winners.length<=4?" ("+winners.map(bits).join(", ")+")":"")+".";
-    const seen=(r.shots===1?" In this single shot":" In these "+r.shots+" shots")+" the most frequent was "+bits(top)+" with "+plural(r.counts[top],"count")+
-      (winners.length>1?": among tied outcomes the leader is an accident of sampling.":".");
+    const seen=r.shots===1?" In this single shot, the result was "+bits(leaders[0])+".":
+      " In these "+r.shots+" shots, "+(leaders.length===1?
+        bits(leaders[0])+" appeared most often ("+plural(most,"count")+").":
+        (leaders.length<=8?leaders.map(bits).join(", "):leaders.length+" readouts")+" tied for the highest count ("+plural(most,"count")+" each).");
     verdict.dataset.state="results";
-    verdict.textContent=exact+seen;
+    verdict.textContent=exact+seen+(winners.length>1?" Equal probabilities can give different counts in a finite sample.":"");
   }
   const guided=!modified&&Object.hasOwn(LessonFrame.frames,lesson.key);
   $("explain-meaning").hidden=!guided;
@@ -581,7 +598,7 @@ function paintPath(){
 const oracleLessons=new Set(["deutsch","deutsch-jozsa","bv","grover","simon"]);
 const workflowSteps=key=>[["Classical start","Every wire begins in a definite basis state."],
   ["Superposition","Gates spread the register over many basis states at once."],
-  ["Unitary operations",oracleLessons.has(key)?"The oracle and the gates after it act on every branch and steer the amplitudes.":"The gates act on every branch at once and steer the amplitudes."],
+  ["Unitary operations",key==="grover"&&lesson.stages.length===1?"With zero rounds there is no oracle or inversion about the mean. The addresses stay equally likely.":oracleLessons.has(key)?"The oracle and the gates after it act on every branch and steer the amplitudes.":"The gates act on every branch at once and steer the amplitudes."],
   ["Measurement","Run shots: each one returns a single bit string."]];
 function paintWorkflow(){
   const list=$("workflow"),show=moduleOf(lesson)==="Quantum algorithms"&&!modified&&ops.length>0;
@@ -628,7 +645,7 @@ function chart(full,raw,status){
   const bar=(v,cls)=>'<i class="'+cls+'" style="height:'+100*v+'%"></i>';
   $("chart").innerHTML='<div class="chart-scroll"><div style="min-width:'+ids.length*Math.max(48,width*8+12)+'px"><div class="bars">'+ids.map(i=>{
     const v=p[i],c=counts?counts[i]:0;
-    return '<div class="bar-slot" title="Outcome: '+ket(i,width)+'\nTheoretical probability (ideal simulator): '+fixed(v)+(counts?'\nRecorded counts at this step: '+c:'')+'">'+bar(v,"exact-key")+(counts?bar(c/shots,"sample-key"):"")+(v>.009?'<span class="bar-label" style="bottom:'+Math.min(88,100*Math.max(v,c/shots))+'%">'+Math.round(v*100)+'%</span>':'')+'</div>';
+    return '<div class="bar-slot" title="Outcome: '+ket(i,width)+'\nTheoretical probability (ideal simulator): '+Number(v.toPrecision(7))+(counts?'\nRecorded counts at this step: '+c:'')+'">'+bar(v,"exact-key")+(counts?bar(c/shots,"sample-key"):"")+(v>.009?'<span class="bar-label" style="bottom:'+Math.min(88,100*Math.max(v,c/shots))+'%">'+percent(v)+'</span>':'')+'</div>';
   }).join("")+'</div><div class="x-labels">'+ids.map(i=>"<span>"+ket(i,width)+"</span>").join("")+"</div></div></div>";
   elText("measurement-title",!step?"Prepared register":step===ops.length?"Final readout":"If measured here");
   elText("chart-foot",status+" Readout wires (left to right): "+reg+"."+(ids.length<p.length?" Top 12 of "+p.length+" outcomes by ideal or sampled weight; full table above.":""));
@@ -807,7 +824,13 @@ $("import").onclick=()=>$("file").click();$("file").onchange=async()=>{
     notice("Circuit imported."+(notes?" See “From the file” under the title.":""));
   }catch(e){notice(e.message,true)}finally{$("file").value=""}
 };
-$("export").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([Ket.qasm(n,ops)],{type:"text/plain"}));a.download="moose-quantum-circuit.qasm";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$("export").onclick=()=>{
+  const circuit=qmonSession?qmonSession.candidate():{n,ops};
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([Ket.qasm(circuit.n,circuit.ops)],{type:"text/plain"}));
+  a.download=qmonSession?"qreve-qmon-candidate.qasm":"moose-quantum-circuit.qasm";
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
 async function connect(){
   if(!/^https?:$/.test(location.protocol))return;
   connecting=true;   // until the answer, a #lab=notebook-… address waits (openLabLink)
@@ -823,6 +846,7 @@ async function connect(){
 function evidence(){
   const title=lesson.title;
   if(lesson.course){
+    if(qmonSession)return {context:moduleOf(lesson)+" / "+title,observation:qmonSession.evidence()};
     const root=$("course-panel");
     const parts=lesson.module==="Quantum noise"?[".ns-origin",".ns-channel-explanation","[data-evidence]"]:
       [".fd-results","[data-evidence]","[role=status]"];
