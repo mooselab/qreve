@@ -9,6 +9,7 @@ const OptimizationPanel = (() => {
     return Math.abs(x) < 0.0001 || Math.abs(x) >= 1e5 ? x.toExponential(3) : String(+x.toFixed(5));
   };
   const count = (k, word) => k + " " + word + (k === 1 ? "" : "s");
+  const labeledInputs=(points,mass)=>points.map(p=>(mass?p.z:p.x)+" "+p.label).join(", ");
   function el(tag, text, cls) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -583,7 +584,7 @@ function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
     // The note sits after the label, not inside it, so it describes the select instead of joining its name.
     const ringNote=el("small","A periodic ring links the last spin back to the first, so it needs at least 3 spins.","hw-field-note");
     ringNote.id="hw-ring-note-"+(++noteCount);boundary.select.setAttribute("aria-describedby",ringNote.id);boundary.wrap.after(ringNote);
-    const serialize=hamiltonian=>hamiltonian.terms.map(([pauli,c],i)=>(c<0?(i?" - ":"-"):(i?" + ":""))+Math.abs(c).toLocaleString("en-US",{useGrouping:false,maximumSignificantDigits:21})+" "+pauli).join("");
+    const serialize=hamiltonian=>Optimization.formatHamiltonian(hamiltonian,{explicitUnit:true});
     const terms=input("terms","Pauli terms with coefficients",serialize(h));terms.dataset.hamiltonianTerms="";terms.spellcheck=false;terms.autocapitalize="characters";
     terms.parentNode.classList.add("instance-wide");
     const coefficientBox=el("div",undefined,"instance-wide vqe-coefficient-editor"),coefficientFormula=el("div"),coefficientGrid=el("div",undefined,"instance-fields");
@@ -639,7 +640,7 @@ function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
     read=spinModel;spinModel();
   }else{
     box.open=true;
-    const raw=spec.inputDomain==="parcel-mass-kg",rows=a=>a.map(r=>(raw?r.z:r.x)+" "+r.label).join(", ");
+    const raw=spec.inputDomain==="parcel-mass-kg",rows=a=>labeledInputs(a,raw);
     const train=input("train",raw?"Training: mass in kg, then known label 0 or 1":"Training: saved angle in radians, then label 0 or 1",rows(spec.dataset));
     const held=input("held",raw?"Held-out: mass in kg, then known label 0 or 1":"Held-out: saved angle in radians, then label 0 or 1",rows(spec.validationDataset));
     train.parentNode.classList.add("instance-wide");held.parentNode.classList.add("instance-wide");
@@ -904,7 +905,7 @@ function render(root,key,onInspect,onContext){
         if(r.trials?.length){const log=el("details");log.append(el("summary","Line search · "+r.trials.length+" candidate step"+(r.trials.length===1?"":"s")));
           tableInto(log,["Trial rate","Candidate objective","Decision"],r.trials.map(t=>[fmt(t.stepSize),fmt(t.value),t.accepted?"Accept":"Reduce rate"]));update.append(log)}
       }
-      update.append(el("small","Central finite differences use objective evaluations at parameter ± 0.00001. Backtracking halves the proposed learning rate until the improvement criterion holds. Objectives here use exact noiseless circuit probabilities, not sampled shots."+(angles?" Angles are in radians.":"")));
+      update.append(el("small","Central finite differences use objective evaluations at parameter ± 0.00001. At a parameter limit, the slope uses the current value and the one allowed side. Backtracking halves the proposed learning rate until the improvement criterion holds. Objectives here use exact noiseless circuit probabilities, not sampled shots."+(angles?" Angles are in radians.":"")));
       status.textContent="Iteration "+selected+" of "+last+" · "+spec.objective+": "+fmt(r.value)+(last?"":" · Only the starting point has been evaluated.")+
         (last>=limit?" · This run has reached its "+limit+"-iteration limit, not necessarily the "+(minimizing?"lowest":"highest")+" value; press Restart to begin a new one.":"");
       plot.replaceChildren(chart(rows,spec,selected,chooseRound));
@@ -919,6 +920,14 @@ function render(root,key,onInspect,onContext){
         "; "+spec.objective+" = "+fmt(r.value)+"; gap to reference: "+fmt(minimizing?r.value-spec.reference:spec.reference-r.value)+". "+(key==="qaoa"?"Depth p="+config.layers+". ":"")+(key==="vqe"?"Trial circuit: "+spec.parameterSummary+". "+(config.hamiltonian?"Hamiltonian: "+spec.equation+". ":""):"")+"Gradient: "+r.gradient.map(fmt).join(", ")+". Accepted rate: "+(prev?fmt(r.stepSize):"not yet updated")+"."};
       const customProblem=key==="qaoa"&&(config.problem||(config.graph&&{family:"maxcut",...config.graph}));
       binding.evidence.observation+=(customProblem?" Base example: ":" Instance: ")+config.example+".";
+      if(isML){
+        const mass=spec.inputDomain==="parcel-mass-kg",fields=mass?"kg, label":"radians, label";
+        const correct=r.validationPredictions.filter(p=>p.predicted===p.label).length;
+        binding.evidence.observation+="\nTraining ("+fields+"): "+labeledInputs(r.predictions,mass)+
+          "\nHeld-out ("+fields+"): "+labeledInputs(r.validationPredictions,mass)+
+          "\nValidation loss (MSE): "+r.validationLoss+
+          "\nValidation accuracy: "+correct+"/"+r.validationPredictions.length+" ("+fmt(100*r.validationAccuracy)+"%).";
+      }
       if(key==="qaoa"){
         binding.evidence.observation+="\nInitial angles (rad): "+JSON.stringify(rows[0].params)+". Learning rate: "+initialRate+".";
         if(customProblem)binding.evidence.observation+="\nBuilt problem: "+JSON.stringify(customProblem);

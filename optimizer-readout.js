@@ -59,6 +59,25 @@ const OptimizerReadout = (() => {
     const wrap=el("div",null,"qm-equation");wrap.append(QuantumMath.tex(source,label,true));parent.append(wrap);return wrap;
   }
 
+  function weightPosition(edge, edges, positions) {
+    const a = positions.get(Math.min(edge.u,edge.v)), b = positions.get(Math.max(edge.u,edge.v));
+    // Keep the weight on its link, stepping away from crossings toward the lower ID.
+    const at = t => [a[0]*(1-t)+b[0]*t, a[1]*(1-t)+b[1]*t];
+    let [x,y] = at(1/2);
+    for (const t of [1/3,2/9]) {
+      const crowded = edges.some(other => {
+        if (other === edge) return false;
+        const [x1,y1] = positions.get(other.u), [x2,y2] = positions.get(other.v);
+        const dx = x2-x1, dy = y2-y1;
+        // Perpendicular clearance for two digits, their outline and the other stroke.
+        return Math.abs((x-x1)*dy-(y-y1)*dx) < 16*Math.hypot(dx,dy);
+      });
+      if (!crowded) break;
+      [x,y] = at(t);
+    }
+    return [x,y];
+  }
+
   // Bit positions are read from the model, not from the vertex layout or the example name.
   function drawing(instance, outcome) {
     const {family, bitOrder, vertices, weights, sets, penalty} = instance;
@@ -67,7 +86,8 @@ const OptimizerReadout = (() => {
         new Set(bitOrder).size !== bits.length || !bitOrder.every(i => Number.isInteger(i) && i >= 0 && i < bits.length)) return;
     const bit = i => Number(bits[bitOrder.indexOf(i)]);
     const n = bits.length, ids = Array.from({length:n},(_,i) => i);
-    const diagram = svg("svg",{viewBox:"0 0 320 170",role:"img",class:"or-diagram"});
+    const height = family === "maxcut" && n >= 5 ? 246 : 170;
+    const diagram = svg("svg",{viewBox:`0 0 320 ${height}`,role:"img",class:"or-diagram"});
     const text = (x,y,t,cls) => diagram.append(svg("text",{x,y,class:cls,"text-anchor":"middle"},t));
     const node = (i,x,y) => {
       diagram.append(svg("circle",{cx:x,cy:y,r:19,class:bit(i) ? "or-one" : "or-zero"}));
@@ -120,16 +140,16 @@ const OptimizerReadout = (() => {
       } else return;
       const positions = new Map(graphIds.map((v,j) => {
         const a = 2*Math.PI*j/n - (n === 2 ? Math.PI : Math.PI/2);
-        return [v,[160+117*Math.cos(a),85+62*Math.sin(a)]];
+        return [v,[160+117*Math.cos(a),height/2+(height/2-23)*Math.sin(a)]];
       }));
       for (const e of edges) {
         const [x1,y1] = positions.get(e.u), [x2,y2] = positions.get(e.v);
         diagram.append(svg("line",{x1,y1,x2,y2,class:lit(e) ? "or-marked" : "or-link"}));
       }
       if (family === "maxcut") {
-        for (const {u,v,weight} of edges) {
-          const a = positions.get(u), b = positions.get(v);
-          text((a[0]+b[0])/2,(a[1]+b[1])/2+4,fmt(weight),"or-weight");
+        for (const edge of edges) {
+          const [x,y] = weightPosition(edge,edges,positions);
+          text(x,y+4,fmt(edge.weight),"or-weight");
         }
       }
       for (const v of graphIds) node(v,...positions.get(v));

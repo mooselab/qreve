@@ -542,17 +542,23 @@ const Foundation = (() => {
     for(const [label,value] of [["−π",-Math.PI],["−π/2",-Math.PI/2],["0",0],["π/4",Math.PI/4],["π/2",Math.PI/2],["π",Math.PI]])button(presets,label,()=>{angleTransaction=false;changeAngle(value);angleTransaction=false;});
     inspector.append(el("p","fd-inspector-kicker","Gate inspector"),matrixTitle,matrixContext,angleBox,angleError,symbolic,numeric,matrixChecks,matrixNote);
     function inspectedGate(){return inspectorSource==="palette"?{name:selected,q:twoWire(selected)?[1,0]:[0],...(parameterized(selected)?{a:paletteAngles[selected]}:{})}:program[index-1];}
+    // Accept the editor's compact notation without relaxing the QASM grammar.
+    const parseEditorAngle=text=>K.angleValue(text.replace(/−/g,"-").replace(/(\d)\s*π/g,"$1*pi").replace(/π/g,"pi"));
+    function editableAngle(a){
+      const label=CircuitEditor.angleText(a,17).replace(/ rad$/,"");
+      return parseEditorAngle(label)===a?label:String(a);
+    }
     function changeAngle(a,typing=false){
       const g=inspectedGate();if(!g||!parameterized(g.name)||!editing)return;
       if(!Number.isFinite(a)||Math.abs(a)>1e6)throw Error("Use a finite angle within +/-1,000,000 radians.");
       stop();angleInvalid=false;angleError.textContent="";angleInput.removeAttribute("aria-invalid");
       if(inspectorSource==="palette")paletteAngles[g.name]=a;
       else if(g.a!==a){if(!angleTransaction)snapshot();angleTransaction=true;program=program.map((op,i)=>i===index-1?{...op,a}:op);run=null;}
-      if(!typing)angleInput.value=CircuitEditor.angleText(a,12).replace(/ rad$/,"");
+      if(!typing)angleInput.value=editableAngle(a);
       update();
     }
     angleInput.oninput=()=>{
-      try{changeAngle(K.angleValue(angleInput.value.replace(/π/g,"pi").replace(/−/g,"-")),true);}
+      try{changeAngle(parseEditorAngle(angleInput.value),true);}
       catch(e){stop();angleInvalid=true;angleError.textContent="Not applied: "+e.message;angleInput.setAttribute("aria-invalid","true");update();}
     };
     angleInput.onchange=()=>{angleTransaction=false;};
@@ -565,9 +571,10 @@ const Foundation = (() => {
       angleBox.hidden=!parameterized(g.name);
       for(const control of angleBox.querySelectorAll("input,button"))control.disabled=!editing;
       if(parameterized(g.name)){
-        if(document.activeElement!==angleInput&&!angleInvalid)angleInput.value=CircuitEditor.angleText(g.a,12).replace(/ rad$/,"");
+        if(document.activeElement!==angleInput&&!angleInvalid)angleInput.value=editableAngle(g.a);
         const range=Math.max(2*Math.PI,Math.ceil(Math.abs(g.a)/Math.PI)*Math.PI);angleSlider.min=String(-range);angleSlider.max=String(range);angleSlider.value=String(g.a);
-        angleValue.textContent=CircuitEditor.angleText(g.a)+" = "+fmt(g.a)+" rad · "+fmt(g.a*180/Math.PI)+"°";
+        const compact=x=>Number(x.toPrecision(6));
+        angleValue.textContent=compact(g.a)+" rad ≈ "+compact(g.a*180/Math.PI)+"°";
       }
       const size=twoWire(g.name)?2:1,ordered=[...g.q].sort((a,b)=>a-b),qs=g.q.map(q=>ordered.indexOf(q)),m=audit(g.name,qs,size,g.a),M=QuantumMath;
       const entries=Array.from({length:m.size},(_,r)=>m.u.slice(r*m.size,(r+1)*m.size).map(complex));
@@ -972,6 +979,6 @@ const Foundation = (() => {
     const cleanup=()=>{if(dispose)dispose();};
     mounted.set(root,cleanup);return cleanup;
   }
-  return {entries,render,mountCircuit,physics:{qubit,stateFromBloch,normalization,bell,density,purity,binsIn,canonical,conditional,measure,conditionEnsemble,measureEnsemble,discardMeasurement,ensembleDensity,frames,audit,inverseGate,readoutOdds,shotSummary}};
+  return {entries,render,mountCircuit,physics:{qubit,stateFromBloch,normalization,bell,density,purity,binsIn,canonical,branchFloor,conditional,measure,conditionEnsemble,measureEnsemble,discardMeasurement,ensembleDensity,frames,audit,inverseGate,readoutOdds,shotSummary}};
 })();
 if (typeof module!=="undefined" && module.exports) module.exports=Foundation;

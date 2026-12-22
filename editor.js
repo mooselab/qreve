@@ -39,7 +39,10 @@
     for (const d of denominators) {
       const k = Math.round(a * d / Math.PI);
       if (Math.abs(a - k * Math.PI / d) > 1e-9) continue;
-      if (!k) return "0";
+      if (!k) {
+        if (a === 0) return "0";
+        break; // A tiny nonzero rotation isn't an identity gate.
+      }
       return (k < 0 ? "\u2212" : "") + (Math.abs(k) === 1 ? "" : Math.abs(k)) + "\u03c0" + (d === 1 ? "" : "/" + d);
     }
     return minus(String(Number(a.toPrecision(digits)))) + " rad";

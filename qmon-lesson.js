@@ -138,18 +138,35 @@ const QMonLesson=(()=>{
     }
     return {plan:p,events,frames};
   }
-  function binomialPValue(count,shots,p){
-    if(p<=0)return count===0?1:0;if(p>=1)return count===shots?1:0;
+  function binomialLogPValue(count,shots,p){
+    if(p<=0)return count===0?0:-Infinity;
+    if(p>=1)return count===shots?0:-Infinity;
+    if(p>.5)return binomialLogPValue(shots-count,shots,1-p);
     const logs=[shots*Math.log1p(-p)],ratio=Math.log(p)-Math.log1p(-p);
     for(let k=0;k<shots;k++)logs.push(logs[k]+Math.log((shots-k)/(k+1))+ratio);
-    const limit=logs[count]+1e-7;return clamp(logs.reduce((s,v)=>s+(v<=limit?Math.exp(v):0),0));
+    // The observed mass is the largest included in the two-sided test (up to ties).
+    // Scale by it before summing so even an unrepresentably small tail contributes at least 1.
+    const observed=logs[count],limit=observed+1e-7;
+    let scaled=0;
+    for(const v of logs)if(v<=limit)scaled+=Math.exp(v-observed);
+    return Math.min(0,observed+Math.log(scaled));
+  }
+  function binomialPValue(count,shots,p){
+    return Math.exp(binomialLogPValue(count,shots,p));
+  }
+  function formatLogPValue(logP){
+    if(logP===-Infinity)return "0";
+    if(logP>=Math.log(1e-6))return Number(Math.exp(logP).toPrecision(7)).toString();
+    const exponent=Math.floor(logP/Math.LN10);
+    const mantissa=Number(Math.exp(logP-exponent*Math.LN10).toPrecision(7));
+    return mantissa===10?"1e"+(exponent+1):mantissa+"e"+exponent;
   }
   function sample(report,shots,rng=Math.random){
     if(!Number.isInteger(shots)||shots<1||shots>8192)throw Error("Use 1-8192 whole shots.");
     const counts=[0,0,0,0],last=report.joint.findLastIndex(p=>p>0);
     for(let s=0;s<shots;s++){let x=rng(),i=0;while(i<last&&x>=report.joint[i])x-=report.joint[i++];counts[i]++;}
-    const first=counts[2]+counts[3],second=counts[1]+counts[3],pvalue=binomialPValue(first,shots,report.expectedFirst);
-    return {shots,counts,first,second,pvalue,firstFlag:pvalue<.05,secondFlag:second>0};
+    const first=counts[2]+counts[3],second=counts[1]+counts[3],logPValue=binomialLogPValue(first,shots,report.expectedFirst);
+    return {shots,counts,first,second,pvalue:Math.exp(logPValue),logPValue,firstFlag:logPValue<Math.log(.05),secondFlag:second>0};
   }
   function compareAssertions(reference,candidate,settings,shots,random=Math.random){
     const checks=typeof module!=="undefined"&&module.exports?require("./software-practice.js"):SoftwarePractice;
@@ -283,8 +300,7 @@ const QMonLesson=(()=>{
       e.preventDefault();try{
         if(!planReady)throw Error("Select an eligible checkpoint and click Reconstruct candidate first.");
         const [a,b]=get(),r=simulate(a,b,read()),s=sample(r,Number(fields.shots.value));out.replaceChildren();
-        // Unlike small simulation residuals, nonzero p-values must not be rounded to zero by fmt.
-        const pValueText=Number(s.pvalue.toPrecision(7)).toString();
+        const pValueText=formatLogPValue(s.logPValue);
         const details=el("details",null,"qmon-details");details.dataset.qmonResultDetails="";details.append(el("summary","Read counts, replay walkthrough and method details"));
         details.append(el("p","Each of the "+s.shots+" shots runs: original prefix, read 1, reset, replay 1, basis rotation, read 2, reset target and ancillas, replay 2, original tail. These are not independent Z/X experiments."),
           table(["Read","Reference P(1)","Candidate exact P(1)","Observed ones / shots","Decision"],[

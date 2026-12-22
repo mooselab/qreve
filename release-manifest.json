@@ -50,16 +50,16 @@
       "bytes": 16697
     },
     "downloads/moose-quantum-local.zip": {
-      "sha256": "8f32b96c46eb9586c401575396fc3610c844124d087dabbba19523afea890fcf",
-      "bytes": 1490803
+      "sha256": "121d1beea53c4c2b9572a1cb62e530983280a21599e2a6c4514cebb7f0709309",
+      "bytes": 1504805
     },
     "editor.css": {
       "sha256": "91cead42107f3b5ba69dace4bf16ea7d834002c64c59b6365b8cfb4849ef82ca",
       "bytes": 9117
     },
     "editor.js": {
-      "sha256": "65b9edcb937e757b5a874b2dbd33b71e46e21e3754a33634556da164cc2aa4ab",
-      "bytes": 32288
+      "sha256": "b1dc45204c93c29af7c516d2ea09451d7b30c24ffade55e6eea89b68cf318779",
+      "bytes": 32385
     },
     "engine.js": {
       "sha256": "b5f1146a72db8a41222567e798c30afeba05f176b68a9fc1f06517498eaa35fa",
@@ -74,8 +74,8 @@
       "bytes": 14225
     },
     "fidelity-lesson.js": {
-      "sha256": "945271c124853825f8e0220e2872e3e766e356b0c30ae77b2b6edbd73f2f2ad9",
-      "bytes": 24387
+      "sha256": "d94426ab79602abfa1a35094ff76d601176304d5c1d6851dad1391c17eef7423",
+      "bytes": 24535
     },
     "figure-view.css": {
       "sha256": "a552d816cfe38809f0c866836adf9a5fdc0d0dba24736416524caac3f1ede4a7",
@@ -90,8 +90,8 @@
       "bytes": 14334
     },
     "foundation.js": {
-      "sha256": "1b80fda4bc5d4e52e7f3a252ad3235644ccf9879aeda012e40e8c38af71309d8",
-      "bytes": 84778
+      "sha256": "b586a10f3370651f1897b1917d8fee6af0eb9b8127ecb3971c96f46012e87b29",
+      "bytes": 85079
     },
     "getting-started.css": {
       "sha256": "e6a50fd00cc5628247aaed6c99c12c2738bfeb2bf91c0ff8efd3ea73ebd26b94",
@@ -214,8 +214,8 @@
       "bytes": 14695
     },
     "optimization.js": {
-      "sha256": "e737c49d5488f7e9e34625afcf618b3056ebe506e534eda059f6c0bc6ee705e4",
-      "bytes": 34922
+      "sha256": "8ecb6a25ba2e0ede4a4064a6844b40228390ad2983629f8bf4fe25bd42201c39",
+      "bytes": 35150
     },
     "optimizer-circuit.css": {
       "sha256": "22052976bf9f4af2e1c1dada672e864324a783eb053a4011d106365848b955c2",
@@ -226,16 +226,16 @@
       "bytes": 15216
     },
     "optimizer-panel.js": {
-      "sha256": "a8e800a98c65f29e822e0fc1b7b7131acf4bcdfbf8e1853f6b86313cf33633fd",
-      "bytes": 91338
+      "sha256": "c8314e06cd3285e7d923643fe8e3404a99fb37d18e808bc640721b4cd3885151",
+      "bytes": 91943
     },
     "optimizer-readout.css": {
       "sha256": "e9c5c3735cea635681dce7a29a21bb7cf412b8f6cded1503b334d15d70b74e54",
       "bytes": 5317
     },
     "optimizer-readout.js": {
-      "sha256": "add305d1430583e59ffe2644742432241cf0f5efcfcbf864f74157f532733d4e",
-      "bytes": 18123
+      "sha256": "2fce00b3378e174154d8f31e5d602259cbedfc8f7f237648f3580aec739c6661",
+      "bytes": 18986
     },
     "optimizer.css": {
       "sha256": "1a10c3254758f1c011a67b7dccd20b530685dddc793544507e1761d1d4005d02",
@@ -294,8 +294,8 @@
       "bytes": 14761
     },
     "qmon-lesson.js": {
-      "sha256": "5e928a63ee3248c64f22d50db53c3315dcdb953fa3df3c6e2afaadc436ff88c6",
-      "bytes": 35680
+      "sha256": "32ffa7e7e7ec51b6a6ee77ee2dbaf8b8d8f2e1a8be3873c74be2970b58e62c3f",
+      "bytes": 36421
     },
     "qreve-palette.css": {
       "sha256": "fb1ba9c38799c85f09eab855f3083aca50829b93579b377bb6ad4e43544f4d28",
@@ -346,8 +346,8 @@
       "bytes": 25549
     },
     "software-practice.js": {
-      "sha256": "264e0b72b36a2aa5c88aedea3b3eeb049f2d888445bf967aca41883df7c41ae8",
-      "bytes": 155967
+      "sha256": "43534dc76e02fdb5fed445584f3e5f4ff86621f5a91f92fbe3379db97cab2c47",
+      "bytes": 158299
     },
     "spectral.js": {
       "sha256": "c7ae0b5044215e1525c69bd06a67e5c013c7abfe1acb3756eb33008776a481a1",
@@ -358,8 +358,8 @@
       "bytes": 2726
     },
     "state-lessons.js": {
-      "sha256": "49e9347692d000159e6f10c6921f77036e68939770358bfff5df0ab10d88a574",
-      "bytes": 21064
+      "sha256": "d976cbf3659d19373afbd531ec0b857360cb50cd045ba5db3bb80e28a344fa3b",
+      "bytes": 22214
     },
     "state-view.css": {
       "sha256": "2280ade84bf38463af38fc4976f7323f98d6d7af933fd3f3b61e6dd2e66f8969",
@@ -390,8 +390,8 @@
       "bytes": 23405
     },
     "vqe-gradient-guide.js": {
-      "sha256": "be72fbce3d817787035371968e0ba06693cb63cd1478b4dcfcef8d393de3f812",
-      "bytes": 14067
+      "sha256": "d449ef0e044f796b2eacb6b9fb7da065cb1c91e05e27f6b77b1aef30cc3c4dae",
+      "bytes": 15594
     },
     "vqe-measurement-circuits.js": {
       "sha256": "2369dcbc7ec6d9b76c869cfebadcb9b33b1f0aa0998e39ec4b91498df02e25ce",

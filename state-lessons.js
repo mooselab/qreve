@@ -37,7 +37,11 @@ const StateLessons=(()=>{
     let deficit=0;
     for(let i=0;i<ens.length;i++)for(let j=0;j<i;j++)
       deficit+=2*ens[i].w*ens[j].w*residual(ens[i].v,ens[j].v);
-    return purityResult(deficit);
+    const result=purityResult(deficit);
+    // After a discarded measurement the branches are orthogonal, so the
+    // largest weight gives the leading eigenvector, regardless of bit order.
+    const dominant=result.mixed?null:ens.reduce((a,b)=>a.w>=b.w?a:b);
+    return {...result,dominant};
   }
   const globalPurity=ens=>whole(ens).purity;
   function local(ens,q){
@@ -61,8 +65,18 @@ const StateLessons=(()=>{
     return {amplitudes,weights,epsilon,entangled:rank===2,entropy};
   }
   function matrixBlock(ens,indices){return indices.map(i=>indices.map(j=>ens.reduce((z,{w,v})=>[z[0]+w*(v[2*i]*v[2*j]+v[2*i+1]*v[2*j+1]),z[1]+w*(v[2*i+1]*v[2*j]-v[2*i]*v[2*j+1])],[0,0])));}
-  function stateDisplay(v,n){
-    const host=document.createElement("div"),support=Array.from({length:v.length/2},(_,i)=>i).filter(i=>Math.hypot(v[2*i],v[2*i+1])>1e-12),shown=support.slice(0,32),approx=K().display.state(v,n,shown,support.length>32).includes("≈");
+  function predictions(v,basis,wire,partner){
+    const bins=P().binsIn(v,basis,[wire,partner]),joint=[0,0,0,0];
+    bins.forEach((x,i)=>joint[2*((i>>wire)&1)+((i>>partner)&1)]+=x);
+    const m=[joint[0]+joint[1],joint[2]+joint[3]],b=[joint[0]+joint[2],joint[1]+joint[3]];
+    return Array.from({length:4},(_,i)=>{
+      const first=i&1,second=i>>1,x=joint[2*first+second];
+      return {first,second,joint:x,independent:m[first]*b[second],
+        conditional:m[first]<P().branchFloor?null:x/m[first]};
+    });
+  }
+  function stateDisplay(v,n,approximate=false){
+    const host=document.createElement("div"),support=Array.from({length:v.length/2},(_,i)=>i).filter(i=>Math.hypot(v[2*i],v[2*i+1])>1e-12),shown=support.slice(0,32),approx=approximate||K().display.state(v,n,shown,support.length>32).includes("≈");
     for(let start=0;start<shown.length;start+=4){
       const terms=shown.slice(start,start+4).map((i,j)=>{
         let c=K().format.complex(v[2*i],v[2*i+1]).replace(/^≈\s*/,""),negative=c.startsWith("−")&&!c.includes(" + ")&&!c.includes(" − ");if(negative)c=c.slice(1);
@@ -110,9 +124,9 @@ const StateLessons=(()=>{
     const otherSelect=select("Compare with wire",[],value=>{partner=Number(value);draw();});
     const basisSelect=select("Measurement basis",["Z","X","Y"].map(x=>[x,x]),v=>{basis=v;reset();});
     const measurement=section("04 / Measure",purity?"Keep the outcome, or discard it?":"Measure one part and inspect the conditional state"),actions=el("div",null,"sl-actions"),status=el("p",null,"sl-outcome");status.setAttribute("role","status");measurement.append(para(purity?"Each button below prepares the selected checkpoint again before measuring. Keeping the outcome selects one branch. Discarding it averages both branches with their probabilities; it does not secretly choose a known state.":"Measure the selected wire in Z, X or Y. The actual result is sampled from its current probabilities, then the joint state is conditioned on that result. You can read the other wire next. For three or more wires, the remaining subsystem may still be entangled."),actions,status);
-    actions.append(button("Measure selected wire; keep outcome",()=>{const source=purity?[{w:1,v:snapshot.state}]:ens,result=P().measureEnsemble(source,wire,basis);ens=result.ens;measured=true;record="Measured q"+wire+" in "+basis+": "+outcome(result.bit)+" (branch probability "+num(result.probability)+"). Result kept.";draw();}));
+    actions.append(button("Measure selected wire; keep outcome",()=>{const source=purity?[{w:1,v:snapshot.state}]:ens,result=P().measureEnsemble(source,wire,basis);ens=result.ens;measured=true;record="Measured q"+wire+" in "+basis+": "+outcome(result.bit)+" (branch probability "+schmidtNum(result.probability)+"). Result kept.";draw();}));
     if(purity)actions.append(button("Measure selected wire; discard outcome",()=>{ens=P().discardMeasurement([{w:1,v:snapshot.state}],wire,basis);measured=true;record="q"+wire+" measured in "+basis+"; result discarded. Both branches are averaged. No outcome is known.";draw();}));
-    const partnerButton=button("Measure other wire",()=>{const result=P().measureEnsemble(ens,partner,basis);ens=result.ens;measured=true;record+=" Then q"+partner+" in "+basis+": "+outcome(result.bit)+" (probability "+num(result.probability)+").";draw();});
+    const partnerButton=button("Measure other wire",()=>{const result=P().measureEnsemble(ens,partner,basis);ens=result.ens;measured=true;record+=" Then q"+partner+" in "+basis+": "+outcome(result.bit)+" (probability "+schmidtNum(result.probability)+").";draw();});
     if(!purity)actions.append(partnerButton);actions.append(button("Prepare checkpoint again",reset));
     const details=section("05 / Explain",purity?"Calculate purity from the density matrix":"What the result does and does not say"),matrices=el("div",null,"sl-matrices"),explanation=el("div");details.append(matrices,explanation);
     if(purity){
@@ -125,12 +139,19 @@ const StateLessons=(()=>{
     function matrix(rows,title){const c=el("section");c.append(el("h3",title),QuantumMath.math(QuantumMath.matrix(rows.map(row=>row.map(z=>K().format.complex(...z)))),title,true));return c;}
     function draw(){
       const n=snapshot.program.n,prepared=[{w:1,v:snapshot.state}],locals=Array.from({length:n},(_,q)=>local(ens,q)),global=whole(ens),selectedState=locals[wire];
-      const split=global.mixed?null:partition(ens[0].v,wire);
+      const representative=global.dominant?.v,approximate=!!representative&&ens.length>1;
+      const split=representative?partition(representative,wire):null;
       root.dataset.globalPurity=purityValue(global);root.dataset.selectedPurity=purityValue(selectedState);root.dataset.checkpoint=snapshot.step;
       if(split)root.dataset.entangled=String(split.entangled);else delete root.dataset.entangled;
       stepLabel.textContent="Checkpoint "+snapshot.step+" / "+snapshot.steps+" · "+n+" qubits · "+(measured?"after the measurement below":"before measurement")+". Bit strings read left to right: "+Array.from({length:n},(_,q)=>"q"+q).join(" ")+".";
       stateText.replaceChildren(el("h3",measured?"Joint state now":"Joint state at this checkpoint"));
-      if(!global.mixed)stateText.append(stateDisplay(ens[0].v,n));
+      if(representative){
+        if(approximate){
+          const other=ens.find(branch=>branch!==global.dominant);
+          stateText.append(para("Nearly pure. The ket below approximates the dominant branch. The other branch has probability "+schmidtNum(other.w)+" and is included in the density matrix."));
+        }
+        stateText.append(stateDisplay(representative,n,approximate));
+      }
       else{
         stateText.append(para("Mixed state: no single ket describes it. This experiment's ensemble is:"));
         ens.forEach(({w,v},i)=>{
@@ -144,7 +165,8 @@ const StateLessons=(()=>{
       otherSelect.parentElement.hidden=n<2;partnerButton.disabled=n<2;status.textContent=record;
       verdict.replaceChildren();data.replaceChildren();matrices.replaceChildren();explanation.replaceChildren();
       if(purity){
-        verdict.append(el("h3","Whole register purity: "+purityText(global)+" · "+(global.mixed?"mixed":"pure")),para("Prepared register: purity 1. Selected q"+wire+" now: "+purityText(selectedState)+" ("+(selectedState.mixed?"mixed":"pure")+"). Global and local purity answer different questions."));
+        const description=global.mixed?"mixed":approximate?"nearly pure":"pure";
+        verdict.append(el("h3","Whole register purity: "+(approximate?"≈ ":"")+purityText(global)+" · "+description),para("Prepared register: purity 1. Selected q"+wire+" now: "+purityText(selectedState)+" ("+(selectedState.mixed?"mixed":"pure at this precision")+"). Global and local purity answer different questions."));
         data.append(table(["Wire","Purity before","Purity now","Local state now"],locals.map((x,q)=>["q"+q,purityText(measured?local(prepared,q):x),purityText(x),x.mixed?"mixed":"pure"])));
         const d=2**n,indices=Array.from({length:Math.min(d,8)},(_,i)=>i),rows=matrixBlock(ens,indices);
         matrices.append(matrix(rows,n<=3?"Current joint density matrix":"Current joint density matrix: first 8 × 8 block"),matrix([locals[wire].matrix.slice(0,2),locals[wire].matrix.slice(2)],"Reduced density matrix of q"+wire));
@@ -163,17 +185,15 @@ const StateLessons=(()=>{
             "Schmidt amplitudes (rounded): "+split.amplitudes.map(schmidtNum).join(" and ")+". Their squares are the Schmidt weights: "+split.weights.map(schmidtNum).join(" and ")+". "+
             (split.entangled?"The second amplitude is nonzero, so both terms are needed.":"The second amplitude is zero to numerical precision. Other wires may still be entangled with each other.")));
         data.append(table(["Wire versus rest","Second Schmidt amplitude","Larger weight","Smaller weight","Entangled?"],Array.from({length:n},(_,q)=>{
-          const s=q===wire?split:partition(ens[0].v,q);
+          const s=q===wire?split:partition(representative,q);
           return ["q"+q+" | rest",schmidtNum(s.amplitudes[1]),...s.weights.map(schmidtNum),s.entangled?"yes":"no"];
         })));
         if(n>1){
-          const bins=P().binsIn(ens[0].v,basis,[wire,partner]),joint=[0,0,0,0];bins.forEach((x,i)=>joint[2*((i>>wire)&1)+((i>>partner)&1)]+=x);
-          const m=[joint[0]+joint[1],joint[2]+joint[3]],b=[joint[0]+joint[2],joint[1]+joint[3]];
-          const predictions=Array.from({length:4},(_,i)=>{
-            const first=i&1,second=i>>1,x=joint[2*first+second];
-            return [outcome(first)+", "+outcome(second),num(x),num(m[first]*b[second]),m[first]>1e-12?num(x/m[first]):"Impossible first result"];
-          });
-          explanation.append(el("h3","Readout predictions in "+basis+": q"+wire+" then q"+partner),table(["Results","Joint probability","If independent","Partner probability given first result"],predictions),para("This table predicts measurements in the chosen basis. Correlations help interpret the circuit, but classical mixtures can also be correlated; the pure-state Schmidt test above is the entanglement check used here."));
+          const rows=predictions(representative,basis,wire,partner).map(({first,second,joint,independent,conditional})=>[
+            outcome(first)+", "+outcome(second),schmidtNum(joint),schmidtNum(independent),
+            conditional===null?"Impossible first result":schmidtNum(conditional)
+          ]);
+          explanation.append(el("h3","Readout predictions in "+basis+": q"+wire+" then q"+partner),table(["Results","Joint probability","If independent","Partner probability given first result"],rows),para("This table predicts measurements in the chosen basis. Correlations help interpret the circuit, but classical mixtures can also be correlated; the pure-state Schmidt test above is the entanglement check used here."));
         }
       }
     }
@@ -185,6 +205,6 @@ const StateLessons=(()=>{
     for(const [name,label] of [...(purity?[["superposition","One-qubit superposition"]]:[]),["product","Independent rotations"],["partial","Unequal entanglement"],["phase","Controlled phase"],["ghz","Three-wire example"],["bell","Bell pair (special case)"]])buttons.append(button(label,()=>bench.set(examples[name])));
     return {destroy:()=>bench.destroy()};
   }
-  return {mount,whole,globalPurity,local,partition,matrixBlock,stateDisplay,examples};
+  return {mount,whole,globalPurity,local,partition,matrixBlock,stateDisplay,predictions,examples};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=StateLessons;

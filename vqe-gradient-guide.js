@@ -4,7 +4,7 @@ const VqeGradientGuide = (() => {
   const common = typeof module !== "undefined" && module.exports;
   const optimization = common ? require("./optimization.js") : Optimization;
   const ket = common ? require("./engine.js") : Ket;
-  const delta = 1e-5;
+  const delta = 1e-5, angleLimit = 1e6;
   const rounded = x => x.toFixed(10);
   const texNumber = x => rounded(x);
   function analyticSum(terms) {
@@ -49,6 +49,7 @@ const VqeGradientGuide = (() => {
     if (!supportsParameterShift(optimization.circuit("vqe", params, config), parameter)) return null;
     const plus = params.slice(), minus = params.slice();
     plus[parameter] += Math.PI / 2; minus[parameter] -= Math.PI / 2;
+    if (plus[parameter] > angleLimit || minus[parameter] < -angleLimit) return null;
     return 0.5 * (energy(spec, plus, config) - energy(spec, minus, config));
   }
   function inspect({spec, config = spec.config, row, previous, parameter = 0}) {
@@ -57,9 +58,13 @@ const VqeGradientGuide = (() => {
     const hasPrevious = row.iteration > 0 && !!previous, base = hasPrevious ? previous : row;
     const plusParams = base.params.slice(), minusParams = base.params.slice();
     plusParams[parameter] += delta; minusParams[parameter] -= delta;
-    const plusEnergy = energy(spec, plusParams, config), minusEnergy = energy(spec, minusParams, config);
-    return {baseIteration:base.iteration, plusParams, minusParams, plusEnergy, minusEnergy,
-      derivative:(plusEnergy - minusEnergy) / (2 * delta), storedGradient:base.gradient[parameter], delta,
+    // Match the optimizer: reuse the base energy when only one displacement is legal.
+    const plusEnergy = plusParams[parameter] > angleLimit ? null : energy(spec, plusParams, config);
+    const minusEnergy = minusParams[parameter] < -angleLimit ? null : energy(spec, minusParams, config);
+    const method = plusEnergy === null ? "backward" : minusEnergy === null ? "forward" : "central";
+    const derivative = ((plusEnergy ?? base.value) - (minusEnergy ?? base.value)) / (method === "central" ? 2 * delta : delta);
+    return {baseIteration:base.iteration, baseValue:base.value, plusParams, minusParams, plusEnergy, minusEnergy,
+      method, derivative, storedGradient:base.gradient[parameter], delta,
       oldAngle:base.params[parameter], newAngle:row.params[parameter], rate:hasPrevious ? row.stepSize : 0,
       hasPrevious, gates:parameterGates(optimization.circuit("vqe", base.params, config), parameter)};
   }
@@ -89,31 +94,54 @@ const VqeGradientGuide = (() => {
       selected = {row, previous};
       const j = Number(select.value), r = inspect({spec, config, row, previous, parameter:j});
       result.replaceChildren();
-      for (const key of ["baseIteration", "plusEnergy", "minusEnergy", "derivative", "storedGradient", "delta", "oldAngle", "newAngle", "rate"])
-        result.dataset[key] = String(r[key]);
-      result.dataset.vqeGradientResult = JSON.stringify(Object.fromEntries(
-        ["baseIteration", "plusEnergy", "minusEnergy", "derivative", "storedGradient", "delta", "oldAngle", "newAngle", "rate"].map(key => [key, r[key]])));
+      const keys = ["baseIteration", "baseValue", "method", "plusEnergy", "minusEnergy", "derivative", "storedGradient", "delta", "oldAngle", "newAngle", "rate"];
+      for (const key of keys) result.dataset[key] = String(r[key]);
+      result.dataset.vqeGradientResult = JSON.stringify(Object.fromEntries(keys.map(key => [key, r[key]])));
       result.dataset.parameter = String(j);
+      const base = r.hasPrevious ? previous : row, central = r.method === "central";
+      const baseProbe = {label:"Base", sub:"0", params:base.params, value:r.baseValue};
+      const high = r.method === "backward" ? baseProbe : {label:"Plus", sub:"+", params:r.plusParams, value:r.plusEnergy};
+      const low = r.method === "forward" ? baseProbe : {label:"Minus", sub:"-", params:r.minusParams, value:r.minusEnergy};
       result.append(node("h4", "1. Evaluate two nearby angle settings"), node("p", "Base iteration " + r.baseIteration + ": angle " + (j + 1) +
         " controls " + r.gates.map(g => g.g.toUpperCase() + " on q" + g.q.join(", q") + " (gate " + (g.index + 1) + ")").join("; ") +
         ". Change only this angle; keep every other angle fixed. Angles are in radians."));
-      result.append(math(String.raw`\delta = 10^{-5},\qquad E_+ = E(\boldsymbol\theta_i+\delta\mathbf e_j),\quad E_- = E(\boldsymbol\theta_i-\delta\mathbf e_j)`, "Two probes around the old parameter vector"));
+      if (!central) result.append(node("p", "The " + (r.method === "backward" ? "plus" : "minus") +
+        " probe would exceed the +/-1,000,000 radian limit. Use the base energy and the in-range probe for a one-sided " + r.method + " difference."));
+      const definition = sub => "E_" + sub + " = E(\\boldsymbol\\theta_i" + (sub === "0" ? "" : sub + "\\delta\\mathbf e_j") + ")";
+      result.append(math("\\delta = 10^{-5},\\qquad " + definition(high.sub) + ",\\quad " + definition(low.sub), "Two angle settings for the " + r.method + " difference"));
       result.append(node("p", "Here i labels the base iteration; j labels the selected angle. The vector e with index j changes only that angle. Delta is the small displacement in radians, not the optimizer's learning rate."));
       const table = node("table", null, "vqe-gradient-vectors"), head = node("thead"), header = node("tr"), body = node("tbody");
       table.append(node("caption", "Both full probe vectors (rounded to 10 decimal places)"));
-      for (const title of ["Parameter", "Plus vector (rad)", "Minus vector (rad)"]) { const cell = node("th", title); cell.setAttribute("scope", "col"); header.append(cell); }
+      for (const title of ["Parameter", high.label + " vector (rad)", low.label + " vector (rad)"]) { const cell = node("th", title); cell.setAttribute("scope", "col"); header.append(cell); }
       head.append(header);
       spec.parameters.forEach((name, k) => {
         const tr = node("tr"), heading = node("th", "Angle " + (k + 1) + (k === j ? " (varied)" : " (fixed)"));
-        heading.setAttribute("scope", "row"); tr.append(heading, node("td", rounded(r.plusParams[k])), node("td", rounded(r.minusParams[k]))); body.append(tr);
+        heading.setAttribute("scope", "row"); tr.append(heading, node("td", rounded(high.params[k])), node("td", rounded(low.params[k]))); body.append(tr);
       });
       table.append(head, body); const scroll = node("div", null, "or-scroll"); scroll.append(table); result.append(scroll);
-      result.append(node("p", "Actual circuit energies, exact expectations (no shot sampling), rounded to 10 decimal places: E+ = " + rounded(r.plusEnergy) + "; E- = " + rounded(r.minusEnergy) + "."));
-      result.append(node("h4", "2. Subtract energies on the classical computer"), math(String.raw`g_{i,j}=\left.\frac{\partial E}{\partial\theta_j}\right|_{\boldsymbol\theta_i}\approx\frac{E_+-E_-}{2\delta}\approx\frac{(${texNumber(r.plusEnergy)})-(${texNumber(r.minusEnergy)})}{2\times10^{-5}}\approx ${texNumber(r.derivative)}`, "Central finite difference with the actual energies substituted"));
+      result.append(node("p", "Actual circuit energies, exact expectations (no shot sampling), rounded to 10 decimal places: E" + high.sub + " = " + rounded(high.value) + "; E" + low.sub + " = " + rounded(low.value) + "."));
+      const denominator = central ? "2\\delta" : "\\delta", numericDenominator = central ? "2\\times10^{-5}" : "10^{-5}";
+      result.append(node("h4", "2. Subtract energies on the classical computer"), math(String.raw`g_{i,j}=\left.\frac{\partial E}{\partial\theta_j}\right|_{\boldsymbol\theta_i}\approx\frac{E_${high.sub}-E_${low.sub}}{${denominator}}\approx\frac{(${texNumber(high.value)})-(${texNumber(low.value)})}{${numericDenominator}}\approx ${texNumber(r.derivative)}`, "Substituting the actual energies into the " + r.method + " finite difference"));
       result.append(node("p", "Recomputed derivative = " + rounded(r.derivative) + "; stored gradient at iteration " + r.baseIteration + " = " + rounded(r.storedGradient) +
         ". Displayed numbers are rounded to 10 decimal places; calculations use full precision."));
       result.append(node("p", "In this pseudocode, simulate runs the complete trial circuit and expectation calculates one Pauli average. On hardware, that average would instead be estimated from measurements."));
-      result.append(node("pre", "def energy(theta):\n    state = simulate(full_circuit(theta))\n    return sum(c * expectation(state, P) for P, c in terms)\n\ndelta = 1e-5\ngradient = [0.0] * len(theta)\nfor j in range(len(theta)):\n    plus, minus = theta.copy(), theta.copy()\n    plus[j] += delta\n    minus[j] -= delta\n    gradient[j] = (energy(plus) - energy(minus)) / (2 * delta)"));
+      result.append(node("pre", `def energy(theta):
+    state = simulate(full_circuit(theta))
+    return sum(c * expectation(state, P) for P, c in terms)
+
+delta = 1e-5
+base = energy(theta)
+gradient = [0.0] * len(theta)
+for j in range(len(theta)):
+    plus, minus = theta.copy(), theta.copy()
+    plus[j] += delta
+    minus[j] -= delta
+    if plus[j] > 1e6:
+        gradient[j] = (base - energy(minus)) / delta
+    elif minus[j] < -1e6:
+        gradient[j] = (energy(plus) - base) / delta
+    else:
+        gradient[j] = (energy(plus) - energy(minus)) / (2 * delta)`));
       result.append(node("h4", "3. Apply the recorded classical update"));
       result.append(node("p", "A positive derivative means that increasing the angle raises the energy locally, so we move the angle down. A negative derivative means we move it up. The learning rate controls the size of that move; the optimizer checks whether the whole proposed step actually lowers the energy."));
       if (r.hasPrevious) {
@@ -125,7 +153,7 @@ const VqeGradientGuide = (() => {
       } else {
         result.append(node("p", row.iteration === 0 ? "Iteration 0 is the initial point: no accepted update yet. These probes explain its gradient only." : "No previous row supplied: inspect this row's gradient only; no accepted update is reconstructed."));
       }
-      const base = r.hasPrevious ? previous : row, shifted = parameterShift(spec, base.params, j, config);
+      const shifted = parameterShift(spec, base.params, j, config);
       const trial = optimization.circuit("vqe", base.params, config);
       if (trial.n === 1 && trial.ops.length === 1 && trial.ops[0].g === "ry") {
         const coefficients = Object.fromEntries(spec.hamiltonian.terms), {Z = 0, X = 0, I = 0} = coefficients;

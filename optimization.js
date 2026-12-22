@@ -150,10 +150,12 @@ const Optimization = (() => {
     checkHamiltonian(h);
     return h;
   }
-  function formatHamiltonian({terms}) {
+  function formatHamiltonian({terms},{explicitUnit=false}={}) {
     return terms.map(([pauli,c],i)=>{
       const m=Math.abs(c), sign=c<0?(i?" - ":"-"):(i?" + ":"");
-      return sign+(m===1?"":number(m)+" ")+pauli;
+      // Keep the full decimal value: the Pauli editor accepts decimals, not exponents.
+      const coefficient=m.toLocaleString("en-US",{useGrouping:false,maximumSignificantDigits:21});
+      return sign+(m===1&&!explicitUnit?"":coefficient+" ")+pauli;
     }).join("");
   }
   function spinHamiltonian({n,model="ising",coupling=-1,xField=0.5,zField=0,periodic=false}) {

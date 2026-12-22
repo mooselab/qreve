@@ -124,10 +124,20 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     for(const [title,url] of [["Hellinger fidelity (Qiskit definition)","https://quantum.cloud.ibm.com/docs/en/api/qiskit/quantum_info#hellinger_fidelity"],["Quantum state fidelity (squared convention)","https://quantum.cloud.ibm.com/docs/en/api/qiskit/quantum_info#state_fidelity"],["Application-Oriented Performance Benchmarks for Quantum Computing","https://arxiv.org/abs/2110.03137"],["SupermarQ: A Scalable Quantum Benchmark Suite","https://arxiv.org/abs/2202.11045"]]){const p=el("p"),a=el("a",title);a.href=url;a.target="_blank";a.rel="noopener noreferrer";p.append(a);refs.append(p);}next.append(refs);
     let token=0,disposed=false,selection=null;
     function invalidate(){token++;chart.replaceChildren();calculation.replaceChildren(el("p","No result for the current settings. Run the circuit to collect fresh counts."));states.replaceChildren();timingBody.replaceChildren();timingStatus.textContent="Not timed for the current settings.";delete calculation.dataset.distributionFidelity;delete states.dataset.stateFidelity;run.disabled=false;}
-    function explain(){const k=controls.kind.value,thermal=k==="t1"||k==="t2";controls.p.parentElement.hidden=thermal;controls.time.parentElement.hidden=!thermal;controls.t1.parentElement.hidden=!thermal;controls.t2.parentElement.hidden=k!=="t2";controls.p.max=["phase","readout"].includes(k)?.499999:1;}
+    const noiseFields=kind=>kind==="t1"?["time","t1"]:kind==="t2"?["time","t1","t2"]:["p"];
+    function explain(){
+      const kind=controls.kind.value,active=noiseFields(kind);
+      for(const key of ["p","time","t1","t2"]){
+        const input=controls[key],enabled=active.includes(key);
+        input.parentElement.hidden=!enabled;
+        input.disabled=!enabled;
+        input.required=enabled;
+      }
+      controls.p.max=["phase","readout"].includes(kind)?.499999:1;
+    }
     function readSettings(){
       const n={...saved.noise,kind:controls.kind.value};
-      for(const k of n.kind==="t1"?["time","t1"]:n.kind==="t2"?["time","t1","t2"]:["p"]){if(!controls[k].value.trim())throw Error("Complete the noise settings.");n[k]=Number(controls[k].value);}
+      for(const k of noiseFields(n.kind)){if(!controls[k].value.trim())throw Error("Complete the noise settings.");n[k]=Number(controls[k].value);}
       const shots=Number(controls.shots.value);if(!Number.isInteger(shots)||shots<1||shots>8192)throw Error("Use 1–8,192 whole shots per environment.");
       saved.noise=NoiseEngine.validateNoise(n);saved.shots=shots;saved.basis=controls.basis.value;model.textContent=NoiseEngine.describe(n)+" Basis-analysis gates are ideal. No hidden device noise is added.";
     }
@@ -145,8 +155,13 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       onChange:p=>{invalidate();status.textContent=limitWarning(p.ops.length)||"Circuit changed. Previous scores cleared.";}});
     if(restoreStep!=null&&restoreStep!==selection.step)bench.seek(restoreStep);
     build.append(el("p","The editor's Play/Previous/Next controls inspect gate checkpoints. The comparison below always executes the complete circuit in both environments. Set shots and basis once, below. Controlled rotations and adjoint gates are decomposed into the simulator's elementary gates; noise is applied after those elementary gates."));
-    function load(p,noise){bench.set(p);if(noise){saved.noise={...saved.noise,...noise};controls.kind.value=noise.kind;controls.p.value=noise.p;}explain();readSettings();invalidate();showGateCalculation();status.textContent="Example loaded; edit any gate before running.";}
-    examples.append(button("Unequal superposition",()=>load(defaultProgram,{kind:"depolar",p:.08})),button("Phase error hidden in Z",()=>load({n:1,ops:[{g:"h",q:[0]}]},{kind:"dephase",p:1})),button("Excited state and T1",()=>load({n:1,ops:[{g:"x",q:[0]}]},{kind:"t1",p:.08})));
+    function load(p,noise){
+      bench.set(p);
+      controls.kind.value=noise.kind;
+      if(noise.p!=null)controls.p.value=noise.p;
+      updateSettings("Example loaded; edit any gate before running.");
+    }
+    examples.append(button("Unequal superposition",()=>load(defaultProgram,{kind:"depolar",p:.08})),button("Phase error hidden in Z",()=>load({n:1,ops:[{g:"h",q:[0]}]},{kind:"dephase",p:1})),button("Excited state and T1",()=>load({n:1,ops:[{g:"x",q:[0]}]},{kind:"t1"})));
     function table(headers,rows){const box=el("div",null,"ml-table"),t=el("table"),h=el("tr");headers.forEach(x=>h.append(el("th",x)));const head=el("thead");head.append(h);const body=el("tbody");rows.forEach(row=>{const tr=el("tr");row.forEach(x=>tr.append(el("td",x)));body.append(tr);});t.append(head,body);box.append(t);return box;}
     function showGateCalculation(){
       workedBody.replaceChildren();
@@ -175,7 +190,12 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
         worked.dataset.selectedGate=s.step;worked.dataset.gateStateFidelity=r.fidelity;
       }catch(e){workedBody.append(el("p",e.message));}
     }
-    form.oninput=form.onchange=()=>{invalidate();explain();try{readSettings();showGateCalculation();status.textContent=limitWarning(selection.program.ops.length)||"Settings changed. Run again.";}catch(e){status.textContent=e.message;workedBody.replaceChildren(el("p","Complete valid noise settings to calculate this gate."));run.disabled=true;}};
+    function updateSettings(message){
+      invalidate();explain();
+      try{readSettings();showGateCalculation();status.textContent=limitWarning(selection.program.ops.length)||message;}
+      catch(e){status.textContent=e.message;workedBody.replaceChildren(el("p","Complete valid noise settings to calculate this gate."));run.disabled=true;}
+    }
+    form.oninput=form.onchange=()=>updateSettings("Settings changed. Run again.");
     form.onsubmit=async e=>{
       e.preventDefault();invalidate();const id=token;run.disabled=true;status.textContent="Simulating the same gates twice and drawing independent shots…";
       try{
