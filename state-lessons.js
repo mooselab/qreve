@@ -52,7 +52,7 @@ const StateLessons=(()=>{
       const intro=section("01 / Predict","Can one statevector describe each part independently?"),cards=el("div",null,"sl-cards");intro.append(cards);
       for(const [title,text,tex] of [
         ["Product state","Superposition alone is not entanglement. Two separately rotated qubits can each have uncertain outcomes and still be independent.",String.raw`|\psi\rangle=|a\rangle_A\otimes|b\rangle_B`],
-        ["Entangled state","If no such factorization exists, A and B are entangled. Let a, b, c, d be the amplitudes of 00, 01, 10, 11 in q0-first order. For a pure two-qubit state the test is:",String.raw`\boxed{ad-bc\ne0}`],
+        ["Entangled state","If no such factorization exists, A and B are entangled. Let a, b, c, d be the amplitudes of 00, 10, 01, 11, with q0 on the left. For a pure two-qubit state the test is:",String.raw`\boxed{ad-bc\ne0}`],
         ["More than two qubits","For any pure circuit output, split one selected wire A from all remaining wires B. Two nonzero Schmidt weights certify entanglement across that split, not necessarily between every pair.",String.raw`|\psi\rangle=\sqrt{\lambda_0}|a_0b_0\rangle+\sqrt{\lambda_1}|a_1b_1\rangle`]
       ]){const c=el("section");c.append(el("h3",title),para(text),equation(tex));cards.append(c);}
       intro.append(para("The default is deliberately unequal: RY(π/3) then CX. Change the RY angle or delete CX. A controlled gate can create entanglement, but it does not do so for every input. A correlated histogram alone is not an entanglement test."));
@@ -94,9 +94,9 @@ const StateLessons=(()=>{
       if(purity){
         verdict.append(el("h3","Whole register purity: "+num(p)+" · "+(p>1-1e-9?"pure":"mixed")),para("Prepared register: purity 1. Selected q"+wire+" now: "+num(locals[wire].purity)+". Global and local purity answer different questions."));
         data.append(table(["Wire","Purity before","Purity now","Local state now"],locals.map((x,q)=>["q"+q,num(local(prepared,q).purity),num(x.purity),x.purity>1-1e-9?"pure":"mixed"])));
-        const d=2**n,indices=Array.from({length:Math.min(d,8)},(_,i)=>parseInt(i.toString(2).padStart(n,"0").split("").reverse().join(""),2)),rows=matrixBlock(ens,indices);
+        const d=2**n,indices=Array.from({length:Math.min(d,8)},(_,i)=>i),rows=matrixBlock(ens,indices);
         matrices.append(matrix(rows,n<=3?"Current joint density matrix":"Current joint density matrix: first 8 × 8 block"),matrix([locals[wire].matrix.slice(0,2),locals[wire].matrix.slice(2)],"Reduced density matrix of q"+wire));
-        matrices.append(para("Joint row/column labels: "+indices.map(i=>"|"+K().display.bits(i,n)+"⟩").join(", ")+". "+(d>8?"This is a submatrix, not a normalized smaller state. The purity score uses the entire register.":"Local rows/columns: |0⟩, |1⟩.")));
+        matrices.append(para("Joint row/column labels: "+indices.map(i=>"|"+K().display.bits(i,n)+"⟩").join(", ")+". "+(n>1?"As in the amplitude list, q0 is the leftmost bit and changes fastest. ":"")+(d>8?"This is a submatrix, not a normalized smaller state. The purity score uses the entire register.":"Local rows/columns: |0⟩, |1⟩.")));
         const terms=locals[wire].matrix.map(([re,im])=>re*re+im*im);
         explanation.append(equation(String.raw`\operatorname{Tr}(\rho_{q_`+wire+String.raw`}^2)=`+terms.map(num).join("+")+"="+num(locals[wire].purity)),para("These four terms are the squared magnitudes of ALL entries of the local matrix, including coherence. Squaring only diagonal probabilities would mistake a superposition for a mixture."),el("pre","# NumPy: for any normalized density matrix rho\npurity = np.trace(rho @ rho).real\n# Equivalent for Hermitian rho:\npurity = np.sum(np.abs(rho) ** 2)\n# Current whole register: "+num(p)+"\n# Current q"+wire+": "+num(locals[wire].purity)));
       }else{
@@ -111,7 +111,11 @@ const StateLessons=(()=>{
         if(n>1){
           const bins=P().binsIn(ens[0].v,basis,[wire,partner]),joint=[0,0,0,0];bins.forEach((x,i)=>joint[2*((i>>wire)&1)+((i>>partner)&1)]+=x);
           const m=[joint[0]+joint[1],joint[2]+joint[3]],b=[joint[0]+joint[2],joint[1]+joint[3]];
-          explanation.append(el("h3","Readout predictions in "+basis+": q"+wire+" then q"+partner),table(["Results","Joint probability","If independent","Partner probability given first result"],joint.map((x,i)=>[outcome(i>>1)+", "+outcome(i&1),num(x),num(m[i>>1]*b[i&1]),m[i>>1]>1e-12?num(x/m[i>>1]):"Impossible first result"])),para("This table predicts measurements in the chosen basis. Correlations help interpret the circuit, but classical mixtures can also be correlated; the pure-state Schmidt test above is the entanglement check used here."));
+          const predictions=Array.from({length:4},(_,i)=>{
+            const first=i&1,second=i>>1,x=joint[2*first+second];
+            return [outcome(first)+", "+outcome(second),num(x),num(m[first]*b[second]),m[first]>1e-12?num(x/m[first]):"Impossible first result"];
+          });
+          explanation.append(el("h3","Readout predictions in "+basis+": q"+wire+" then q"+partner),table(["Results","Joint probability","If independent","Partner probability given first result"],predictions),para("This table predicts measurements in the chosen basis. Correlations help interpret the circuit, but classical mixtures can also be correlated; the pure-state Schmidt test above is the entanglement check used here."));
         }
       }
     }

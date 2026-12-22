@@ -172,16 +172,20 @@ const CircuitWorkbench = (() => {
     swap:["SWAP","Exchanges the quantum states of the two wires: |01> and |10> swap places while |00> and |11> stay. It exchanges information; it does not duplicate it."],
     ccx:["Toffoli / controlled-controlled X","Applies X to the target only when both controls are 1. The controls are unchanged. It acts on all superposition branches by the same linear rule."]
   };
-  function describeGate(g,angle="pi/2") {
+  function describeGate(g,angle="pi/2",wires) {
     if(!Object.hasOwn(meanings,g))throw new RangeError("Choose a supported gate.");
-    const n=K.arity[g],q=Array.from({length:n},(_,i)=>i),op=makeGate(g,q.at(-1),q.slice(0,-1),angle),size=2**n;
-    // Use the operand order printed beside the matrix, left to right. Ket stores q0 in bit 0.
-    const labels=Array.from({length:size},(_,i)=>i.toString(2).padStart(n,"0"));
-    const indices=labels.map(s=>parseInt([...s].reverse().join(""),2));
+    const n=K.arity[g],size=2**n,indices=Array.from({length:size},(_,i)=>i);
+    // Display the participating wires in ascending order, even when the control is below the target.
+    const ordered=wires?.slice().sort((a,b)=>a-b);
+    if(ordered && (ordered.length!==n||new Set(ordered).size!==n))throw new RangeError("Choose a different wire for each gate operand.");
+    const q=wires?wires.map(w=>ordered.indexOf(w)):Array.from({length:n},(_,i)=>i);
+    const op=makeGate(g,q.at(-1),q.slice(0,-1),angle);
+    const labels=indices.map(i=>K.display.bits(i,n));
     const columns=indices.map(i=>{const v=new Float64Array(2*size);v[2*i]=1;return K.evolve(n,[op],v);});
     const matrix=indices.map(i=>columns.map(v=>[v[2*i],v[2*i+1]]));
     const roles=n===1?["target"]:g==="swap"?["first wire","second wire"]:n===3?["first control","second control","target"]:["control","target"];
-    return {g,name:meanings[g][0],purpose:meanings[g][1],angle:op.a,matrix,labels,roles};
+    const axes=ordered?ordered.map((w,i)=>roles[q.indexOf(i)]+" q"+w):roles;
+    return {g,name:meanings[g][0],purpose:meanings[g][1],angle:op.a,matrix,labels,roles,axes};
   }
   function mountInspector(host) {
     const doc=host.ownerDocument,M=typeof QuantumMath!=="undefined"?QuantumMath:doc.defaultView.QuantumMath;
@@ -196,12 +200,12 @@ const CircuitWorkbench = (() => {
       context.textContent=where;purpose.textContent=meanings[g][1];
       if(M)M.setText(purpose,meanings[g][1].replace(/\|([^<>]+)>/g,(_,s)=>"\\(|"+s+"\\rangle\\)"));
       try{
-        const info=describeGate(g,angle),entries=info.matrix.map(row=>row.map(([r,i])=>K.format.complex(Math.abs(r)<1e-12?0:r,Math.abs(i)<1e-12?0:i)));
+        const info=describeGate(g,angle,wires),entries=info.matrix.map(row=>row.map(([r,i])=>K.format.complex(Math.abs(r)<1e-12?0:r,Math.abs(i)<1e-12?0:i)));
         matrix.replaceChildren();matrix.dataset.gateMatrix=JSON.stringify(info.matrix);matrix.dataset.gateName=g;matrix.dataset.gateAngle=String(info.angle??"");
         matrix.setAttribute("aria-label",g.toUpperCase()+" matrix"+(info.angle===undefined?"":" at "+info.angle+" radians"));
         if(M)matrix.append(M.math(M.matrix(entries),matrix.getAttribute("aria-label"),true));
         else{const pre=el("pre");pre.textContent=entries.map(row=>"[ "+row.join("  ")+" ]").join("\n");matrix.append(pre);}
-        const axes=info.roles.map((r,i)=>r+(wires?" q"+wires[i]:"")).join(", ");
+        const axes=info.axes.join(", ");
         order.textContent="Rows = output; columns = input. Basis order: "+info.labels.map(s=>"|"+s+">").join(", ")+". Read each label left to right: "+axes+". This matrix acts only on these "+info.roles.length+" wire(s).";
         status.textContent=(info.angle===undefined?"":"Angle = "+editorAngle(info.angle)+". ")+(pending?"Preview only. Apply changes to update the placed gate and circuit results.":"Output amplitudes = this matrix times the input amplitude column. The effect on results depends on the input and later gates.");
         detail.classList.toggle("cwb-preview",pending);

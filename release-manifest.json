@@ -26,8 +26,8 @@
       "bytes": 5605
     },
     "circuit-workbench.js": {
-      "sha256": "582385730f2b55286e0524b60bdd5b816f9f1116be10f7f6d9a522a640dffb1c",
-      "bytes": 33241
+      "sha256": "5ecc4c761e8dc645fea214d56bf17191e58086a5b808011af5a01c35efc594e0",
+      "bytes": 33496
     },
     "classroom.css": {
       "sha256": "ad368f3ec0949eb5968020cd04b1ae139fcac413dc8fe2cdd74c4cf0023489da",
@@ -50,8 +50,8 @@
       "bytes": 16697
     },
     "downloads/moose-quantum-local.zip": {
-      "sha256": "0995ea45a6cb6132ec690dc8a53b028002fc5db69198c0163d360eeef61b2e3f",
-      "bytes": 1480803
+      "sha256": "4f4e23766c0d92322dcada6a46f11f38b142b29781c57427bbe24dee0f9da972",
+      "bytes": 1482268
     },
     "editor.css": {
       "sha256": "91cead42107f3b5ba69dace4bf16ea7d834002c64c59b6365b8cfb4849ef82ca",
@@ -90,7 +90,7 @@
       "bytes": 14334
     },
     "foundation.js": {
-      "sha256": "d650591949336d23b2dfd86cda59ddc584d09761b49af8da4120f109f2f4f2ce",
+      "sha256": "6b9fa4e7d1a74073758f852786197d51953adcf79dd6c1f489b1b7204e5f4800",
       "bytes": 84261
     },
     "getting-started.css": {
@@ -242,8 +242,8 @@
       "bytes": 4342
     },
     "purity-lesson.js": {
-      "sha256": "4ee2a56e41e65a4da98dda32847e00a04177554e1a0e67337d2c637c0605c27e",
-      "bytes": 6257
+      "sha256": "8f2549a5356d5db7afb7a8fb2503de257b4cdbed385809f3994c8d9b30c71207",
+      "bytes": 6166
     },
     "qaoa-gradient-guide.js": {
       "sha256": "bb879b98b079156cb74fa26ef670513742bc0a9001e6c4c059742871c9e527f9",
@@ -294,8 +294,8 @@
       "bytes": 14761
     },
     "qmon-lesson.js": {
-      "sha256": "a084da8be9b732349b86cc1f8b485269d7c8905d317ab232bca87bbd809cd492",
-      "bytes": 35084
+      "sha256": "5562e226436b81aa54a4dcab6ebad31b4bb97077f02ad25aebc5cb17f14f7a55",
+      "bytes": 35493
     },
     "qreve-palette.css": {
       "sha256": "fb1ba9c38799c85f09eab855f3083aca50829b93579b377bb6ad4e43544f4d28",
@@ -358,8 +358,8 @@
       "bytes": 2726
     },
     "state-lessons.js": {
-      "sha256": "52e9b11273357f2c86c2d94d84469bbfaa41c2a3b637590c208b6979180913fb",
-      "bytes": 18806
+      "sha256": "b126e0f2e41867a9ae708bfec8764c662daa0fe6161468af6120f6f3b97a8c26",
+      "bytes": 18984
     },
     "state-view.css": {
       "sha256": "2280ade84bf38463af38fc4976f7323f98d6d7af933fd3f3b61e6dd2e66f8969",

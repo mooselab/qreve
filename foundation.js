@@ -816,7 +816,7 @@ const Foundation = (() => {
 
   function entanglementPage(ui) {
     const h=Math.SQRT1_2, pair=(...a)=>[{w:1,v:Float64Array.from(a.flatMap(x=>[x,0]))}];
-    // Amplitudes in the order 00, 01, 10, 11 (q1 q0). The classical mixture has no single ket.
+    // Amplitudes in the order 00, 10, 01, 11 (q0 q1). The classical mixture has no single ket.
     const preparations=[
       {name:"Bell pair (|00⟩ + |11⟩)/√2",short:"Bell pair",ops:[gate("h"),{g:"cx",q:[0,1]}],ens:[{w:1,v:bell()}]},
       {name:"Phase-flipped pair (|00⟩ − |11⟩)/√2",short:"Phase-flipped pair",ops:[gate("h"),{g:"cx",q:[0,1]},gate("z")],ens:pair(h,0,0,-h)},
@@ -875,7 +875,7 @@ const Foundation = (() => {
       p(String.raw`In the Z basis, measuring q0 gives \(0\) or \(1\), each with probability \(1/2\). If you retain that result, the pair becomes \(|00\rangle\) or \(|11\rangle\), and q1's next Z result is certain. In X or Y, the conditional state is an eigenstate of that basis, not necessarily a computational-basis state. Without the outcome record, the other qubit is still described by the same mixed reduced state.`));
     ui.explain.append(p("A sphere shows the reduced state of one wire: what is left when the other wire is ignored (traced out). Measuring the partner and forgetting the result gives exactly the same reduced state as never measuring it."),
       p("For a pure pair, a qubit is entangled exactly when its reduced state is mixed, so its arrow is shorter than 1. A classical mixture of 00 and 11 also has both arrows at the centre, but it is only correlated: its two X results are unrelated. The spheres cannot tell these cases apart; the joint predictions can."),
-      p("A test for a pure pair c₀₀|00⟩ + c₀₁|01⟩ + c₁₀|10⟩ + c₁₁|11⟩: try to write it as (a|0⟩ + b|1⟩)⊗(c|0⟩ + d|1⟩). A solution exists only when c₀₀c₁₁ = c₀₁c₁₀. No solution means entangled."));
+      p("A test for a pure pair c₀₀|00⟩ + c₁₀|10⟩ + c₀₁|01⟩ + c₁₁|11⟩: try to write it as (a|0⟩ + b|1⟩)⊗(c|0⟩ + d|1⟩). A solution exists only when c₀₀c₁₁ = c₀₁c₁₀. No solution means entangled."));
     more(ui.explain,"Partial trace and conditioning",
       "To find ρ₁, add the q1 density matrices for each q0 branch, weighted by its probability. Two centre points do not mean the joint state is uncorrelated: the pair has amplitudes as well as local statistics.",
       "Choosing a branch keeps only runs with that q0 result. Without that record, q1 is still the average of both branches. Conditioning changes a prediction, not a signal sent to the other observer. For an entangled pure pair, a measurement of q0 whose result is kept leaves q1 pure; a result that is lost, as in decoherence, leaves q1 mixed.");

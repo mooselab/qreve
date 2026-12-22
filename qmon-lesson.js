@@ -253,9 +253,9 @@ const QMonLesson=(()=>{
     }
     pair=CircuitWorkbench.mountPair(hosts,{programs:record.programs,titles:["Reference (expected)","Candidate (CUT)"],maxQubits:4,maxOps:64,onChange:(programs,change)=>{
       record.programs=programs.map(copy);
-      // A structural edit from either editor can change the reference checkpoints.
-      if(change.referenceChanged){
-        scan();selectionStatus.textContent="Reference changed: live scan updated; previous checkpoint, reconstruction and results cleared. Scan and select an eligible reference point, then Reconstruct candidate.";
+      // Reloading a preset starts a fresh scan even if only the candidate differed.
+      if(change.referenceChanged||change.kind==="load"){
+        scan();selectionStatus.textContent=(change.kind==="load"?"Both circuits replaced":"Reference changed")+": live scan updated; previous checkpoint, reconstruction and results cleared. Scan and select an eligible reference point, then Reconstruct candidate.";
       }else{
         // Preserve the user's explicit Replay choice, but never reuse its old circuit or evidence.
         const refresh=planReady;select(selectedRow);
@@ -270,8 +270,13 @@ const QMonLesson=(()=>{
       }
       scanner.restart();selection.scrollIntoView({behavior:"smooth",block:"start"});
     }));
+    const loadExample=e=>pair.set([{n:e.n,ops:e.reference},{n:e.n,ops:e.candidate}].map(copy));
+    const restore=button("Restore default circuit",()=>loadExample(first));
+    const restoreNote=el("small",'Restore replaces both circuits with "'+first.label+'".');
+    restoreNote.id="qmon-restore-note";restore.setAttribute("aria-describedby",restoreNote.id);
+    presets.append(restore,restoreNote);
     const examplesBox=el("details"),exampleButtons=el("div",null,"sp-actions");examplesBox.append(el("summary","Optional examples (replace both circuits)"),exampleButtons);build.append(examplesBox);
-    for(const e of Object.values(examples).filter(e=>e!==examples.tracing))exampleButtons.append(button(e.label,()=>pair.set([{n:e.n,ops:e.reference},{n:e.n,ops:e.candidate}].map(copy))));
+    for(const e of Object.values(examples).filter(e=>e!==first))exampleButtons.append(button(e.label,()=>loadExample(e)));
     // Shot edits must not rebuild earlier diagrams: their reflow can swallow the Run click on blur.
     form.oninput=form.onchange=validateShots;
     form.onsubmit=e=>{

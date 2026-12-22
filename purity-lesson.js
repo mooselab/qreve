@@ -17,13 +17,12 @@ const PurityLesson=(()=>{
       el("p","On a qubit Bloch sphere: purity = (1 + |r|²)/2. Surface: pure. Interior: mixed. Centre: I/2, maximally mixed. For a two-qubit register d = 4, so its minimum purity is 1/4, not 1/2."));root.append(compare);
   }
   function matrix(r,d,label){
-    const order=Array.from({length:d},(_,i)=>parseInt(i.toString(2).padStart(Math.log2(d),"0").split("").reverse().join(""),2));
-    const rows=order.map(i=>order.map(j=>Ket.format.complex(...r[i*d+j])));
+    const rows=Array.from({length:d},(_,i)=>r.slice(i*d,(i+1)*d).map(z=>Ket.format.complex(...z)));
     const e=el("div",null,"qm-equation");e.append(QuantumMath.math(QuantumMath.row(QuantumMath.id(label),QuantumMath.op("="),QuantumMath.matrix(rows)),label+" density matrix",true));return e;
   }
   function inspect(root,{before,after,locals,discarded,observed,basis}){
     root.replaceChildren(el("p","03 / Calculate, do not guess","eyebrow"),el("h2","The density matrices behind the spheres"),
-      el("p","Joint rows and columns, left to right: |00⟩, |01⟩, |10⟩, |11⟩ with q0 first and q1 second. Local matrices use |0⟩, |1⟩. Trace out a partner to obtain a local matrix; do not read a single row of the joint matrix."));
+      el("p","Joint rows and columns follow the amplitude list: |00⟩, |10⟩, |01⟩, |11⟩. Read each label as q0 then q1. Local matrices use |0⟩, |1⟩. Trace out a partner to obtain a local matrix; do not read a single row of the joint matrix."));
     const cards=el("div",null,"pl-matrices");root.append(cards);
     const data=[["Prepared pair",before.matrix,4,before.purity],["Pair now",after.matrix,4,after.purity],...locals.map((r,q)=>["q"+q+" now",r,2,r.reduce((s,[re,im])=>s+re*re+im*im,0)])];
     data.forEach(([title,r,d,p])=>{const c=el("section");c.dataset.purity=p;c.append(el("h3",title),matrix(r,d,"ρ"),el("p","Purity = "+num(p)+" · "+(p>1-1e-9?"pure":Math.abs(p-1/d)<1e-9?"maximally mixed":"mixed")));cards.append(c);});
