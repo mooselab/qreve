@@ -50,8 +50,8 @@
       "bytes": 16736
     },
     "downloads/moose-quantum-local.zip": {
-      "sha256": "55701480b72ea672f62e04526f975b6b0b1d88b7912e895e662db5be0a0090f9",
-      "bytes": 1560240
+      "sha256": "0a4b01f5a2e81a50d041d3d0992d83bb0c284d39c3b7a3882d2bc7fcb4d59ba7",
+      "bytes": 1565607
     },
     "editor.css": {
       "sha256": "91cead42107f3b5ba69dace4bf16ea7d834002c64c59b6365b8cfb4849ef82ca",
@@ -214,8 +214,8 @@
       "bytes": 14695
     },
     "optimization.js": {
-      "sha256": "ada5da7296477775538341c1f323faf3d41981aca45db01b118d7a0b65086fb5",
-      "bytes": 36864
+      "sha256": "e4afead50c1135db5c3ee6a275e1c68bfd12a6bd3fe79a966d67de6bf5dc8215",
+      "bytes": 38906
     },
     "optimizer-circuit.css": {
       "sha256": "22052976bf9f4af2e1c1dada672e864324a783eb053a4011d106365848b955c2",
@@ -226,8 +226,8 @@
       "bytes": 15138
     },
     "optimizer-panel.js": {
-      "sha256": "96dd3df97972157828f38fe9be3d13f4b4605f4fb75f131da8a74338c52ab6d0",
-      "bytes": 92494
+      "sha256": "727bea21ac38adc44a427df835efd22fef5e36b29579aae692988e7a2d07fee7",
+      "bytes": 92590
     },
     "optimizer-readout.css": {
       "sha256": "e9c5c3735cea635681dce7a29a21bb7cf412b8f6cded1503b334d15d70b74e54",
@@ -294,8 +294,8 @@
       "bytes": 14761
     },
     "qmon-lesson.js": {
-      "sha256": "9b9d9db8db67d0b90d0cf5f10213ee1033a970358339f2ba0f718e7e93e04267",
-      "bytes": 37303
+      "sha256": "7d8fa6e1fb8a678cdcf814875567a43aafcb4444aec0afcc5f48c363e1054605",
+      "bytes": 38094
     },
     "qreve-palette.css": {
       "sha256": "fb1ba9c38799c85f09eab855f3083aca50829b93579b377bb6ad4e43544f4d28",
@@ -358,8 +358,8 @@
       "bytes": 2726
     },
     "state-lessons.js": {
-      "sha256": "194c739441e89cd3cf0f2a879b92179e62fcfbde30ddc9cfb9e772cea2e64cb5",
-      "bytes": 23128
+      "sha256": "2f21b318a2a9b847ef53c4728f050b529c976f0c0c7b9dc7eb79d8ba5954a23a",
+      "bytes": 23754
     },
     "state-view.css": {
       "sha256": "2280ade84bf38463af38fc4976f7323f98d6d7af933fd3f3b61e6dd2e66f8969",

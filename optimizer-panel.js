@@ -701,11 +701,12 @@ function render(root,key,onInspect,onContext){
     const gradientGuide=key==="vqe"?VqeGradientGuide.create({spec,config}):key==="qaoa"?QaoaGradientGuide.create({spec,config}):null;
     const isML=key==="classifier"||key==="kernel";
     const minimizing=spec.direction==="min";
-    // Scale the roundoff allowance with the Hamiltonian, not an absolute energy floor.
-    const gapRoundoff=key==="vqe"?16*Number.EPSILON*spec.hamiltonian.terms.reduce((s,[,c])=>s+Math.abs(c),0):0;
+    // Use the problem's own scale, never an absolute floor that hides small scores.
+    const hamiltonianScale=key==="vqe"?spec.hamiltonian.terms.reduce((s,[,c])=>s+Math.abs(c),0):0;
     function gapText(value){
       const gap=minimizing?value-spec.reference:spec.reference-value;
-      return gap<0 && gap>=-gapRoundoff ? "\u2248 0" : fmt(gap);
+      const scale=key==="qaoa"?Math.max(Math.abs(spec.reference),Math.abs(value)):hamiltonianScale;
+      return gap<0 && gap>=-16*Number.EPSILON*scale ? "\u2248 0" : fmt(gap);
     }
     const panel=el("article",undefined,"opt-panel hw-panel");binding.panel=panel;
     const header=el("header",undefined,"hw-head"),pickers=el("div",undefined,"hw-pickers");

@@ -466,9 +466,12 @@ const Optimization = (() => {
       return {x,label,...(z===undefined?{}:{z}),score,predicted:Number(heavy)};
     });
   }
-  const mse = rows => rows.reduce((s,r)=>s+(r.score-r.label)**2,0)/rows.length;
   const accuracy = rows => rows.filter(r=>r.predicted===r.label).length/rows.length;
   function classifierMetrics(trainScores,validScores,data,angles) {
+    const mse=rows=>{
+      const errors=rows.map(r=>(r.score-r.label)**2);
+      return (angles?errors.reduce((a,b)=>a+b,0):kernelSum(errors))/rows.length;
+    };
     const rows=predictions(data?.train||training,trainScores,angles), held=predictions(data?.held||validation,validScores,angles);
     return {value:mse(rows),accuracy:accuracy(rows),predictions:rows,validationLoss:mse(held),
       validationAccuracy:accuracy(held),validationPredictions:held};
@@ -503,43 +506,85 @@ const Optimization = (() => {
     const value=terms.reduce((sum,t)=>sum+t.contribution,0);
     return {terms,value,...(config.example==="one-spin"?{meanZ:terms[0].expectation,meanX:terms[1].expectation}:{})};
   }
+  // Align the decimal inputs before subtracting or multiplying them. Keep
+  // these integers local: saved experiments and the simulator use Numbers.
+  function decimalUnits(numbers) {
+    const parts=numbers.map(value=>{
+      const [digits,exponent=0]=String(value).split("e");
+      const [whole,fraction=""]=digits.split(".");
+      return {integer:BigInt(whole+fraction),places:fraction.length-Number(exponent)};
+    });
+    const places=Math.max(0,...parts.map(p=>p.places));
+    return {places,units:parts.map(p=>p.integer*10n**BigInt(places-p.places))};
+  }
+  // A dot product close to the decision boundary can lose the deciding bit
+  // even with compensated addition. Re-evaluate the RY overlap (1+cos x)/2
+  // with 50 decimal places, rather than rounding nearby scores up to 1/2.
+  const kernelPlaces=50, kernelScale=10n**BigInt(kernelPlaces);
+  const kernelPi=314159265358979323846264338327950288419716939937510n;
+  function preciseOverlap(distance,half){
+    if(2n*distance===half)return kernelScale/2n;
+    const reflected=2n*distance>half;
+    const x=kernelPi*(reflected?half-distance:distance)/half;
+    // Cosine series on [0, pi/2]; stop when a term is below one fixed-point unit.
+    let term=kernelScale,cosine=term;
+    for(let k=2n;term!==0n;k+=2n){
+      term=-term*x*x/(kernelScale*kernelScale*k*(k-1n));
+      cosine+=term;
+    }
+    return (kernelScale+(reflected?-cosine:cosine))/2n;
+  }
+  function kernelSum(terms) {
+    // A canonical, compensated sum also makes the finite differences independent
+    // of the order in which examples and their weights were entered.
+    if(terms.length<2)return terms[0]??0;
+    terms.sort((a,b)=>Math.abs(b)-Math.abs(a)||a-b);
+    let sum=0,error=0;
+    for(const term of terms){
+      const next=sum+term;
+      error+=Math.abs(sum)>=Math.abs(term)?(sum-next)+term:(term-next)+sum;
+      sum=next;
+    }
+    return sum+error;
+  }
   let features;
   function kernelFeatures(data) {
     // Fixed feature maps: changing classical alphas never requires new quantum overlaps.
     if(!data&&features)return features;
-    const refs=data?.train||training;
-    // Test angle identities in the original units, before rounding kg to radians.
-    const parcel=!data||data.domain==="parcel-mass-kg", half=parcel?10:pi;
-    const coordinate=r=>parcel?r.z:r.x;
-    const turn=d=>Math.abs(d)%(2*half);
+    const refs=data?.train||training, rows=refs.concat(data?.held||validation);
+    const parcel=!data||data.domain==="parcel-mass-kg";
+    const {units,places}=decimalUnits(rows.map(r=>parcel?r.z:r.x/pi));
+    const half=(parcel?10n:1n)*10n**BigInt(places);
     function overlaps(query){
-      const offsets=refs.map(ref=>coordinate(query)-coordinate(ref));
-      const values=refs.map((ref,i)=>{
-        const k=probs(overlap(query.x,ref.x))[0], d=turn(offsets[i]);
-        if(d===0)return 1;
-        if(d===half)return 0;
-        if(d===half/2||d===3*half/2)return 0.5;
-        return k;
+      const distances=refs.map((_,i)=>{
+        const d=(units[i]>query?units[i]-query:query-units[i])%(2n*half);
+        return d>half?2n*half-d:d;
       });
-      // cos²(a/2) + cos²(b/2) = 1 when a +/- b is an odd half-turn.
-      // Keep the smaller probability to avoid cancellation near an orthogonal state.
-      const terms=[], used=new Set();
-      for(let i=0;i<refs.length;i++){
-        if(used.has(i))continue;
-        const j=refs.findIndex((ref,k)=>k>i&&!used.has(k)&&
-          (turn(coordinate(ref)-coordinate(refs[i]))===half||turn(offsets[i]+offsets[k])===half));
-        if(j<0){terms.push([i]);continue;}
-        used.add(j);
-        const [small,large]=values[i]<values[j]?[i,j]:[j,i];
-        values[large]=1-values[small];
-        terms.push([small,large]);
+      const values=distances.map(d=>{
+        if(2n*d===half)return 0.5;
+        // Evaluate the smaller probability to avoid cancellation near K=0.
+        const low=2n*d>half, folded=low?half-d:d;
+        const angle=Number(folded+"e-"+places)*pi/(parcel?10:1);
+        const small=probs(overlap(angle,0))[1];
+        return low?small:1-small;
+      });
+      let precise;
+      function score(p){
+        const products=values.map((v,i)=>v*p[i]);
+        const value=kernelSum(products);
+        // The bound selects a precision, never a class.
+        const bound=16*Number.EPSILON*kernelSum(p.map(Math.abs));
+        if(Math.abs(value-0.5)>bound)return value;
+        // Recompute the whole row, not a pair chosen by training order.
+        precise??=distances.map(d=>preciseOverlap(d,half));
+        const weights=decimalUnits(p);
+        const total=precise.reduce((s,v,i)=>s+v*weights.units[i],0n);
+        return Number(total+"e-"+(kernelPlaces+weights.places));
       }
-      // Interpolate a complementary pair instead of rounding two products separately.
-      const score=p=>terms.reduce((sum,[i,j])=>sum+(j===undefined?values[i]*p[i]:
-        p[j]+values[i]*(p[i]-p[j])),0);
       return {values,score};
     }
-    const result={train:refs.map(overlaps),held:(data?.held||validation).map(overlaps)};
+    const kernels=units.map(overlaps);
+    const result={train:kernels.slice(0,refs.length),held:kernels.slice(refs.length)};
     if(!data)features=result;
     return result;
   }
@@ -578,7 +623,8 @@ const Optimization = (() => {
     let p=initial.slice(), result=evaluate(p), stepSize=0;
     const rows=[];
     for (let iteration=0; iteration<=iterations; iteration++) {
-      const g=gradient(evaluate,p,result.value), norm2=g.reduce((sum,x)=>sum+x*x,0);
+      const g=gradient(evaluate,p,result.value);
+      const norm2=key==="kernel"?kernelSum(g.map(x=>x*x)):g.reduce((sum,x)=>sum+x*x,0);
       rows.push({iteration,params:p.slice(),...result,gradient:g,stepSize,evaluations,attempts:trials.length,trials});
       if (iteration===iterations) break;
       stepSize=0; trials=[]; evaluations=0;

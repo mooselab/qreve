@@ -73,22 +73,29 @@ const StateLessons=(()=>{
   function predictions(v,basis,wire,partner){
     const {binsIn,branchFloor}=P(),bins=binsIn(v,basis,[wire,partner]),joint=[0,0,0,0];
     bins.forEach((x,i)=>joint[2*((i>>wire)&1)+((i>>partner)&1)]+=x);
-    const m=[joint[0]+joint[1],joint[2]+joint[3]],b=[joint[0]+joint[2],joint[1]+joint[3]];
+    const marginals=([a,b,c,d])=>[[a+b,c+d],[a+c,b+d]];
+    const [m,b]=marginals(joint);
+    // A tiny joint event can be resolved as a first read followed by a
+    // conditional read in either order. Never threshold its product directly.
+    const resolved=(x,parent)=>parent>=branchFloor&&x/parent>=branchFloor;
+    const kept=joint.map((x,i)=>resolved(x,m[i>>1])||resolved(x,b[i&1])?x:0);
+    const total=kept.reduce((sum,x)=>sum+x,0),probabilities=kept.map(x=>x/total);
+    const [firstOdds,secondOdds]=marginals(probabilities);
     return Array.from({length:4},(_,i)=>{
-      const first=i&1,second=i>>1,x=joint[2*first+second];
-      // Check the two branches, not their product: two resolved rare events can
-      // have a joint probability smaller than the single-branch cutoff.
-      if(m[first]<branchFloor)return {first,second,joint:0,independent:0,conditional:null};
-      const partnerMarginal=b[second]<branchFloor?0:b[second],conditional=x/m[first];
-      const resolved=partnerMarginal>0&&conditional>=branchFloor;
-      return {first,second,joint:resolved?x:0,independent:m[first]*partnerMarginal,
-        conditional:resolved?conditional:0};
+      const first=i&1,second=i>>1,x=probabilities[2*first+second];
+      return {first,second,joint:x,independent:firstOdds[first]*secondOdds[second],
+        conditional:firstOdds[first]===0?null:x/firstOdds[first]};
     });
   }
   function stateDisplay(v,n,approximate=false){
     const {branchFloor}=P(),host=document.createElement("div");
-    const support=Array.from({length:v.length/2},(_,i)=>i).filter(i=>v[2*i]**2+v[2*i+1]**2>=branchFloor);
-    const shown=support.slice(0,32),approx=approximate||K().display.state(v,n,shown,support.length>32).includes("≈");
+    const support=[];
+    let omitted=0;
+    for(let i=0;i<v.length/2;i++){
+      const p=v[2*i]**2+v[2*i+1]**2;
+      if(p>=branchFloor)support.push(i);else omitted+=p;
+    }
+    const shown=support.slice(0,32),approx=approximate||omitted>=branchFloor||K().display.state(v,n,shown,support.length>32).includes("≈");
     for(let start=0;start<shown.length;start+=4){
       const terms=shown.slice(start,start+4).map((i,j)=>{
         let c=K().format.complex(v[2*i],v[2*i+1]).replace(/^≈\s*/,""),negative=c.startsWith("−")&&!c.includes(" + ")&&!c.includes(" − ");if(negative)c=c.slice(1);
@@ -97,6 +104,7 @@ const StateLessons=(()=>{
       }).join(" ");
       const line=document.createElement("div");line.className="qm-equation";line.append(QuantumMath.tex((start?"":String.raw`|\psi\rangle`+(approx?String.raw`\approx `:"= "))+terms,undefined,true));host.append(line);
     }
+    if(omitted>=branchFloor){const note=document.createElement("p");note.textContent="Terms too small to show individually have a combined probability of "+schmidtNum(omitted)+". The analysis includes them.";host.append(note);}
     if(support.length>32){const note=document.createElement("p");note.textContent="First 32 nonzero amplitudes shown. All amplitudes are used in the analysis.";host.append(note);}return host;
   }
   const examples={
@@ -206,7 +214,9 @@ const StateLessons=(()=>{
             outcome(first)+", "+outcome(second),schmidtNum(joint),schmidtNum(independent),
             conditional===null?"Impossible first result":schmidtNum(conditional)
           ]);
-          explanation.append(el("h3","Readout predictions in "+basis+": q"+wire+" then q"+partner),table(["Results","Joint probability","If independent","Partner probability given first result"],rows),para("This table predicts measurements in the chosen basis. Correlations help interpret the circuit, but classical mixtures can also be correlated; the pure-state Schmidt test above is the entanglement check used here."));
+          explanation.append(el("h3","Readout predictions in "+basis+": q"+wire+" then q"+partner),table(["Results","Joint probability","If independent","Partner probability given first result"],rows),
+            para("The last column divides each joint probability by the total for that first result. The table keeps outcomes resolved in either order, even if they are too rare to sample in this order. An impossible first result has no probability at this precision."),
+            para("Correlations help interpret the circuit, but classical mixtures can also be correlated; the pure-state Schmidt test above is the entanglement check used here."));
         }
       }
     }

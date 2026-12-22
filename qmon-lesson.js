@@ -350,18 +350,26 @@ const QMonLesson=(()=>{
           ...checks.map(c=>[names[c.method],c.comparisonScope==="local-Z"?"Local Z distribution: q"+c.wire:"Whole register",c.counts[1]+" / "+s.shots+(c.method==="statistical"?" ones":" failures"),c.flagged?"Flagged":"Not flagged"])
         ];
         compare.append(table(["Method","Check scope","Observed result","Decision this run"],comparisonRows));
+        const assertionP=checks[0].rates[0];
+        // Check the opposite branch directly: near 1, expectedFirst itself can round to 1.
+        const cutoffApplied=(assertionP===0&&r.expectedFirst>0)||(assertionP===1&&r.expectedZero>0);
+        const precisionNote=cutoffApplied?"Read 1 uses the unrounded reference P(1) = "+referenceP+". The statistical assertion uses P(1) = "+assertionP+" because it rounds probabilities within 1e-14 of 0 or 1 to that endpoint. This numerical cutoff is separate from the shot tolerance.":"";
+        if(cutoffApplied){
+          const note=el("p",precisionNote,"sp-note");note.dataset.qmonPrecision="";compare.append(note);
+        }
         details.append(el("h3","Separate executions, scopes and costs"),el("p","All methods use all-zero input. Assertions run separately from the unchecked candidate checkpoint: they do not reuse QMon's measurement records or its disturbed output. QMon reads q"+r.plan.wire+" twice in one instrumented execution; projection and ancilla assertions check the full reference pure state. Their scopes and costs are different."),
-          el("p","Statistical assertion reference P(1) = "+fmt(checks[0].rates[0])+"; tolerance = "+fmt(checks[0].radius)+"."),
+          el("p","Statistical assertion reference P(1) = "+fmt(assertionP)+(cutoffApplied?" after rounding (before cutoff: "+referenceP+")":"")+"; tolerance = "+fmt(checks[0].radius)+"."),
           table(["Method","Inserted unitary gates / extra qubits","Candidate fidelity (outcomes forgotten)"],[
             ["QMon",(2*r.plan.replay.length+1)+" / "+r.plan.scratch.length+" (also 2 reads and "+(r.plan.scratch.length+2)+" resets)",fmt(r.restored)+" after replay 2"],
             ...checks.map(c=>[names[c.method],c.gates.length+" / "+(c.width-c.n),fmt(c.retained)+" after readout (basis restored)"])
           ]),el("p","Fidelity compares the full candidate register with itself before monitoring, averaging over outcomes; it does not mean the candidate is correct or guarantee preservation on each shot. For projection, the fidelity shown assumes restoring the data basis after measurement; continuing the circuit costs another reference-prefix execution, not included in the inserted gate count."),
-          el("p","These counts are not a fair total-cost benchmark: they omit hardware decomposition, preparation, readout and reset costs. Each assertion also draws a separate reference sample, but its decision uses exact reference probabilities. Equal candidate shots do not mean equal resources or equal properties checked."),
+          el("p","These counts are not a fair total-cost benchmark: they omit hardware decomposition, preparation, readout and reset costs. Each assertion also draws a separate reference sample, but its decision does not use those sampled reference counts. Equal candidate shots do not mean equal resources or equal properties checked."),
           el("p","A statistical assertion flags when the observed fraction differs from the reference by more than sqrt(ln(40)/(2N)). Projection and ancilla assertions flag any failure. QMon read 1 uses its binomial test instead. These are different decision rules, not a guaranteed ranking of methods. No flag in finitely many shots is not proof of correctness."));
         const link=el("a","How each assertion works");link.href="#lab=assertions";details.append(link);out.replaceChildren(compare,preservation,details);
         summary=[
           "Shots per method: "+s.shots+". Replay source gates: "+r.plan.cone.indices.map(i=>"G"+(i+1)).join(", "),
           "Read 1: reference P(1)="+referenceP+", candidate P(1)="+fmt(r.firstP)+", p-value="+pValueText+".",
+          ...(cutoffApplied?[precisionNote]:[]),
           "Read 2: candidate P(1)="+fmt(r.secondP)+". Candidate fidelity after replay 2: "+fmt(r.restored)+".",
           ...comparisonRows.map(row=>row.join(" | "))
         ].join("\n");
