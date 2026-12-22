@@ -3,7 +3,9 @@ const SchmidtView=(()=>{
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null){if(tag==="pre")n.textContent=text;else QuantumMath.setText(n,String(text));}if(cls)n.className=cls;return n;};
   const button=(text,fn)=>{const b=el("button",text);b.type="button";b.onclick=fn;return b;};
   const num=x=>x===0?"0":Math.abs(x)<1e-5?x.toExponential(3):Number(x.toPrecision(7)).toString();
-  const second=s=>s.eligible&&s.amplitudes[1]>0?"\\(a_2\\) approximately 0":"\\(a_2\\) = "+num(s.amplitudes[1]);
+  const numericalZero=s=>s.eligible&&s.amplitudes[1]>0;
+  const secondValue=s=>numericalZero(s)?"approximately 0":num(s.amplitudes[1]);
+  const second=s=>"\\(a_2\\) "+(numericalZero(s)?"":"= ")+secondValue(s);
   const eq=tex=>{const p=el("div",null,"qm-equation");p.append(QuantumMath.tex(tex,tex,true));return p;};
   const restName=s=>s.rest.length?"the subsystem {"+s.rest.map(q=>"q"+q).join(", ")+"}":"the empty remainder";
   const conclusion=s=>"q"+s.wire+(s.eligible?" is not entangled with ":" is entangled with ")+restName(s)+(s.eligible?" (numerical result).":".");
@@ -49,6 +51,8 @@ const SchmidtView=(()=>{
       el("p","Rows: q"+s.wire+" = 0, 1. Columns shown: "+Array.from({length:limit},(_,j)=>s.rest.length?Ket.display.bits(j,s.rest.length):"empty").join(", ")+". Read each column label left to right in wire order: "+(s.rest.map(q=>"q"+q).join(" ")||"none")+"."+(limit<s.columns?" Only the first eight columns are displayed; the calculation uses ALL columns.":"")),
       el("p","Familiar fractions and radicals are shown when recognized by the display formatter. Neither this formatting nor the rounded decimals below change the underlying amplitudes."));
     const svd=part("2. Computed Schmidt amplitudes"),a=s.amplitudes.map(texNum),w=s.weights.map(texNum);
+    // Apply the existing rank decision to both displays, never threshold a weight on its own.
+    if(numericalZero(s))a[1]=w[1]="0";
     svd.append(el("p","Apply the singular-value calculation to this complete 2 by "+s.columns+" matrix. Keep both amplitudes, largest first"+(s.columns===1?" (pad the second with zero for an empty remainder)":"")+". Displayed decimals are rounded; the decision uses the unrounded amplitude."),
       eq(String.raw`\begin{aligned}a_1&\approx `+a[0]+String.raw`\\a_2&\approx `+a[1]+String.raw`\end{aligned}`),
       el("p","\\(a_1\\) = "+num(s.amplitudes[0])+"; "+second(s)+"."),
@@ -73,7 +77,7 @@ const SchmidtView=(()=>{
       eq(String.raw`\lambda_1\approx `+square(a[0])+"\\approx "+w[0]),
       eq(String.raw`\lambda_2\approx `+square(a[1])+"\\approx "+w[1]),
       eq(String.raw`\begin{aligned}\mathcal P&\approx `+square(w[0])+String.raw`\\&\quad+`+square(w[1])+String.raw`\\&\approx `+texNum(s.purity)+String.raw`\end{aligned}`),
-      el("p","Eigenvalues: "+s.weights.map(num).join(", ")+". Purity = "+num(s.purity)+". "+(s.eligible?"The reduced state is numerically pure.":"The reduced state is mixed; its displayed purity may still round to 1 for very weak entanglement.")));
+      el("p","Eigenvalues: "+num(s.weights[0])+", "+(numericalZero(s)?"approximately 0":num(s.weights[1]))+". Purity = "+num(s.purity)+". "+(s.eligible?"The reduced state is numerically pure.":"The reduced state is mixed; its displayed purity may still round to 1 for very weak entanglement.")));
     const verdict=el("div",null,"schmidt-verdict "+(s.eligible?"is-separable":"is-entangled"));verdict.dataset.schmidtConclusion="";
     verdict.append(el("strong",conclusion(s)),el("p",second(s)+". "+(s.rest.length?"This conclusion is about the whole remainder, not separate entangled pairs. The remaining wires may also be entangled among themselves.":"There is no other qubit in this register.")));host.append(verdict);
   }
@@ -87,14 +91,17 @@ const SchmidtView=(()=>{
     calculationCards(host,s);
   }
   function wireSummary(host,state,n,selected){
+    const results=[];
     const section=el("section",null,"schmidt-wire-summary"),wrap=el("div",null,"practice-table"),table=el("table"),head=el("thead"),tr=el("tr"),body=el("tbody");section.dataset.schmidtWires="";
     section.append(el("h3","Which qubits separate from the rest?"),el("p","Each row is an independent one-qubit-versus-rest test of this same circuit state. This is not a table of entangled pairs. In particular, an unconnected wire can separate even when the remaining subsystem is entangled."));
     table.append(el("caption","All wires at the current checkpoint (computed amplitudes)"));["Split","\\(a_2\\)","Conclusion"].forEach(text=>tr.append(el("th",text)));head.append(tr);
     for(let q=0;q<n;q++){
       const s=q===selected.wire?selected:Schmidt.split(state,q),row=el("tr"),label=el("th","q"+q+" | "+(s.rest.length?"{"+s.rest.map(r=>"q"+r).join(", ")+"}":"empty remainder"));label.scope="row";row.dataset.schmidtWire=q;row.dataset.eligible=s.eligible;
-      row.append(label,el("td",num(s.amplitudes[1])),el("td",conclusion(s)));body.append(row);
+      row.append(label,el("td",secondValue(s)),el("td",conclusion(s)));body.append(row);
+      results.push("q"+q+" | rest: a2 "+(numericalZero(s)?"":"= ")+secondValue(s)+". "+conclusion(s));
     }
     table.append(head,body);wrap.append(table);section.append(wrap);host.append(section);
+    return results;
   }
   function scanPrinciples(host){
     host.append(el("p","Start from the all-zero register and apply the reference gates in numbered order. After each gate, test EVERY qubit that gate acts on against all remaining qubits. Gates sharing a column are still inspected one numbered gate at a time."));
@@ -128,8 +135,10 @@ const SchmidtView=(()=>{
       pic.update(at,cursor.result().records,row);onSelect(row||null);
     }
     function show(value,preferredWire=selected?.wire){
-      at=Math.max(0,Math.min(program.ops.length,value));const scan=cursor.seek(at);
-      slider.value=at;label.textContent="Scanned "+at+" / "+program.ops.length+" gates";previous.disabled=at===0;next.disabled=at===program.ops.length;auto.disabled=!program.ops.length;
+      at=Math.max(0,Math.min(program.ops.length,value));
+      // Reviewing a checkpoint moves the view, not the scan's high-water mark.
+      const scan=cursor.seek(Math.max(at,cursor.result().at));
+      slider.value=at;label.textContent="Scanned "+scan.at+" / "+program.ops.length+" gates"+(at<scan.at?" · viewing "+(at?"G"+at:"input"):"");previous.disabled=at===0;next.disabled=at===program.ops.length;auto.disabled=!program.ops.length;
       summary.textContent=scan.records.length+" gate-qubit locations computed; "+scan.eligible.length+" eligible monitoring points. No result is computed for a later gate until the scan reaches it.";
       body.replaceChildren();scan.records.forEach(row=>{const tr=el("tr");tr.dataset.schmidtPoint=row.stop+":"+row.wire;tr.dataset.eligible=row.eligible;
         ["G"+row.stop+" · "+row.gate.toUpperCase(),"q"+row.wire,num(row.amplitudes[0]),row.eligible&&row.amplitudes[1]>0?"approximately 0":num(row.amplitudes[1]),row.eligible?"Eligible":"Not eligible"].forEach(x=>tr.append(el("td",x)));
@@ -137,13 +146,14 @@ const SchmidtView=(()=>{
       });
       detail.replaceChildren();const current=scan.records.filter(r=>r.stop===at);
       if(at){detail.append(el("h3","Computed after G"+at+" · "+program.ops[at-1].g.toUpperCase()));stateAt(detail,scan.states[at],program.n,"Apply reference gates G1 through G"+at+" to the all-zero input. Use this same current state for each gate operand tested below; later gates have not run.");current.forEach(r=>scanCalculation(detail,r));}
-      else detail.append(el("p","All qubits are initialized to |0>. No gate has run and no checkpoint has been tested."));
+      else detail.append(el("p","All qubits are initialized to |0>. No gate has run in this input state."));
       updateSelection(current.find(r=>r.wire===preferredWire)||current[0]);
     }
     function go(value,q){pause();show(value,q);}
-    nav.append(button("Restart scan",()=>go(0)),previous,slider,next,auto,label);root.append(summary,nav,board,selection);if(continuation)root.append(continuation);root.append(detail,list);
+    function restart(){cursor.seek(0);go(0);}
+    nav.append(button("Restart scan",restart),previous,slider,next,auto,label);root.append(summary,nav,board,selection);if(continuation)root.append(continuation);root.append(detail,list);
     pic=QMonDiagram.candidates(board,program,{onStep:s=>go(s),onSelect:choose});slider.oninput=()=>go(+slider.value);wire.onchange=()=>{pause();updateSelection(cursor.result().records.find(r=>r.stop===at&&r.wire===+wire.value));};show(0);
-    return {restart:()=>go(0),destroy(){disposed=true;pause();},get:()=>cursor.result()};
+    return {restart,select:go,destroy(){disposed=true;pause();},get:()=>cursor.result()};
   }
   const memory=new WeakMap();
   function render(root){
@@ -165,7 +175,9 @@ const SchmidtView=(()=>{
       saved.wire=Math.min(saved.wire,program.n-1);wire.value=saved.wire;
       const state=Ket.evolve(program.n,program.ops.slice(0,stop)),s=Schmidt.split(state,saved.wire);
       status.textContent="After "+stop+" / "+program.ops.length+" gates. Testing q"+saved.wire+" | rest. Overall state: pure (ideal unitary evolution).";
-      inspect(report,s,{state,stop,program});wireSummary(report,state,program.n,s);
+      inspect(report,s,{state,stop,program});
+      const results=wireSummary(report,state,program.n,s);
+      Foundation.registerEvidence(page,()=>[Foundation.circuitSummary(program.n,program.ops),status.textContent,...results].join("\n"));
       const plot=el("div",null,"schmidt-bloch");report.append(plot);BlochPlot.draw(plot,{vector:Ket.bloch(state,saved.wire),label:"q"+saved.wire+" reduced state"});
     }
     editor=CircuitWorkbench.mount(board,{title:"Build the state to test",program:saved.program,maxQubits:10,maxOps:64,onChange:p=>{saved.program=p;update();},onStep:update});

@@ -96,13 +96,14 @@ const StateLessons=(()=>{
       if(p>=branchFloor)support.push(i);else omitted+=p;
     }
     const shown=support.slice(0,32),approx=approximate||omitted>=branchFloor||K().display.state(v,n,shown,support.length>32).includes("≈");
-    for(let start=0;start<shown.length;start+=4){
-      const terms=shown.slice(start,start+4).map((i,j)=>{
+    const perLine=shown.some(i=>v[2*i]&&v[2*i+1])?2:4;
+    for(let start=0;start<shown.length;start+=perLine){
+      const terms=shown.slice(start,start+perLine).map((i,j)=>{
         let c=K().format.complex(v[2*i],v[2*i+1]).replace(/^≈\s*/,""),negative=c.startsWith("−")&&!c.includes(" + ")&&!c.includes(" − ");if(negative)c=c.slice(1);
         let tex=QuantumMath.toLatex(QuantumMath.scalar(c));if(c.includes(" + ")||c.includes(" − "))tex="\\left("+tex+"\\right)";
         return (negative?"-":j||start?"+":"")+(c==="1"?"":tex)+"|"+K().display.bits(i,n)+"\\rangle";
       }).join(" ");
-      const line=document.createElement("div");line.className="qm-equation";line.append(QuantumMath.tex((start?"":String.raw`|\psi\rangle`+(approx?String.raw`\approx `:"= "))+terms,undefined,true));host.append(line);
+      const line=document.createElement("div");line.className="qm-equation";line.append(QuantumMath.tex((start?"":String.raw`|\psi\rangle`+(approx?String.raw`\approx `:"= "))+terms,undefined,true));host.append(Foundation.watchMath(line));
     }
     if(omitted>=branchFloor){const note=document.createElement("p");note.textContent="Terms too small to show individually have a combined probability of "+schmidtNum(omitted)+". The analysis includes them.";host.append(note);}
     if(support.length>32){const note=document.createElement("p");note.textContent="First 32 nonzero amplitudes shown. All amplitudes are used in the analysis.";host.append(note);}return host;
@@ -118,7 +119,7 @@ const StateLessons=(()=>{
   function mount(root,key){
     const purity=key==="local-purity",el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
     const para=t=>{const p=el("p");QuantumMath.setText(p,t);return p;};
-    const equation=t=>{const d=el("div",null,"qm-equation");d.append(QuantumMath.tex(t,t,true));return d;};
+    const equation=t=>{const d=el("div",null,"qm-equation");d.append(QuantumMath.tex(t,t,true));return Foundation.watchMath(d);};
     const button=(t,f)=>{const b=el("button",t);b.type="button";b.onclick=f;return b;};
     const section=(k,t)=>{const s=el("section",null,"sl-section");s.append(el("p",k,"eyebrow"),el("h2",t));root.append(s);return s;};
     const table=(headers,rows)=>{const d=el("div",null,"sl-scroll"),t=el("table"),h=t.createTHead().insertRow();headers.forEach(x=>h.append(el("th",x)));const body=t.createTBody();rows.forEach(values=>{const r=body.insertRow();values.forEach(x=>r.append(el("td",String(x))));});d.append(t);return d;};
@@ -157,14 +158,14 @@ const StateLessons=(()=>{
     const refs=el("details"),a=el("a","IBM Quantum: density matrices and state descriptions");a.href="https://quantum.cloud.ibm.com/learning/en/courses/general-formulation-of-quantum-information/density-matrices/density-matrix-basics";a.target="_blank";a.rel="noopener noreferrer";refs.append(el("summary","Definitions and reference"),a);details.append(refs);
     function outcome(bit){return ({Z:["0","1"],X:["+","−"],Y:["+i","−i"]})[basis][bit];}
     function reset(){ens=[{w:1,v:snapshot.state}];measured=false;record="Fresh preparation at checkpoint "+snapshot.step+". No measurement has been made.";draw();}
-    function matrix(rows,title){const c=el("section");c.append(el("h3",title),QuantumMath.math(QuantumMath.matrix(rows.map(row=>row.map(z=>K().format.complex(...z)))),title,true));return c;}
+    function matrix(rows,title){const c=el("section");c.append(el("h3",title),QuantumMath.math(QuantumMath.matrix(rows.map(row=>row.map(z=>K().format.complex(...z)))),title,true));return Foundation.watchMath(c);}
     function draw(){
       const n=snapshot.program.n,prepared=[{w:1,v:snapshot.state}],locals=Array.from({length:n},(_,q)=>local(ens,q)),global=whole(ens),selectedState=locals[wire];
       const representative=global.dominant?.v,approximate=!!representative&&ens.length>1;
       const split=representative?displayedPartition(representative,wire):null;
       root.dataset.globalPurity=purityValue(global);root.dataset.selectedPurity=purityValue(selectedState);root.dataset.checkpoint=snapshot.step;
       if(split)root.dataset.entangled=String(split.entangled);else delete root.dataset.entangled;
-      stepLabel.textContent="Checkpoint "+snapshot.step+" / "+snapshot.steps+" · "+n+" qubits · "+(measured?"after the measurement below":"before measurement")+". Bit strings read left to right: "+Array.from({length:n},(_,q)=>"q"+q).join(" ")+".";
+      stepLabel.textContent="Checkpoint "+snapshot.step+" / "+snapshot.steps+" · "+n+(n===1?" qubit":" qubits")+" · "+(measured?"after the measurement below":"before measurement")+". Bit strings read left to right: "+Array.from({length:n},(_,q)=>"q"+q).join(" ")+".";
       stateText.replaceChildren(el("h3",measured?"Joint state now":"Joint state at this checkpoint"));
       if(representative){
         if(approximate){
@@ -181,6 +182,14 @@ const StateLessons=(()=>{
         });
       }
       const selected=[wire,...(n>1?[partner]:[])];spheres.replaceChildren();
+      Foundation.registerEvidence(root,()=>[
+        Foundation.circuitSummary(n,snapshot.sequence),stepLabel.textContent,
+        "Selected q"+wire+(n>1?"; compare q"+partner:"")+"; measurement basis "+basis+".",
+        purity?"Whole register purity: "+purityText(global)+"; "+selected.map(q=>"q"+q+" purity: "+purityText(locals[q])).join("; "):
+          n===1?"One wire: no other subsystem to entangle with.":
+          "q"+wire+" | rest: "+(split.entangled?"entangled":"separable at this precision")+". Schmidt amplitudes: "+split.amplitudes.map(schmidtNum).join(", ")+"; weights: "+split.weights.map(schmidtNum).join(", ")+".",
+        record
+      ].join("\n"));
       selected.forEach(q=>{const c=el("section"),plot=el("div");c.append(el("h3","q"+q+" · local state"),plot,para("Bloch (x, y, z) = ("+locals[q].r.map(num).join(", ")+"). "+(purity?"Purity = "+purityText(locals[q]):"Arrow length = "+num(Math.hypot(...locals[q].r)))+"."));spheres.append(c);BlochPlot.draw(plot,{vector:locals[q].r,label:"q"+q+" reduced state"});});
       otherSelect.replaceChildren(...Array.from({length:n},(_,q)=>q).filter(q=>q!==wire).map(q=>new Option("q"+q,q)));otherSelect.value=partner;
       otherSelect.parentElement.hidden=n<2;partnerButton.disabled=n<2;status.textContent=record;

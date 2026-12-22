@@ -83,7 +83,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
   function mount(root,owner=root){
     const saved=sessions.get(owner)||{editor:defaultProgram,noise:{kind:"depolar",p:.08,time:5,t1:80,t2:60},shots:1000,basis:"Z"};sessions.set(owner,saved);
     const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-    const formula=tex=>{const n=el("div",null,"qm-equation");n.append(QuantumMath.tex(tex,tex,true));return n;};
+    const formula=tex=>{const n=el("div",null,"qm-equation");n.append(QuantumMath.tex(tex,tex,true));return Foundation.watchMath(n);};
     const button=(label,fn)=>{const b=el("button",label);b.type="button";b.onclick=fn;return b;};
     const section=(label,title)=>{const s=el("section");s.append(el("p",label,"eyebrow"),el("h2",title));root.append(s);return s;};
     root.className="fl-lesson";root.dataset.fidelityLesson="";
@@ -93,8 +93,8 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     const examples=el("div",null,"fl-examples");build.append(examples);
     const design=section("02 / Two environments","Set the noise and the sampling budget"),form=el("form",null,"fl-form"),controls={};
     function field(name,label,value,choices){const l=el("label"),c=el(choices?"select":"input");l.append(el("span",label),c);c.name=name;c.dataset.fidelityControl=name;if(choices)choices.forEach(([v,t])=>c.add(new Option(t,v)));else{c.type="number";c.required=true;c.step="any";}c.value=value;form.append(l);controls[name]=c;return c;}
-    field("kind","Noise channel",saved.noise.kind,[["depolar","Depolarization"],["dephase","Phase damping"],["phase","Random phase flips"],["t1","T1 relaxation"],["t2","T1 + T2 relaxation"],["readout","Readout error"]]);
-    for(const [k,label] of [["p","Noise strength p"],["time","Time per gate (µs)"],["t1","T1 (µs)"],["t2","T2 (µs)"]])field(k,label,saved.noise[k]);
+    field("kind","Noise channel",saved.noise.kind,Object.entries(NoiseEngine.names));
+    for(const [k,label] of Object.entries(NoiseEngine.fields))field(k,label,saved.noise[k]);
     field("shots","Shots per environment",saved.shots).min=1;controls.shots.max=8192;controls.shots.step=1;
     field("basis","Measurement basis (all wires)",saved.basis,[["Z","Z · 0 / 1"],["X","X · + / −"],["Y","Y · +i / −i"]]);
     const run=el("button","Run this circuit: ideal and noisy","primary");run.type="submit";form.append(run);
@@ -108,7 +108,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     const result=section("05 / Execute and inspect","Your distributions and worked calculation"),chart=el("div"),calculation=el("div",null,"fl-result"),states=el("div");
     result.append(chart,calculation,states);
     const timing=section("06 / Running time","Time this same circuit, not a fixed example"),timingBody=el("div"),timingStatus=el("p");timingStatus.setAttribute("role","status");
-    timing.append(el("p","After three warm-ups, the benchmark measures seven executions per environment. The timer includes browser-side circuit preparation, probability calculation and sampling. It excludes rendering, backend transpilation, queueing and QPU execution."),
+    timing.append(el("p","After three warm-ups, the benchmark measures seven executions per environment. The timer includes browser-side circuit preparation, probability calculation and sampling. It excludes rendering, backend transpilation, queueing and QPU execution. A QPU is the quantum processor itself. Transpilation rewrites a circuit using the gates and qubit connections a device supports."),
       el("p","For gate noise, the simulator propagates a density matrix. For readout-only noise, it applies detector flips to the ideal probabilities instead."),timingBody,timingStatus);
     const timeButton=button("Benchmark this circuit",async()=>{
       const stamp=token;timeButton.disabled=true;timingStatus.textContent="Warming up, then measuring seven runs per environment...";
@@ -122,7 +122,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       }catch(e){timingStatus.textContent=e.message;}finally{if(stamp===token)timeButton.disabled=!valid;}
     });timing.insertBefore(timeButton,timingBody);
     const next=section("07 / Ask the next question","A good histogram is not the whole story");
-    next.append(el("p","A phase error can leave all Z probabilities unchanged. For example, |+⟩ and |−⟩ both give 50/50 in Z, so their distribution fidelity is 1, although their quantum state fidelity is 0. Use the phase-damping example and switch Z to X: the error becomes visible."),
+    next.append(el("p","A phase error can leave all Z probabilities unchanged. For example, |+⟩ and |−⟩ both give 50/50 in Z, so their distribution fidelity is 1, although their quantum state fidelity is 0. Load “Phase error hidden in Z” and switch Z to X: the error becomes visible."),
       formula(String.raw`F(\rho,\sigma)=\left(\operatorname{Tr}\sqrt{\sqrt\rho\,\sigma\sqrt\rho}\right)^2`),
       el("p","For this experiment the ideal state ψ is pure, while the noisy output ρ may be mixed. The simulator knows ρ, so it can calculate the true state overlap below. Hardware counts in one basis do not give this quantity; additional characterization is needed."),
       formula(String.raw`F_{\rm state}=\langle\psi|\rho_{\rm noisy}|\psi\rangle,\qquad F(|\psi\rangle,|\phi\rangle)=|\langle\psi|\phi\rangle|^2`));
@@ -132,7 +132,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       try{readSettings();NoiseStudio.state.update("noise-compare",{program:noiseProgram(selection.program),noise:saved.noise,shots:saved.shots,basis:saved.basis,wire:0});location.hash="lab=noise-compare";}
       catch(e){status.textContent=e.message;}
     });links.append(transfer);
-    next.append(el("p","The transfer button explicitly replaces the noise module's shared experiment with this circuit and noise model. From Compare executions, ZNE and QPD / PEC can use that same experiment. Mitigation reduces bias in estimates; it does not repair the already measured quantum state."));
+    next.append(el("p","The transfer button explicitly replaces the noise module's shared experiment with this circuit and noise model. From Compare executions, ZNE and PEC can use that same experiment. Mitigation reduces bias in estimates; it does not repair the already measured quantum state."));
     const refs=el("details");refs.append(el("summary","Metric definitions and public references"));
     for(const [title,url] of [["Hellinger fidelity (Qiskit definition)","https://quantum.cloud.ibm.com/docs/en/api/qiskit/quantum_info#hellinger_fidelity"],["Quantum state fidelity (squared convention)","https://quantum.cloud.ibm.com/docs/en/api/qiskit/quantum_info#state_fidelity"],["Application-Oriented Performance Benchmarks for Quantum Computing","https://arxiv.org/abs/2110.03137"],["SupermarQ: A Scalable Quantum Benchmark Suite","https://arxiv.org/abs/2202.11045"]]){const p=el("p"),a=el("a",title);a.href=url;a.target="_blank";a.rel="noopener noreferrer";p.append(a);refs.append(p);}next.append(refs);
     let token=0,disposed=false,selection=null,valid=false,summary="";
@@ -145,6 +145,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     }
     function explain(){
       const ranges=NoiseEngine.inputRanges(controls.kind.value);
+      if(ranges.p)controls.p.parentElement.firstChild.textContent=NoiseEngine.strength[controls.kind.value];
       for(const key of ["p","time","t1","t2"]){
         const input=controls[key],range=ranges[key];
         input.parentElement.hidden=input.disabled=!range;input.required=!!range;
@@ -174,6 +175,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     function load(p,noise){
       bench.set(p);
       controls.kind.value=noise.kind;
+      controls.basis.value="Z";
       if(noise.p!=null)controls.p.value=noise.p;
       updateSettings("Example loaded; edit any gate before running.");
     }
@@ -201,9 +203,12 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
         entries.append(el("summary","Density matrices: before / gate only / after noise (q0-first basis labels)"),el("p","Row and column order: "+Array.from({length:r.d},(_,i)=>word(i,r.n)).join(", ")),
           el("pre","Before gate:\n"+matrix(r.before)+"\n\nGate only, no new noise:\n"+matrix(r.gateOnly)+"\n\nAfter gate and noise:\n"+matrix(r.after)));workedBody.append(entries);
         workedBody.append(table(["x (q0 first)","Ideal amplitude before","Ideal amplitude after","Noisy P(x) before","After gate only","After gate + noise"],Array.from({length:r.d},(_,i)=>[word(i,r.n),complex(r.idealBefore[2*i],r.idealBefore[2*i+1]),complex(r.idealAfter[2*i],r.idealAfter[2*i+1]),number(r.before[2*i*(r.d+1)]),number(r.gateOnly[2*i*(r.d+1)]),number(r.after[2*i*(r.d+1)])])));
+        // The expectation of a density matrix is real. Bound roundoff only in the sum, not the terms.
+        const imaginary=r.terms.reduce((s,t)=>s+t.im,0),roundoff=8*r.d*Number.EPSILON;
         workedBody.append(el("h4","3. Substitute these states into the state-fidelity formula"),formula(String.raw`F_k=\langle\psi_k|\rho_k|\psi_k\rangle=\sum_i\psi_{k,i}^*(\rho_k\psi_k)_i`),
           table(["i (q0 first)","Ideal ψᵢ","(ρψ)ᵢ","Contribution ψᵢ* (ρψ)ᵢ"],r.terms.map(t=>[word(t.i,r.n),complex(r.idealAfter[2*t.i],r.idealAfter[2*t.i+1]),complex(...t.rhoPsi),complex(t.re,t.im)])),
-          el("pre","Sum of real contributions = "+number(r.fidelity)+"\nSum of imaginary contributions = "+number(r.terms.reduce((s,t)=>s+t.im,0))+"\nState fidelity after selected gate = "+number(r.fidelity)),
+          el("pre","Sum of real contributions = "+number(r.fidelity)+"\nSum of imaginary contributions = "+number(Math.abs(imaginary)<=roundoff?0:imaginary)+"\nState fidelity after selected gate = "+number(r.fidelity)),
+          el("p","A density matrix always makes ⟨ψ|ρ|ψ⟩ real. The imaginary contributions cancel; any tiny remainder from rounding is shown as zero."),
           el("p","This is the full-register state fidelity at the selected checkpoint, not distribution fidelity or a per-gate hardware calibration. Readout errors affect later counts, not this premeasurement state. The full-circuit sampling results below are separate."));
         worked.dataset.selectedGate=s.step;worked.dataset.gateStateFidelity=r.fidelity;
       }catch(e){workedBody.append(el("p",e.message));}

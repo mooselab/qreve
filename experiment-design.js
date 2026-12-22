@@ -173,8 +173,7 @@ const ExperimentDesign = (() => {
     by("algorithm-results").replaceChildren();by("algorithm-results").hidden=true;
     if(listener)listener();
   }
-  function simulate({n,ops,readout,captureJoint=false},shots){
-    const p=SimulatorModel.exact(n,ops,readout);
+  function simulate({n,ops,readout,captureJoint=false},shots,p=SimulatorModel.exact(n,ops,readout)){
     if(!captureJoint)return {p:Array.from(p),counts:Array.from(SimulatorModel.sample(p,shots)),shots,readout:[...readout]};
     const joint=SimulatorModel.exact(n,ops,Array.from({length:n},(_,q)=>q)),fullCounts=SimulatorModel.sample(joint,shots),counts=Array(2**readout.length).fill(0);
     fullCounts.forEach((c,i)=>{const j=readout.reduce((s,q,k)=>s+(((i>>q)&1)<<k),0);counts[j]+=c;});
@@ -191,7 +190,9 @@ const ExperimentDesign = (() => {
     return rounded+"%";
   }
   function execute(program,shots){
-    const {n,ops,readout,title}=program,result=simulate(program,shots),{p,counts}=result;
+    const {n,ops,readout,title}=program,distribution=SimulatorModel.distribution(n,ops,readout);
+    const result=simulate(program,shots,distribution.p),{counts}=result;
+    const p=SimulatorModel.displayMarginal(distribution.full,readout,ops.length);
     const observed=counts.filter(c=>c>0).length,root=by("algorithm-results");
     const head=node("h3","Final measurement"),note=node("p",title+" · "+plural(shots,"shot")+" · "+plural(observed,"observed outcome")+". Read left to right: "+readout.map(q=>"q"+q).join(" ")+".");
     note.setAttribute("role","status");

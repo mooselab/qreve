@@ -15,6 +15,9 @@
 .qb-feature-block {display:flex;flex:0 0 auto;flex-direction:column;gap:.3rem;width:max-content;padding:.55rem .5rem;border:1px solid color-mix(in srgb,var(--feature-color) 25%,white);border-top:4px solid var(--feature-color);border-radius:.3rem;background:color-mix(in srgb,var(--feature-color) 7%,white)}
 .qb-feature-block code {font:650 .88rem/1.55 var(--mono,monospace);color:var(--feature-color);white-space:nowrap;overflow-wrap:normal}
 .qb-feature-block span {font-size:.72rem;line-height:1.5;white-space:nowrap}
+.qb-feature-block small {width:0;min-width:100%;overflow-wrap:anywhere;font-size:.75rem;line-height:1.4}
+.qb-observation .qb-feature-block {min-width:7rem}
+.qb-words {margin:.3rem 1rem 1rem;font-size:.87rem;line-height:1.5}
 .qb-feature-settings {margin:1rem 0;border:1px solid var(--line);border-radius:.4rem;padding:.5rem .8rem;background:#f7f8fb}
 .qb-feature-settings summary {min-height:44px;align-content:center}
 .qb-feature-settings .ns-controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));margin:.6rem 0}

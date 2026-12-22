@@ -29,6 +29,7 @@ const SpectralLessons = (() => {
     const n=value.length,N=2**n,x=parseInt([...value].reverse().join(""),2);
     const prep=seq(n).filter(i=>x&(1<<i)).map(i=>g("x",i));
     const ops=[...prep,...fourier(n)];
+    const advance="the phase advances by "+x+"/"+N+" of a turn ("+Number((360*x/N).toFixed(3))+"°) per basis index.";
     const stages=[stage(prep.length,"Encode the input","Prepare the selected computational basis state."),
       stage(ops.length,"Transform to frequencies","Hadamards create equal magnitudes; controlled phases encode the input as a phase ramp. Final swaps restore bit order.")];
     return {key:"qft",module:group,title:"Quantum Fourier transform",short:"Fourier transform",formula:"Fₙ |x⟩",n,ops,stages,
@@ -36,7 +37,7 @@ const SpectralLessons = (() => {
       design:{
         intro:"The Fourier transform writes a basis input into relative phases, not into the heights of the probability bars.",
         task:"At the same width, compare inputs 0 and 1. Which part of the final state can tell them apart?",
-        read:"All "+N+" bars have probability 1/"+N+". In the joint state, the phase advances by "+x+"/"+N+" of a turn ("+Number((360*x/N).toFixed(3))+"°) per basis index. "+
+        read:"All "+N+" bars have probability 1/"+N+". In the joint state, "+advance+" "+
           "Each phase is measured from one reference row, so only the differences between rows matter. "+
           "The phase column shows every angle between −180° and 180°, adding or removing whole turns of 360°, so 270° is shown as −90°.",
         fixed:"At 10 qubits the QFT uses 55 Hadamard and controlled-phase gates plus 5 swaps. Basis preparation adds at most 10 X gates.",
@@ -50,7 +51,7 @@ const SpectralLessons = (() => {
         }
       },
       question:"Can the probability histogram distinguish two Fourier-transformed basis inputs?",at:ops.length,
-      answer:"No. Every outcome has probability 1/N. Compare the phase of |1⟩ in the joint state: it advances by 2πx/N relative to |0⟩.",
+      answer:"No. Every outcome has probability 1/"+N+". Compare row |"+binary(1,n)+"⟩ (index 1) with row |"+binary(0,n)+"⟩: "+advance,
       source:"Ronald de Wolf, Quantum Computing: Lecture Notes, §§4.4–4.5."};
   }
   function phaseFraction(value){
@@ -146,7 +147,7 @@ const SpectralLessons = (() => {
       design:{
         intro:"Factor 15 by finding when repeated multiplication by a base first returns to 1. The work register repeats; the counting register reveals that spacing.",
         task:"Compare bases 2 and 14. Does learning the order always give a nontrivial factor?",
-        read:"Read only the "+t+" low counting wires. The "+r+" ideal peaks are spaced "+N/r+(N/r===1?" bin":" bins")+" apart. Reduce y/"+N+", then verify the denominator before taking gcds.",
+        read:"Read only the counting wires q0 to q"+(t-1)+" (the top "+t+" wires). The "+r+" ideal peaks are spaced "+N/r+(N/r===1?" bin":" bins")+" apart. Reduce y/"+N+", then verify the denominator before taking gcds.",
         fixed:"N = 15; the four work qubits are prepared in |1000⟩ (value 1, q"+t+" through q"+(t+3)+" from left to right). Rotations and complements implement only the listed multipliers on residues 1 through 14; this is not a general modular multiplier or factorizer.",
         fields:[{key:"base",label:"Compiled base modulo 15",type:"select",value,options:[...bases]},
           countField("precision","Counting qubits",t,2,6,"2 to 6 counting qubits plus four work qubits; at most 10 wires.")],

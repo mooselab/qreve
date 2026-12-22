@@ -289,6 +289,10 @@ dialog::backdrop { background: rgb(10 26 54 / 59%); }
 @media (max-width: 800px) {
   #notice { max-height: min(calc(100% - 44px), 45vh); }
 }
+@media (max-width: 480px) and (max-height: 640px) {
+  /* Leave room for the wrapped studio and library links on short phones. */
+  #notice { max-height: 36vh; }
+}
 
 /* Double rings remain visible on white controls and on the dark instruments. */
 :is(a, button, select, input, textarea, summary, [tabindex]):focus-visible,

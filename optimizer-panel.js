@@ -67,7 +67,7 @@ const OptimizationPanel = (() => {
   function cell(tr, type, content, scope) {
     const c = el(type);
     if (scope) c.scope = scope;
-    c.append(content); tr.append(c);
+    c.append(content); tr.append(c); return c;
   }
 function blockLab(host,c,row){
   const boundaries=[];
@@ -151,7 +151,7 @@ function mlTeaching(key,spec,editor){
   }
   method.append(mathFormula(kernel?String.raw`\widehat y(x)=\mathbf1[s(x)\ge 0.5]`:String.raw`\widehat y(x)=\mathbf1[p(x;\mathbf w)\ge 0.5]`,raw?"At least 0.5 predicts heavy (1); below 0.5 predicts light (0).":"At least 0.5 predicts class 1; below 0.5 predicts class 0."),
     mathFormula(String.raw`L=\frac1N\sum_{i=1}^{N}(f(x_i)-y_i)^2`,"Mean squared training error, using the score rather than the thresholded class."),
-    el("p",kernel?"Here the model output is the weighted score. Only the classical weights update; all overlaps stay fixed.":"Here the model output is the probability of measuring 1. Only the two shared gate angles update; inputs, labels and encoding stay fixed."));
+    el("p",kernel?"Here the model output is the weighted score. Only the classical weights update; all overlaps stay fixed.":"Here the model output is the probability of measuring 1, so the mean squared error L is the binary Brier loss. Only the two shared gate angles update; inputs, labels and encoding stay fixed."));
   const glossary=el("p");glossary.append(inlineMath("N")," is the number of training examples; ",inlineMath("y_i")," is a supplied label, and ",inlineMath(kernel?"f(x)=s(x)":String.raw`f(x)=p(x;\mathbf w)`)," is the continuous model output used in the loss.");method.append(glossary);
   return {problem,data,method};
 }
@@ -277,7 +277,7 @@ function problemIntroduction(key,spec,config){
       "set-packing":"A valid solution accepts only nonconflicting bookings. We maximize rewards minus conflict penalties; an inadequate penalty can favor an invalid assignment."
     }[family];
     box.append(el("p",decisionMeaning[family]),el("p",solution),
-      el("p",count(spec.instance.n,"binary decision variable")+" becomes "+count(spec.instance.n,"qubit")+". Gamma and beta are trainable circuit angles, not those decisions: they change the probabilities of sampling assignments. Depth p counts cost + mixer pairs, not qubits."));
+      el("p",count(spec.instance.n,"binary decision variable")+(spec.instance.n===1?" becomes ":" become ")+count(spec.instance.n,"qubit")+". Gamma and beta are trainable circuit angles, not those decisions: they change the probabilities of sampling assignments. Depth p counts cost + mixer pairs, not qubits."));
   }
   return box;
 }
@@ -617,7 +617,7 @@ function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
       }
       coefficientFields.forEach(({field},i)=>{field.disabled=false;if(document.activeElement!==field)field.value=String(hamiltonian.terms[i][1]);});
     }
-    form.append(el("p","Choose a spin model to generate its terms from J, hx and hz, or write a custom Pauli sum. The spin count defines the physical problem; L defines the trial-circuit depth. This exact-eigensolver demonstration supports 1–3 spins.","hw-intro"),el("p","Write one letter per spin, highest wire first: in ZI the Z acts on q1 and the I on q0. Join terms with + or -. The same Hamiltonian defines the graph, energy, term measurements and exact ground-energy reference.","hw-intro"));
+    form.append(el("p","Choose a spin model to generate its terms from J, hx and hz, or write a custom Pauli sum. The spin count defines the physical problem; the total layer count defines the trial-circuit depth. This exact-eigensolver demonstration supports 1–3 spins.","hw-intro"),el("p","Write one letter per spin, highest wire first: in ZI the Z acts on q1 and the I on q0. Join terms with + or -. The same Hamiltonian defines the graph, energy, term measurements and exact ground-energy reference.","hw-intro"));
     function spinModel(){
       const custom=generator.select.value==="custom",ringable=Number(spins.value)>=3;
       for(const f of [coupling,xf,zf,boundary.select]){f.disabled=custom;f.parentNode.hidden=custom;}
@@ -706,7 +706,7 @@ function render(root,key,onInspect,onContext){
     function gapText(value){
       const gap=minimizing?value-spec.reference:spec.reference-value;
       const scale=key==="qaoa"?Math.max(Math.abs(spec.reference),Math.abs(value)):hamiltonianScale;
-      return gap<0 && gap>=-16*Number.EPSILON*scale ? "\u2248 0" : fmt(gap);
+      return (key==="vqe" || gap<0) && Math.abs(gap)<=16*Number.EPSILON*scale ? "\u2248 0" : fmt(gap);
     }
     const panel=el("article",undefined,"opt-panel hw-panel");binding.panel=panel;
     const header=el("header",undefined,"hw-head"),pickers=el("div",undefined,"hw-pickers");
@@ -791,7 +791,7 @@ function render(root,key,onInspect,onContext){
     // Kernel alphas are plain weights; every other trained parameter is a gate angle.
     const angles=key!=="kernel",unit=angles?" (rad)":"";
     const settingsBox=el("details",undefined,"hw-settings"),fields=el("div",undefined,"op-fields");
-    settingsBox.append(el("summary","Starting parameters and learning rate"),el("p",(angles?"Gate angles are in radians. ":"The alpha coefficients are plain numbers, not angles. ")+"Changing a starting value, the rate, the problem or the depth starts a new trace."),fields);
+    settingsBox.append(el("summary","Starting parameters and learning rate"),el("p",(angles?"Gate angles are in radians. ":"The alpha coefficients are plain numbers, not angles. ")+"Changing a starting value, the rate"+(isML?" or the problem":", the problem or the depth")+" starts a new trace."),fields);
     const starts=spec.parameters.map((name,i)=>{
       const input=field(fields,isML||key==="vqe"?"Start ":"Start "+name+unit,spec.initial[i],"any");
       if(isML||key==="vqe")input.before(inlineMath(key==="vqe"?"\\theta_{"+(i+1)+"}":mlParameter(key,i)),unit+" ");return input;
@@ -844,7 +844,8 @@ function render(root,key,onInspect,onContext){
       onDraft(){setDraft(true)},
       rebuild(){setDraft(false);execute(restart)}
     });
-    if(picture)design.append(editor,picture.panel);
+    if(picture)design.append(editor);
+    if(key==="vqe")design.append(picture.panel);
     const help=el("div",undefined,"hw-help");if(!picture&&!isML)help.append(editor);help.append(model,settingsBox);
     const heldout=section("5. Held-out prediction");heldout.dataset.mlStage="heldout";
     const heldoutReadout=el("div");heldoutReadout.dataset.heldoutReadout="";
@@ -856,13 +857,15 @@ function render(root,key,onInspect,onContext){
     if(isML){
       panel.classList.add("ml-training-panel");
       const teaching=mlTeaching(key,spec,editor),training=section("4. Training: compare, update, repeat");training.dataset.mlStage="training";
-      training.append(el("p","At iteration 0 nothing has been learned yet. Run one iteration to evaluate all training examples, compute the numerical gradient, and accept an improving step. Review any earlier iteration to inspect its actual values."),
+      training.append(el("p",key==="kernel"?
+        "Iteration 0 shows your starting weights. Run one iteration to see how the training errors change the weights. The similarities stay fixed.":
+        "At iteration 0 nothing has been learned yet. Run one iteration to evaluate all training examples, compute the numerical gradient, and accept an improving step. Review any earlier iteration to inspect its actual values."),
         pending,settingsBox,toolbar,error,first,measure,feedback,trace,history);
       panel.append(teaching.problem,teaching.data,teaching.method,training,heldout);
     }else{
-      panel.append(design,pending);
+      panel.append(design,pending,setup,toolbar,help,error);
       if(energyGuide)panel.append(energyGuide.calculation);
-      panel.append(setup,toolbar,help,error);
+      if(key==="qaoa")panel.append(picture.panel);
       if(derivation&&key!=="vqe")panel.append(derivation.panel);
       if(key!=="qaoa")panel.append(first);
       if(measurements)panel.append(measurements.panel);
@@ -891,8 +894,15 @@ function render(root,key,onInspect,onContext){
         if(draftPending)throw Error("Build your edited problem before running another iteration.");
         if(!Number.isInteger(count)||count<1||count>limit)throw Error("Choose a batch of 1 to 40 iterations.");
         const last=rows.at(-1),n=Math.min(limit-last.iteration,count);if(!n)return;
-        const updated=engine.run(key,{...inputs(),initial:last.params.slice(),iterations:n}).slice(1);
-        rows.push(...updated.map((r,i)=>({...r,iteration:last.iteration+i+1})));selected=rows.length-1;draw();
+        if(key==="kernel"){
+          // Display weights are rounded. Replaying at most 40 classical steps
+          // from the original inputs keeps batch boundaries out of the model.
+          rows=engine.run(key,{config,initial:rows[0].params,rate:initialRate,iterations:last.iteration+n});
+        }else{
+          const updated=engine.run(key,{...inputs(),initial:last.params.slice(),iterations:n}).slice(1);
+          rows.push(...updated.map((r,i)=>({...r,iteration:last.iteration+i+1})));
+        }
+        selected=rows.length-1;draw();
       });
     }
     function chooseRound(i){selected=i;draw()}
@@ -912,7 +922,15 @@ function render(root,key,onInspect,onContext){
       picture?.show(r);
       const gain=prev?r.value-prev.value:0;
       update.replaceChildren(el("p",prev?"Update "+(selected-1)+" → "+selected+": use the gradient at the old point, not the new one. The objective changed by "+fmt(gain)+".":
+        key==="kernel"?"No update yet. The slopes below use the training scores at your starting weights.":
         "Round 0 is an evaluation, not an update. The gradient below is the local slope computed from exact circuit evaluations. Choose Next iteration to see which step was accepted."));
+      if(key==="kernel"){
+        const guide=el("p","For weight ");
+        guide.append(inlineMath("\\alpha_j"),", multiply each training error (score minus label) by that input's similarity to training example ",
+          inlineMath("j"),". Twice the average of those products gives the slope. A positive slope means we should reduce the weight.");
+        update.append(guide,mathFormula(String.raw`\frac{\partial L}{\partial \alpha_j}=\frac{2}{N}\sum_{i=1}^{N}\big(s(x_i)-y_i\big)K(x_i,x_j)`,
+          "Analytic gradient of mean squared error with respect to a kernel weight."));
+      }
       const parameterSymbol=key==="kernel"?"\\alpha":key==="classifier"?"w":"\\theta",objectiveSymbol=key==="qaoa"?"\\langle C\\rangle":key==="vqe"?"E":"L",mathSign=minimizing?"-":"+";
       update.append(mathFormula(parameterSymbol+String.raw`_j^{(t+1)}=`+parameterSymbol+String.raw`_j^{(t)}`+mathSign+String.raw`\eta_t\,\partial_j `+objectiveSymbol+"("+parameterSymbol+String.raw`^{(t)})`,"New parameter equals old parameter "+(minimizing?"minus":"plus")+" the accepted learning rate times the old gradient."));
       tableInto(update,["Parameter",prev?"Old value":"Start","Slope used","Accepted rate","Change","Current value"],spec.parameters.map((name,i)=>[isML?inlineMath(mlParameter(key,i)):name,fmt(prev?prev.params[i]:r.params[i]),fmt((prev||r).gradient[i]),prev?fmt(r.stepSize):"Not taken",prev?fmt(r.params[i]-prev.params[i]):"—",fmt(r.params[i])]),"data-update-table");
@@ -924,14 +942,18 @@ function render(root,key,onInspect,onContext){
         if(r.trials?.length){const log=el("details");log.append(el("summary","Line search · "+r.trials.length+" candidate step"+(r.trials.length===1?"":"s")));
           tableInto(log,["Trial rate","Candidate objective","Decision"],r.trials.map(t=>[fmt(t.stepSize),fmt(t.value),t.accepted?"Accept":"Reduce rate"]));update.append(log)}
       }
-      update.append(el("small","Central finite differences use objective evaluations at parameter ± 0.00001. At a parameter limit, the slope uses the current value and the one allowed side. Backtracking halves the proposed learning rate until the improvement criterion holds. Objectives here use exact noiseless circuit probabilities, not sampled shots."+(angles?" Angles are in radians.":"")));
+      update.append(el("small",key==="kernel"?
+        "This analytic gradient uses only the training set. If a step does not reduce the loss enough, the optimizer halves the learning rate and tries again.":
+        "Central finite differences use objective evaluations at parameter ± 0.00001. At a parameter limit, the slope uses the current value and the one allowed side. Backtracking halves the proposed learning rate until the improvement criterion holds. Objectives here use exact noiseless circuit probabilities, not sampled shots. Angles are in radians."));
       status.textContent="Iteration "+selected+" of "+last+" · "+spec.objective+": "+fmt(r.value)+(last?"":" · Only the starting point has been evaluated.")+
         (last>=limit?" · This run has reached its "+limit+"-iteration limit, not necessarily the "+(minimizing?"lowest":"highest")+" value; press Restart to begin a new one.":"");
       plot.replaceChildren(chart(rows,spec,selected,chooseRound));
       body.replaceChildren(...rows.map(s=>{
         const tr=el("tr");tr.setAttribute("aria-current",s.iteration===selected?"step":"false");
         const selector=button(String(s.iteration),()=>chooseRound(s.iteration));selector.setAttribute("aria-label","View iteration "+s.iteration);
-        cell(tr,"th",selector,"row");for(const v of [s.params.join(", "),fmt(s.value),gapText(s.value),s.gradient.map(fmt).join(", "),s.iteration?fmt(s.stepSize):"—"])cell(tr,"td",v);
+        cell(tr,"th",selector,"row");
+        cell(tr,"td",s.params.map(fmt).join(", ")).dataset.params=JSON.stringify(s.params);
+        for(const v of [fmt(s.value),gapText(s.value),s.gradient.map(fmt).join(", "),s.iteration?fmt(s.stepSize):"—"])cell(tr,"td",v);
         const inspect=button("Inspect circuit",()=>{chooseRound(s.iteration);binding.inspect?.(s.params.slice(),s.iteration,{...config})});
         inspect.setAttribute("aria-label","Inspect circuit at iteration "+s.iteration);cell(tr,"td",inspect);return tr;
       }));

@@ -94,6 +94,10 @@
 #getting-started .setup-command-tools select { font:inherit; max-width:100%; }
 #getting-started pre { max-width:100%; overflow:auto; margin:.5rem 0; padding:1rem; background:var(--card); border:1px solid var(--line); border-radius:6px; }
 #getting-started pre code { white-space:pre; overflow-wrap:normal; font-size:.85rem; }
+@media (max-width:640px) {
+  #getting-started pre, #getting-started pre code { white-space:pre-wrap; overflow-wrap:anywhere; }
+  #getting-started .setup-command-tools::after { content:"Long commands wrap on this screen. Copy commands keeps each command on one line."; font-size:.85rem; }
+}
 #getting-started .setup-note, #setup-copy-status { color:var(--muted); font-size:.85rem; }
 #getting-started .setup-table-scroll { max-width:100%; overflow:auto; }
 #getting-started table { font: .9rem/1.6 var(--sans); }

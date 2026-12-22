@@ -128,7 +128,7 @@ const SimulatorPanel = (() => {
       "  |  " + m.totalShots + " independent shots in total.", "sim-report");
     info.dataset.simIdealZ = m.ideal;
     const {wrap,body} = table("Same observable: " + title, ["Method", "Sample estimate", "Standard error", "Model mean", "Model bias vs ideal", "Shots"]);
-    for (const [key,label] of [["raw","Raw"],["zne","ZNE"],["pec","QPD / PEC"]]) {
+    for (const [key,label] of [["raw","Raw"],["zne","ZNE"],["pec","PEC"]]) {
       const v = m[key], row = rowWith(label, [fmt(v.estimate),fmt(v.se),fmt(v.exact),fmt(v.exact-m.ideal),v.shots]);
       row.dataset.simMethod = key; row.dataset.estimate = v.estimate; row.dataset.se = v.se; row.dataset.shots = v.shots;
       body.append(row);
@@ -187,7 +187,7 @@ const SimulatorPanel = (() => {
         <label>After gate<input data-density-step type="number" min="0" step="1"></label>
         <label>Inspect wire<select data-density-q></select></label></div><div data-density-report></div></details></section>
       <section class="sim-section"><div class="sim-heading"><span>02</span><div><h3>Compare error mitigation</h3>
-        <p>Score the selected wire as +1 for zero and -1 for one: its mean is Z. Compare the raw mean, zero-noise extrapolation (ZNE), and probabilistic error cancellation using a quasiprobability decomposition (QPD / PEC).</p>
+        <p>Score the selected wire as +1 for zero and -1 for one: its mean is Z. Compare the raw mean, zero-noise extrapolation (ZNE), and probabilistic error cancellation (PEC) using a quasiprobability decomposition (QPD).</p>
         <p>This browser experiment uses the same snapshot with known, independent, symmetric readout flips only. It does not mitigate Aer or fake-device data.</p></div></div>
         <form data-sim-mit-config novalidate><div class="sim-controls"><label>Observable<select data-sim-wire></select></label>
         <label>Known flip rate (%)<input data-sim-mit-flip type="number" min="0" max="49.999999" step="any" value="5"></label>

@@ -16,9 +16,13 @@ const QecTeaching = (() => {
     if(rounded==="100.00"&&p<1-16*Number.EPSILON)return ">99.99%";
     return rounded+"%";
   }
-  function recoverySummary(joint){
+  function recoverySummary(joint,gateCount=0){
     // Sum the failure outcomes directly: 1 - P(0) can erase a small residual.
-    const [success,failure]=marginal(joint,[0]);
+    let [success,failure]=marginal(joint,[0]);
+    // Square the accumulated amplitude roundoff bound, not the pass threshold.
+    const floor=(8*(gateCount+1)*Number.EPSILON)**2;
+    if(failure<=floor)[success,failure]=[1,0];
+    else if(success<=floor)[success,failure]=[0,1];
     const verdict=failure<1e-10?"This chosen input passes within the numerical tolerance (failure probability below 1e-10).":"This chosen input is not fully restored.";
     const chance=success>0.99995&&failure>=1e-10?">99.99%":pct(success);
     return "Simulated P(q0=0): "+chance+". Failure P(q0=1): "+pct(failure)+". "+verdict;
@@ -192,7 +196,7 @@ const QecTeaching = (() => {
       r.received.forEach((v,q)=>{const chip=node("span",null,"qec-vote-bit");chip.dataset.fault=String(faults.includes(q));chip.append(node("small","q"+q),node("b",v));bits.append(chip);});
       branch.append(node("h4",(i?"β":"α")+" component: |"+r.encoded+">"),node("small","After the selected faults"),bits,node("p","Majority: "+r.vote+". Decoded q0: "+r.decoded+". "+(r.correct?"Original label recovered.":"Wrong logical label: the majority was flipped.")));branches.append(branch);
     });
-    panel.append(branches,node("h4","How the circuit votes without reading the data"),node("p","q3 stores the first pair's disagreement; q4 stores the second pair's disagreement. A 1 means different. Syndrome 10 means q0 differs from BOTH other labels, so the decoder flips q0. For 00, 11 or 01 it keeps q0. The comparisons and controlled gates apply this decision to both components coherently; they never measure which component carries α or β."),formula("\\operatorname{majority}(a,b,c)=a\\oplus[(a\\oplus b)(a\\oplus c)]","Flip the first label only when both neighbours disagree"),node("p",phase?"Here a, b, c mean X-basis labels, with + encoded as 0 and − as 1. The X gates on check wire q4 implement a control on zero during recovery; they are not X faults.":"Here a, b, c are the Z-basis labels after the faults. The syndrome-controlled recovery and decoding together implement this majority rule."));
+    panel.append(branches,node("h4","How the circuit votes without reading the data"),node("p","q3 compares q0 with q1; q4 compares q1 with q2. A 1 means different. Syndrome 10 means q0 differs from BOTH other labels, so the decoder flips q0. For 00, 11 or 01 it keeps q0. The comparisons and controlled gates apply this decision to both components coherently; they never measure which component carries α or β."),formula("\\operatorname{majority}(a,b,c)=a\\oplus[(a\\oplus b)(a\\oplus c)]","Flip the first label only when both neighbours disagree"),node("p",phase?"Here a, b, c mean X-basis labels, with + encoded as 0 and − as 1. The X gates on check wire q4 implement a control on zero during recovery; they are not X faults.":"Here a, b, c are the Z-basis labels after the faults. The syndrome-controlled recovery and decoding together implement this majority rule."));
     panel.append(node("p",faults.length<=1?"Both components keep their original labels, so the decoder recovers α|0> + β|1>. Work wires may retain the error record.":"With two or three faults, BOTH majority decisions are wrong. The decoded state is α|1> + β|0>, not the intended α|0> + β|1>. Some special inputs, such as |+>, can hide this logical error.",faults.length<=1?"qec-selection":"qec-warning"));
     return panel;
   }
@@ -264,7 +268,7 @@ const QecTeaching = (() => {
     root.append(node("p","Blue: no-fault reference. Red: selected errors. Bars show sampled frequencies, not prefilled answers."),hist,table(["Outcome","Reference exact P","Reference counts","Reference frequency","Selected exact P","Selected counts","Selected frequency"],rows));
     if(m.testWire!==null){
       const observed=marginal(result.fullCounts,[0])[0],base=marginal(reference.fullCounts,[0])[0];
-      root.append(card("Recovery test: did this input return?","After inverse preparation, q0=0 occurred "+observed+" / "+N+" times ("+pct(observed/N)+"). No-fault reference: "+base+" / "+N+". "+recoverySummary(result.joint)+" This is an overlap test for this input, not proof for all possible inputs.","qec-test-result"));
+      root.append(card("Recovery test: did this input return?","After inverse preparation, q0=0 occurred "+observed+" / "+N+" times ("+pct(observed/N)+"). No-fault reference: "+base+" / "+N+". "+recoverySummary(result.joint,l.ops.length)+" This is an overlap test for this input, not proof for all possible inputs.","qec-test-result"));
       if(m.phase||m.bitCode)root.append(node("p","The q0 recovery test and the q3 q4 error record are marginals of the SAME shots. An error record such as 11 can coexist with 100% recovery: the record describes what happened before correction."));
     }
     if(m.detector){const observed=marginal(result.fullCounts,[4,5])[0];root.append(card("Detection decision",(N-observed)+" / "+N+" shots raised an alarm; "+observed+" / "+N+" passed both checks. Passing does not prove no logical error: even-weight fault patterns can escape. This experiment never applies a repair.","qec-warning"));}

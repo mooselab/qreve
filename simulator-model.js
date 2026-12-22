@@ -27,15 +27,29 @@ const SimulatorModel = (() => {
   }
 
   // wires[j] becomes bit j (weight 2^j) in the returned distribution.
-  function exact(n,ops,wires) {
-    wires = measured(n,wires);
-    const full = engine.probabilities(engine.evolve(n,ops)), out = Array(2**wires.length).fill(0);
+  function marginal(full,wires) {
+    const out = Array(2**wires.length).fill(0);
     full.forEach((p,bits) => {
       let index = 0;
       for (let j=0; j<wires.length; j++) index |= ((bits >> wires[j]) & 1) << j;
       out[index] += p;
     });
     return probabilities(out);
+  }
+
+  function distribution(n,ops,wires) {
+    wires = measured(n,wires);
+    const full = engine.probabilities(engine.evolve(n,ops));
+    return {full,p:marginal(full,wires)};
+  }
+  function exact(n,ops,wires) {
+    return distribution(n,ops,wires).p;
+  }
+
+  // Compare squared amplitudes before summing over unmeasured wires. Never clip the sampler.
+  function displayMarginal(full,wires,gateCount) {
+    const roundoff = (8 * (gateCount + 1) * Number.EPSILON) ** 2;
+    return marginal(full.map(p => p <= roundoff ? 0 : p),wires);
   }
 
   function budget(shots) {
@@ -135,6 +149,6 @@ const SimulatorModel = (() => {
     return {wire,e,ideal,raw,zne,pec,totalShots:rawShots+zne.shots+pecShots};
   }
 
-  return {exact,sample,readout,mitigate};
+  return {exact,distribution,displayMarginal,sample,readout,mitigate};
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = SimulatorModel;

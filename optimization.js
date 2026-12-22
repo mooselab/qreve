@@ -136,14 +136,17 @@ const Optimization = (() => {
     const hint=" For example: "+sampleTerms[n-1];
     const src=String(text??"").replace(/[−‒–—]/g,"-").replace(/[×·]/g,"*").replace(/\s+/g,"");
     if (!src) throw new RangeError("Type at least one term."+hint);
-    const pattern=/([+-]?)(\d+(?:\.\d*)?|\.\d+)?\*?([A-Za-z]*)/y, terms=[];
+    const pattern=/([+-]?)((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)?\*?([A-Za-z]*)/y, terms=[];
     for (let i=0; i<src.length;) {
       pattern.lastIndex=i;
       const m=pattern.exec(src);
       if (!m || !m[0] || (terms.length && !m[1]) || (m[2]===undefined && !m[3]))
         throw new RangeError('Could not read "'+src.slice(i,i+12)+'". Join the terms with + or -, and write each term as a number followed by a Pauli string.'+hint);
       if (!m[3]) throw new RangeError('"'+m[0]+'" has no Pauli string. Write a constant with I letters, for example 0.5 '+"I".repeat(n)+", or leave it out.");
-      terms.push([m[3].toUpperCase(),(m[1]==="-"?-1:1)*(m[2]===undefined?1:Number(m[2]))]);
+      const coefficient=m[2]===undefined?1:Number(m[2]);
+      if(coefficient===0 && /[1-9]/.test(m[2].split(/[eE]/)[0]))
+        throw new RangeError("The coefficient "+m[2]+" is too small to represent. Use a larger magnitude.");
+      terms.push([m[3].toUpperCase(),(m[1]==="-"?-1:1)*coefficient]);
       i+=m[0].length;
     }
     const h={n,terms};
@@ -153,7 +156,7 @@ const Optimization = (() => {
   function formatHamiltonian({terms},{explicitUnit=false}={}) {
     return terms.map(([pauli,c],i)=>{
       const m=Math.abs(c), sign=c<0?(i?" - ":"-"):(i?" + ":"");
-      // Keep the full decimal value: the Pauli editor accepts decimals, not exponents.
+      // Keep the editable decimal form even when the input used scientific notation.
       const coefficient=m.toLocaleString("en-US",{useGrouping:false,maximumSignificantDigits:21});
       return sign+(m===1&&!explicitUnit?"":coefficient+" ")+pauli;
     }).join("");
@@ -517,9 +520,8 @@ const Optimization = (() => {
     const places=Math.max(0,...parts.map(p=>p.places));
     return {places,units:parts.map(p=>p.integer*10n**BigInt(places-p.places))};
   }
-  // A dot product close to the decision boundary can lose the deciding bit
-  // even with compensated addition. Re-evaluate the RY overlap (1+cos x)/2
-  // with 50 decimal places, rather than rounding nearby scores up to 1/2.
+  // Keep the RY overlap (1+cos x)/2 at high precision throughout training.
+  // Rounding at each update can move a symmetric score across the decision boundary.
   const kernelPlaces=50, kernelScale=10n**BigInt(kernelPlaces);
   const kernelPi=314159265358979323846264338327950288419716939937510n;
   function preciseOverlap(distance,half){
@@ -535,8 +537,7 @@ const Optimization = (() => {
     return (kernelScale+(reflected?-cosine:cosine))/2n;
   }
   function kernelSum(terms) {
-    // A canonical, compensated sum also makes the finite differences independent
-    // of the order in which examples and their weights were entered.
+    // Keep loss and gradient norm independent of the order of the examples.
     if(terms.length<2)return terms[0]??0;
     terms.sort((a,b)=>Math.abs(b)-Math.abs(a)||a-b);
     let sum=0,error=0;
@@ -568,25 +569,38 @@ const Optimization = (() => {
         const small=probs(overlap(angle,0))[1];
         return low?small:1-small;
       });
-      let precise;
-      function score(p){
-        const products=values.map((v,i)=>v*p[i]);
-        const value=kernelSum(products);
-        // The bound selects a precision, never a class.
-        const bound=16*Number.EPSILON*kernelSum(p.map(Math.abs));
-        if(Math.abs(value-0.5)>bound)return value;
-        // Recompute the whole row, not a pair chosen by training order.
-        precise??=distances.map(d=>preciseOverlap(d,half));
-        const weights=decimalUnits(p);
-        const total=precise.reduce((s,v,i)=>s+v*weights.units[i],0n);
-        return Number(total+"e-"+(kernelPlaces+weights.places));
-      }
-      return {values,score};
+      return {values,precise:distances.map(d=>preciseOverlap(d,half))};
     }
     const kernels=units.map(overlaps);
     const result={train:kernels.slice(0,refs.length),held:kernels.slice(refs.length)};
     if(!data)features=result;
     return result;
+  }
+  function kernelTraining(data,initial) {
+    const {train,held}=kernelFeatures(data),examples=data?.train||training;
+    const input=decimalUnits(initial), places=Math.max(kernelPlaces,input.places);
+    const start=input.units.map(v=>v*10n**BigInt(places-input.places));
+    const unit=10n**BigInt(places),limit=1000000n*unit;
+    const number=v=>Number(v+"e-"+places);
+    const dot=(row,p)=>row.precise.reduce((s,k,j)=>s+k*p[j],0n);
+    function evaluate(p){
+      const score=row=>Number(dot(row,p)+"e-"+(places+kernelPlaces));
+      return classifierMetrics(train.map(score),held.map(score),data);
+    }
+    function differentiate(p){
+      // dL/dalpha = 2 K^T (K alpha - y) / N. Each matrix product adds
+      // one factor of kernelScale. Held-out data never enter this sum.
+      const errors=train.map((row,i)=>dot(row,p)-BigInt(examples[i].label)*unit*kernelScale);
+      const divisor=BigInt(train.length)*kernelScale*kernelScale;
+      const slopes=p.map((_,j)=>2n*train.reduce((s,row,i)=>s+row.precise[j]*errors[i],0n)/divisor);
+      function descend(step){
+        const {units:[rate],places:digits}=decimalUnits([step]);
+        const scale=10n**BigInt(digits);
+        return p.map((x,j)=>x-rate*slopes[j]/scale);
+      }
+      return {gradient:slopes.map(number),descend};
+    }
+    return {start,evaluate,differentiate,number,limit};
   }
   function evaluator(key,config) {
     if (key==="vqe") return p=>spinEnergy(p,config);
@@ -598,8 +612,7 @@ const Optimization = (() => {
       const score=(rows,p)=>rows.map(({x})=>probs(model(p,x))[1]);
       return p=>classifierMetrics(score(config.data?.train||training,p),score(config.data?.held||validation,p),config.data,p);
     }
-    const {train,held}=kernelFeatures(config.data);
-    return p=>classifierMetrics(train.map(row=>row.score(p)),held.map(row=>row.score(p)),config.data);
+    throw Error("Unknown circuit objective.");
   }
   function gradient(evaluate,p,value) {
     const h=1e-5;
@@ -615,26 +628,27 @@ const Optimization = (() => {
     parameters(s,initial);
     if (!Number.isFinite(rate) || rate<=0 || rate>1000) throw new RangeError("Rate must be in (0, 1000].");
     if (!Number.isInteger(iterations) || iterations<0 || iterations>500) throw new RangeError("Use 0 to 500 iterations.");
-    // Row-local evaluations count objective calls, not circuits or shots: incoming trials
-    // plus this row's finite differences (plus the initial objective only on row zero).
-    const objective=evaluator(key,s.config), sign=s.direction==="min"?-1:1;
+    // Count incoming trials, any finite-difference probes and the initial evaluation.
+    const kernel=key==="kernel"?kernelTraining(s.config.data,initial):null;
+    const objective=kernel?.evaluate??evaluator(key,s.config), sign=s.direction==="min"?-1:1;
     let evaluations=0, trials=[];
     const evaluate=p=>{evaluations++; return objective(p);};
-    let p=initial.slice(), result=evaluate(p), stepSize=0;
+    let p=kernel?.start??initial.slice(), result=evaluate(p), stepSize=0;
     const rows=[];
     for (let iteration=0; iteration<=iterations; iteration++) {
-      const g=gradient(evaluate,p,result.value);
+      const analytic=kernel?.differentiate(p);
+      const g=analytic?.gradient??gradient(evaluate,p,result.value);
       const norm2=key==="kernel"?kernelSum(g.map(x=>x*x)):g.reduce((sum,x)=>sum+x*x,0);
-      rows.push({iteration,params:p.slice(),...result,gradient:g,stepSize,evaluations,attempts:trials.length,trials});
+      rows.push({iteration,params:kernel?p.map(kernel.number):p.slice(),...result,gradient:g,stepSize,evaluations,attempts:trials.length,trials});
       if (iteration===iterations) break;
       stepSize=0; trials=[]; evaluations=0;
       if (norm2<=1e-20) continue;
       // Armijo backtracking uses the signed improvement, so the same test serves max and min.
       for (let step=rate,attempt=0; attempt<32; attempt++,step/=2) {
-        const next=p.map((x,j)=>x+sign*step*g[j]);
+        const next=analytic?analytic.descend(step):p.map((x,j)=>x+sign*step*g[j]);
         // Attempts include rejected candidates and the accepted one, if any. A null
         // value denotes an out-of-bounds proposal rejected without an evaluation.
-        if (next.some(x=>Math.abs(x)>1e6)) {
+        if (next.some(x=>kernel?x>kernel.limit||x< -kernel.limit:Math.abs(x)>1e6)) {
           trials.push({stepSize:step,value:null,accepted:false});
           continue;
         }

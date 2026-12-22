@@ -34,7 +34,7 @@ const MitigationLesson=(()=>{
     }
     root.append(el("p","These weights cancel the fitted terms only. Higher-order noise remains, and signed weights amplify sampling fluctuations. More scales or a higher degree do not guarantee a better result.","ml-caution"));
   }
-  function pec(root,{program,noise},report){
+  function pec(root,{program,noise},report,example=root){
     const w=NoiseEngine.pecWeights(program,noise);
     root.append(el("h3","PEC: weights come from the noise channel, not the scales"),
       el("p","Write the inverse of one known noise event as a signed sum of allowed corrections. For this browser model the corrections themselves are ideal. An inverse need not be a physical channel, so a negative coefficient is allowed in classical postprocessing, never as a negative sampling probability."),
@@ -47,7 +47,7 @@ const MitigationLesson=(()=>{
     }
     if(noise.kind==="depolar")root.append(el("p","Depolarization contracts each Bloch coordinate by L = 1 − p. Its inverse must expand it by 1/L. Requiring the coefficients to preserve trace and give that expansion yields:"),
       equation(String.raw`\eta_I+3\eta_P=1,\quad\eta_I-\eta_P=1/L\quad\Longrightarrow\quad\eta_I=\frac{1+3/L}{4},\quad\eta_X=\eta_Y=\eta_Z=\frac{1-1/L}{4}`));
-    else root.append(el("p",noise.kind==="readout"?"The detector flips a classical bit with probability f = p, so L = 1 − 2f. Invert the 2 × 2 confusion matrix; here C is a classical label flip, not a quantum gate.":"For phase damping use f = p/2; for random phase flips use f = p. One noise event is (1 − f)I + fZ as a channel, with L = 1 − 2f. Requiring the composed identity coefficient to be 1 and the composed Z coefficient to be 0 gives:"),
+    else root.append(el("p",noise.kind==="readout"?"The detector flips a classical bit with probability f = p, so L = 1 − 2f. Invert the 2 × 2 confusion matrix; here C is a classical label flip, not a quantum gate.":"For phase damping use f = d/2; for random phase flips use f = p. One noise event is (1 − f)I + fZ as a channel, with L = 1 − 2f. Requiring the composed identity coefficient to be 1 and the composed Z coefficient to be 0 gives:"),
       equation(String.raw`\eta_I=\frac{1-f}{1-2f}=\frac{1+1/L}{2},\qquad\eta_C=\frac{-f}{1-2f}=\frac{1-1/L}{2}`));
     root.append(table(["Correction","Signed coefficient η","Draw probability |η| / γ","Recorded sign"],w.coefficients.map(c=>[c.operation,fmt(c.eta),fmt(c.probability),c.sign>0?"+1":"−1"])),
       el("p","For this circuit there are m = "+w.events+" noise events ("+(noise.kind==="readout"?"one per measured wire":"one per operand after each gate, so CX contributes two")+"). The per-event coefficient norm γ = "+fmt(w.localGamma)+". This is not the sum over the circuit's gates."),
@@ -56,21 +56,20 @@ const MitigationLesson=(()=>{
     const list=root.lastChild;
     ["Prepare the circuit afresh. After each noisy operation, independently draw its correction using the probabilities in the table.","Multiply the signs along that correction path to get σ = +1 or −1. Measure once and record the full bitstring.","For each outcome x, count positive and negative paths. Multiply their difference by Γ / N. Do not renormalize away Γ."].forEach(t=>list.append(el("li",t)));
     if(report?.pec?.supported){const r=report.pec,i=report.idealProbabilities.indexOf(Math.max(...report.idealProbabilities));
-      root.append(el("h4","Substitute your run: outcome "+i.toString(2).padStart(report.n,"0").split("").reverse().join("")),equation(fmt(r.gamma)+String.raw`\,\frac{`+r.positiveCounts[i]+"-"+r.negativeCounts[i]+"}{"+r.shots+"}="+fmt(r.quasi[i])),
+      example.append(el("h4","Substitute your run: outcome "+i.toString(2).padStart(report.n,"0").split("").reverse().join("")),equation(fmt(r.gamma)+String.raw`\,\frac{`+r.positiveCounts[i]+"-"+r.negativeCounts[i]+"}{"+r.shots+"}="+fmt(r.quasi[i])),
         el("p","This signed estimate is not a frequency. The chart separately projects the full vector onto valid probabilities; the raw estimate and actual signed counts remain available."));}
     if(w.reason)root.append(el("p",w.reason,"ml-caution"));
     root.append(el("p","The variance cost typically scales like Γ²: here Γ² = "+fmt(w.gamma**2)+". PEC is unbiased under this exact known model before projection, but it may be much noisier at a fixed shot budget. A wrong noise calibration also introduces bias.","ml-caution"));
   }
-  function render(root,key,settings,report){
-    root.replaceChildren();root.className="ml-lesson";
+  function render(root,key,settings,report,{baseline,example}={}){
+    root.replaceChildren();
+    if(!baseline)root.className="ml-lesson";
     try{
       if(key==="pec"){
-        pec(root,settings,report);
-        const d=el("details");d.append(el("summary","ZNE baseline only: why scale and fit controls also appear here"));
-        const content=el("div");d.append(content);root.append(d);
-        content.append(el("p","The PEC run is compared with a separate ZNE run. These scale and fit settings affect only that baseline, not any PEC coefficient. No PEC run is extrapolated."));zne(content,settings,report);
+        pec(root,settings,report,example);
+        if(baseline)zne(baseline,settings,report);
       }else zne(root,settings,report);
-    }catch(e){root.append(el("p",e.message,"ml-caution"));}
+    }catch(e){(baseline||root).append(el("p",e.message,"ml-caution"));}
   }
   return {render};
 })();

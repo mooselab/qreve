@@ -11,7 +11,7 @@ const plural = (count,word) => count+" "+word+(count===1?"":"s");
 const gateName = op => op.g.toUpperCase()+(op.a===undefined?"":"("+CircuitEditor.angleText(op.a)+")");
 const mitigationLabs=[
   {key:"zne",title:"Zero-noise extrapolation",short:"Zero-noise extrapolation",formula:"p(x)",method:"zne"},
-  {key:"pec",title:"Probabilistic error cancellation",short:"QPD / error cancellation",formula:"Γ · sign",method:"pec"}
+  {key:"pec",title:"Probabilistic error cancellation",short:"Probabilistic error cancellation",formula:"Γ · sign",method:"pec"}
 ].map(({method,...item})=>({...item,module:"Quantum noise",course:true,subtitle:"Same circuit · distributions, frequencies and TVD"}));
 const trainingLabs=[
   ["vqe","VQE","Optimization"],["qaoa","QAOA","Optimization"],
@@ -141,8 +141,15 @@ function selectLesson(l){
   $("course-panel").replaceChildren();$("course-panel").hidden=!l.course;
   $("unitary-lab").hidden=dedicated;$("mitigation-panel").hidden=!l.method;$("optimizer-panel").hidden=!l.optimizer;
   learningPath(l);LessonFrame.render($("lesson-frame"),l.key,!dedicated,l);importNotes(l);
-  if(MLTeaching.supports(l.key))MLTeaching.render($("lesson-frame"),l.key);
-  if(QecTeaching.supports(l.key)||l.key==="majority-voting"||["train-classifier","train-kernel"].includes(l.key))$("lesson-frame").hidden=true;
+  const frame=$("lesson-frame"),terms=frame.querySelector(".lf-terms");
+  if(MLTeaching.supports(l.key)){
+    MLTeaching.render(frame,l.key);
+    // The custom introduction replaces the overview, not the glossary.
+    if(!frame.querySelector(".lf-terms"))frame.append(terms);
+    frame.hidden=false;
+  }else if(QecTeaching.supports(l.key)||["majority-voting","train-classifier","train-kernel"].includes(l.key)){
+    frame.replaceChildren(terms);
+  }
   $("back-to-trace").hidden=!l.parentLab;
   qmonSession=null;
   $("export").disabled=dedicated;$("export").title=dedicated?exportOff:exportTitle;elText("workspace-view",moduleOf(l));
@@ -153,7 +160,7 @@ function selectLesson(l){
       elText("subtitle",l.subtitle);elText("formula",l.formula);
       const root=$("course-panel");
       if(l.key==="performance")SoftwarePractice.render(root,l.key);
-      else if(l.key==="qbridge")QBridgeLesson.render(root);
+      else if(l.key==="qbridge")QBridgeLesson.render(root,terms);
       else if(l.key==="qubo-ising")QuboIsingLesson.render(root);
       else if(l.module==="Quantum noise")NoiseStudio.render(root,l.key,service);
       else if(l.key==="majority-voting")MajorityLesson.render(root);
@@ -162,7 +169,7 @@ function selectLesson(l){
       else if(l.key==="qmon"){
         qmonSession=QMonLesson.render(root);
         $("export").disabled=false;
-        $("export").title="Export the current Candidate (CUT) with final measurements, without the QMon monitor.";
+        $("export").title="Export the current Candidate (CUT) with final measurements, without the QMon monitor. In Qiskit, open it with QuantumCircuit.from_qasm_file(path): qiskit.qasm2.load(path) does not know the swap gate.";
       }
       else SoftwarePractice.render(root,l.key);
     }else if(l.method){
@@ -250,7 +257,7 @@ function learningPath(item){
 const libraryModules=["Foundations","Quantum algorithms","Quantum noise","Quantum error correction","Software engineering","Optimization","Machine learning","Open circuits"].filter(m=>library.some(l=>moduleOf(l)===m));
 function buildQuickIndex(){
   for(const name of libraryModules){
-    const entry=library.find(l=>name==="Software engineering"?l.key==="assertions":moduleOf(l)===name);
+    const entry=library.find(l=>moduleOf(l)===name);
     const a=document.createElement("a");
     a.href=addressOf(entry);a.textContent=name;
     $("module-links").append(a);
@@ -467,15 +474,15 @@ function drawReading(v,r,purity,splits){
     b.setAttribute("aria-pressed",q===inspected);b.dataset.mixed=mixed;
     b.onclick=()=>{inspected=q;$("qubit").value=q;drawLocal();drawHistory()};return b;
   }));
-  // The diagonal already contains the populations. Subtracting z from 1 loses rare outcomes.
-  const q="q"+inspected,split=splits[inspected],rows=[["This wire alone","P("+q+" = 1) = "+percent(split.rho[3][0])+" in Z · arrow length |r| = "+StateView.arrow(r)+" · purity "+purityText(purity,split.rank===2)+"."]];
+  // Sum the populations directly: subtracting z from 1 loses rare outcomes.
+  const p=Ket.probabilities(v),one=SimulatorModel.displayMarginal(p,[inspected],step)[1];
+  const q="q"+inspected,split=splits[inspected],rows=[["This wire alone","P("+q+" = 1) = "+percent(one)+" in Z · arrow length |r| = "+StateView.arrow(r)+" · purity "+purityText(purity,split.rank===2)+"."]];
   if(n===1)rows.push(["Whole register","With one wire the arrow and the statevector carry the same information, except a global phase that no measurement can see."]);
   else{
     rows.push(["Link to the other wires",split.rank===2?
       q+" is entangled with other wires. Its second Schmidt amplitude is about "+Number(split.amplitudes[1].toPrecision(5))+". The full register is pure, but the state of "+q+" alone is mixed.":
       q+" is separable from the other wires at this precision. Its second Schmidt amplitude is zero to numerical precision."]);
     // Compare the true joint Z distribution with the product of single-wire odds.
-    const p=Ket.probabilities(v);
     const product=i=>splits.reduce((prod,s,w)=>prod*s.rho[((i>>w)&1)*3][0],1);
     let gap=0,worst=0,worstGap=0;
     // Keep the first outcome when tied deviations differ only by product roundoff.
@@ -640,7 +647,7 @@ function marginal(values,wires){
 }
 let shotRows=[];
 function chart(full,raw,status){
-  const wires=readoutWires(),p=marginal(full,wires),counts=raw&&marginal(raw,wires);
+  const wires=readoutWires(),p=SimulatorModel.displayMarginal(full,wires,step),counts=raw&&marginal(raw,wires);
   displayedCounts=counts;
   const width=wires.length,shots=+$("shots").value||1;
   const reg=wires.map(i=>"q"+i).join(" ");
@@ -844,6 +851,7 @@ $("export").onclick=()=>{
 };
 async function connect(){
   if(!/^https?:$/.test(location.protocol))return;
+  if(!document.querySelector('meta[name="qreve-backend"][content="local"]'))return;
   connecting=true;   // until the answer, a #lab=notebook-… address waits (openLabLink)
   try{const res=await fetch("/api/library",{signal:AbortSignal.timeout(15000)});if(!res.ok)return;const data=await res.json();
     for(const [key,title] of [["bell","Bell example (local)"],["ghz","GHZ example (local)"]]){
@@ -859,11 +867,15 @@ function evidence(){
   if(lesson.course){
     if(qmonSession)return {context:moduleOf(lesson)+" / "+title,observation:qmonSession.evidence()};
     const root=$("course-panel");
+    if(lesson.module==="Foundations"){
+      const result=Foundation.evidence(root);
+      if(result)return {context:moduleOf(lesson)+" / "+title,observation:result};
+    }
     if(lesson.key==="performance"||lesson.key==="bell-fidelity"){
       const result=FidelityLesson.evidence(root);
       if(result)return {context:moduleOf(lesson)+" / "+title,observation:result};
     }
-    if(lesson.key==="noise-compare"){
+    if(["noise-compare","noise-channels","zne","pec"].includes(lesson.key)){
       const result=NoiseStudio.evidence(root);
       if(result)return {context:moduleOf(lesson)+" / "+title,observation:result};
     }

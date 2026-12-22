@@ -78,6 +78,9 @@
 .sv-guide summary { cursor: pointer; color: var(--sea); font-size: .85rem; font-weight: 600; }
 .sv-bars { margin: .9em 0 .5em; max-width: 100%; overflow-x: auto; }
 .sv-bars svg { display: block; max-width: none; }
+@media (max-width: 640px) {
+  .sv-bars svg { max-width: 100%; height: auto; }
+}
 .sv-bars figcaption { margin-top: .3em; max-width: 90ch; color: var(--muted); font-size: .82rem; }
 .sv-bars text { fill: var(--ink); font: 10px var(--mono); }
 .sv-bars .sv-bar-pos { fill: var(--sea); }

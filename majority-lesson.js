@@ -5,7 +5,11 @@ const MajorityLesson = (() => {
   const pct=p=>{
     const x=p*100,rounded=Number(x.toFixed(2));
     if(rounded===100&&p<1)return ">99.99%";
-    return (x!==rounded&&[0,50].includes(rounded)?Number(x.toPrecision(9)):x.toFixed(2))+"%";
+    if(x>0&&rounded===0){
+      const [coefficient,exponent]=x.toExponential(2).split("e");
+      return coefficient+" × 10"+exponent.replace(/[-0-9]/g,c=>c==="-"?"⁻":"⁰¹²³⁴⁵⁶⁷⁸⁹"[c])+"%";
+    }
+    return (x!==rounded&&rounded===50?Number(x.toPrecision(9)):x.toFixed(2))+"%";
   };
   function changeText(p){
     // Factor the difference instead of subtracting nearly equal error rates.
@@ -31,11 +35,11 @@ const MajorityLesson = (() => {
     const svg=svgNode("svg",{viewBox:compact?"0 0 420 400":"0 0 800 440",role:"img",class:compact?"mv-chart-compact":"mv-chart-wide","aria-labelledby":id+"-title "+id+"-desc"});
     const desc=svgNode("desc",{id:id+"-desc"});
     svg.append(svgNode("title",{id:id+"-title"},"Physical versus logical error probability"),desc);
-    const x=p=>(compact?62:76)+(compact?332:682)*p,y=p=>bottom-height*p;
+    const x=p=>(compact?84:76)+(compact?310:682)*p,y=p=>bottom-height*p;
     svg.append(svgNode("rect",{x:x(0),y:y(1),width:x(.5)-x(0),height,class:"mv-help-region"}),svgNode("rect",{x:x(.5),y:y(1),width:x(1)-x(.5),height,class:"mv-harm-region"}));
     for(let i=0;i<=4;i++){
       const p=i/4,label=p===0?"0":p===1?"1":String(p);
-      svg.append(svgNode("line",{x1:x(0),y1:y(p),x2:x(1),y2:y(p),class:"mv-grid"}),svgNode("line",{x1:x(p),y1:y(0),x2:x(p),y2:y(1),class:"mv-grid"}),svgNode("text",{x:compact?50:60,y:y(p)+5,"text-anchor":"end"},label),svgNode("text",{x:x(p),y:compact?344:392,"text-anchor":"middle"},label));
+      svg.append(svgNode("line",{x1:x(0),y1:y(p),x2:x(1),y2:y(p),class:"mv-grid"}),svgNode("line",{x1:x(p),y1:y(0),x2:x(p),y2:y(1),class:"mv-grid"}),svgNode("text",{x:compact?72:60,y:y(p)+5,"text-anchor":"end"},label),svgNode("text",{x:x(p),y:compact?344:392,"text-anchor":"middle"},label));
     }
     svg.append(svgNode("text",{x:x(.25),y:28,"text-anchor":"middle",class:"mv-region-label"},compact?"Helps":"Lower logical error"),svgNode("text",{x:x(.75),y:28,"text-anchor":"middle",class:"mv-region-label"},compact?"Hurts":"Higher logical error"),svgNode("text",{x:x(.5),y:compact?380:428,"text-anchor":"middle"},compact?"Physical fault probability p":"Physical fault probability p (per data wire)"),svgNode("text",{transform:compact?"translate(18 184) rotate(-90)":"translate(22 210) rotate(-90)","text-anchor":"middle"},compact?"Error probability":"Output error probability"));
     svg.append(svgNode("path",{d:`M${x(0)},${y(0)}L${x(1)},${y(1)}`,class:"mv-baseline",fill:"none"}));

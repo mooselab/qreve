@@ -45,7 +45,13 @@ const QBridgeLesson=(()=>{
     const fig=node("figure",null,"qb-vector"),row=node("div",null,"qb-vector-row");
     row.tabIndex=0;row.setAttribute("role","region");row.setAttribute("aria-label",title+"; scroll horizontally with Left and Right arrow keys");
     fig.append(node("figcaption",title),row);
-    blocks.forEach(([label,value,description=label],i)=>{const block=node("div",null,"qb-feature-block");block.style.setProperty("--feature-color",palette[i%palette.length]);block.setAttribute("role","group");block.setAttribute("aria-label",description);block.title=description;block.append(node("code",value),node("span",label));row.append(block);});
+    blocks.forEach(([label,value,description],i)=>{
+      const block=node("div",null,"qb-feature-block");block.style.setProperty("--feature-color",palette[i%palette.length]);
+      block.setAttribute("role","group");block.setAttribute("aria-label",label);
+      block.append(node("code",value),node("span",label));
+      if(description)block.append(node("small",description));
+      row.append(block);
+    });
     return fig;
   }
   function featureGraph(program,settings={duration:.1,t1:80,t2:60,gateError:.01,readoutError:.02}){
@@ -189,33 +195,44 @@ const QBridgeLesson=(()=>{
         detail.dataset.featureKind="edge";detail.append(node("h4","Edge features · "+g.nodes[e.from].label+" → "+g.nodes[e.to].label),node("small","Shared wires: "+e.q.map(q=>"q"+q).join(", ")+" · idle gap: "+fmt(e.idle)+" microseconds"));
         if(e.q.length>2){detail.append(node("p","Decompose gates with more than two wires before constructing two-slot edge features.","qb-caution"));return;}
         detail.append(vector("Edge vector",[
-            ["First shared wire",e.features.slice(0,2).map(fmt).join(", "),"First shared wire: exp(-gap/T1), exp(-gap/T2)"],
-            ["Second shared wire",e.features.slice(2,4).map(fmt).join(", "),"Second shared wire (zero if absent)"],
-            ["Layer difference",fmt(e.features[4]),"Normalized layer difference"]
+            ["First shared wire",e.features.slice(0,2).map(fmt).join(", "),"Energy and phase retained: exp(−gap/T1), exp(−gap/T2)."],
+            ["Second shared wire",e.features.slice(2,4).map(fmt).join(", "),"Same factors, or zeros if absent."],
+            ["Layer difference",fmt(e.features[4]),"Levels apart divided by graph depth."]
           ]));return;
       }
       const n=g.nodes[selected.id]||g.nodes[0],f=n.features;detail.dataset.featureKind="node";
       detail.append(node("h4","Node features · "+n.label),node("small","Wires: "+n.q.map(q=>"q"+q).join(", ")+" · start "+fmt(n.start)+" microseconds"));
       if(n.q.length>2){detail.append(node("p","Decompose this gate into one- and two-qubit gates before constructing two-slot node features.","qb-caution"));return;}
       detail.append(vector("Node vector",[
-        ["node_type",f.type.join(", "),"node_type (one-hot)"],
-        ["First wire",f.first.map(fmt).join(", "),"First wire: len/T1, len/T2, gate_error, readout_error"],
-        ["Second wire",f.second.map(fmt).join(", "),"Second wire (zero if absent)"],
-        ["flag_is_two_qubit",String(f.twoQubit)],
-        ["layer_norm",fmt(f.layer)],
-        ["index_norm",fmt(f.index),"index_norm (topological)"],
-        ["gate_params",f.angles.map(fmt).join(", "),"gate_params (radians in [-pi, pi))"]
+        ["node_type",f.type.join(", "),"One slot per type; only the selected type is 1."],
+        ["First wire",f.first.map(fmt).join(", "),"Duration/T1, duration/T2, gate and readout error probabilities."],
+        ["Second wire",f.second.map(fmt).join(", "),"Same four values for the other wire, or zeros if absent."],
+        ["flag_is_two_qubit",String(f.twoQubit),"1 for a two-qubit gate, 0 otherwise."],
+        ["layer_norm",fmt(f.layer),"Node level divided by graph depth."],
+        ["index_norm",fmt(f.index),"Position in dependency order: id / (nodes − 1), starting at 0."],
+        ["gate_params",f.angles.map(fmt).join(", "),"Gate angles in radians, wrapped to [−π, π)."]
       ]),node("small","Local type slots: "+g.types.join(", ")+". Absent wire / parameter slots = 0."));
     }
     form.oninput=paint;paint();
   }
   const mounts=new WeakMap();
-  function render(root){
+  function render(root,terms){
     mounts.get(root)?.();root.replaceChildren();const page=node("article",null,"noise-studio qb-lesson");page.dataset.qbridgeLesson="";root.append(page);
     const cfg=NoiseStudio.state.get("qbridge"),settings={duration:.1,t1:80,t2:60,gateError:.01,readoutError:.02};
     const intro=node("header",null,"ns-intro");intro.append(node("p","QBridge","eyebrow"),node("h2","From observed outcomes to an estimated ideal distribution"),
       node("p","Build a circuit, sample its output, and inspect the two feature groups QBridge uses to estimate an ideal distribution."),
       node("small","Feature demonstration only. No trained model or denoised prediction runs here."));page.append(intro);
+    const help=node("section",null,"ns-note qb-words");
+    for(const [word,meaning] of [
+      ["POS and POF","For outcome t, probability of success (POS) is count / shots bounded to [0.000001, 0.999999]. Probability of failure (POF) is 1 − count / shots, using the original frequency."],
+      ["Logit","logit(p) = ln(p / (1 − p)) turns a probability into a score. Bounding POS keeps this score finite even at zero or all shots."],
+      ["DAG","A directed acyclic graph has no loop. Arrows follow each wire from its input through successive gates to its output. Each input, gate or output is a node."],
+      ["Graph transformer","A neural network reads the nodes and edges and produces a graph embedding: a list of numbers summarizing the whole circuit."],
+      ["MLP and LN","A multilayer perceptron (MLP) learns to combine numbers through layers of connected units. Layer normalization (LN) centers and rescales the numbers in a vector."]
+    ]){
+      const item=node("p");item.append(node("strong",word+": "),meaning);help.append(item);
+    }
+    (terms||intro).append(help);
     const build=panel("01 / Circuit","Build the circuit"),builder=node("div"),origin=node("p"),follow=node("button","Use the shared noise circuit again");
     follow.type="button";
     function originText(){const s=NoiseStudio.state.get("qbridge");origin.textContent=s.linked?"Using the shared Compare executions circuit.":"Independent QBridge teaching circuit.";follow.hidden=s.linked;}
@@ -227,7 +244,7 @@ const QBridgeLesson=(()=>{
     shots.step=1;shots.min=1;shots.max=8192;shots.required=true;run.type="submit";run.className="primary";form.append(run);outcomeLabel.className="qb-outcome";outcomeLabel.append(node("span","Outcome t"),outcome);outcome.setAttribute("aria-label","Outcome t");outcome.disabled=true;
     obsResult.dataset.qbridgeFeatures="";obsResult.setAttribute("aria-live","polite");status.setAttribute("role","status");status.dataset.qbridgeStatus="";
     obs.append(node("small","Teaching counts are ideal; deployed QBridge takes noisy-device counts."),form,status,distribution,outcomeLabel,obsResult);
-    graphGroup.append(node("p","B / Graph features","eyebrow"),node("h3","Node features + Edge features"),node("small","Logical wire DAG: earliest-start timing, uniform user inputs, local gate-type slots; idle wires retained. Deployed inputs use a backend-transpiled DAG and fixed type slots."));
+    graphGroup.append(node("p","B / Graph features","eyebrow"),node("h3","Node features + Edge features"),node("small","This graph keeps idle wires. Each gate starts as soon as its inputs are ready. All gates share your settings. The deployed model uses a circuit rewritten for a specific device and a fixed list of gate types."));
     const graphHost=node("div");graphGroup.append(graphHost);features.append(obs,graphGroup);page.append(features);
     let workbench,report=null;
     function clear(){
@@ -240,7 +257,7 @@ const QBridgeLesson=(()=>{
     function showOutcome(){
       if(!report)return;const i=+outcome.value,f=report.features[i];
       obsResult.replaceChildren(vector("Observation vector · "+sim.display.bits(i,report.n)+" · "+report.counts[i]+" / "+report.shots+" shots",[
-        ["POS",fmt(f.pos),"POS (bounded, epsilon = 1e-6)"],["POF",fmt(f.pof),"POF = 1 - count / shots"],["logit(POS)",fmt(f.logOdds)],["1 / sqrt(shots)",fmt(f.shotScale)]
+        ["POS",fmt(f.pos),"Bounded success rate."],["POF",fmt(f.pof),"1 − count / shots."],["logit(POS)",fmt(f.logOdds),"Log of success odds."],["1 / sqrt(shots)",fmt(f.shotScale),"Typical scale of sampling noise."]
       ]));
     }
     form.onsubmit=e=>{

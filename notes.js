@@ -103,6 +103,7 @@ const Notes = (() => {
       '<label class="notes-label" for="notes-title">Title <span>(optional)</span></label><input id="notes-title" maxlength="160" placeholder="My quantum notes" autocomplete="off">' +
       '<label class="notes-label" for="notes-body">Your notes</label><textarea id="notes-body" maxlength="200000" placeholder="Start writing here..." aria-describedby="notes-draft-status notes-count"></textarea>' +
       '<div class="notes-meta"><output id="notes-draft-status" role="status"></output><span id="notes-count"></span></div>' +
+      '<div id="notes-conflict" hidden><button id="notes-reload" type="button">Load other draft</button> <button id="notes-keep" type="button">Keep this draft instead</button></div>' +
       '<div class="notes-actions"><button id="notes-insert" type="button">Insert current experiment</button><div class="notes-save-controls"><label for="notes-format">Save as<select id="notes-format">' +
       Object.entries(formats).map(([key, label]) => '<option value="' + key + '">' + label + '</option>').join("") +
       '</select></label><button id="notes-save" class="primary" type="button">Save to device</button></div></div>' +
@@ -110,17 +111,19 @@ const Notes = (() => {
       '<p class="notes-privacy">Nothing is uploaded. A browser draft is not a backup: download a file to keep your notes. Export preserves your text and line breaks; Markdown syntax is not converted into rich formatting.</p>';
     const by = id => root.querySelector("#" + id);
     const title = by("notes-title"), body = by("notes-body"), format = by("notes-format");
-    let storage, timer, frame, restored = false, storageError = false;
+    const conflict=by("notes-conflict"), status=by("notes-draft-status");
+    let storage, timer, frame, base=null, dirty=false, storageError=false;
+    function restore(raw) {
+      const saved=raw===null?{version:1,title:"",body:"",format:"md"}:JSON.parse(raw);
+      if (saved?.version !== 1 || typeof saved.title !== "string" || typeof saved.body !== "string") throw Error("Invalid draft");
+      title.value=saved.title; body.value=saved.body;
+      format.value=Object.hasOwn(formats,saved.format)?saved.format:"md";
+      base=raw; dirty=false; storageError=false; conflict.hidden=true;
+    }
     try {
       storage = window.localStorage;
-      const stored = storage.getItem(STORAGE_KEY);
-      if (stored) {
-        const saved = JSON.parse(stored);
-        if (saved?.version !== 1 || typeof saved.title !== "string" || typeof saved.body !== "string") throw Error("Invalid draft");
-        title.value = saved.title; body.value = saved.body;
-        if (Object.hasOwn(formats, saved.format)) format.value = saved.format;
-        restored = true;
-      }
+      base=storage.getItem(STORAGE_KEY);
+      restore(base);
     } catch (_) { storageError = true; }
     function note() { return normalize({title:title.value, body:body.value}); }
     function update() {
@@ -131,23 +134,58 @@ const Notes = (() => {
         "Downloads a " + formats[format.value] + " file. Your browser controls the download location.";
       by("notes-save").textContent = format.value === "pdf" ? "Save as PDF..." : "Save to device";
     }
+    function warnConflict(){
+      clearTimeout(timer);
+      conflict.hidden=false;
+      status.textContent="Another tab changed the draft. This tab has unsaved edits. Download a copy before choosing which draft to keep.";
+    }
+    function syncDraft(){
+      if(!storage)return;
+      try{
+        const raw=storage.getItem(STORAGE_KEY);
+        if(raw===base)return;
+        if(dirty)return warnConflict();
+        restore(raw);update();
+        status.textContent="Draft updated from another tab.";
+        by("notes-export-status").textContent="";
+      }catch(_){status.textContent="Could not load the other draft. Download a copy before leaving.";}
+    }
     function persist() {
       clearTimeout(timer);
+      if(!dirty)return;
       try {
         if (!storage) throw Error("Storage unavailable");
-        storage.setItem(STORAGE_KEY, JSON.stringify({version:1, ...note(), format:format.value}));
+        // A storage event may still be queued when the debounce or pagehide fires.
+        if(storage.getItem(STORAGE_KEY)!==base)return warnConflict();
+        const raw=JSON.stringify({version:1, ...note(), format:format.value});
+        storage.setItem(STORAGE_KEY,raw);
+        base=raw; dirty=false; conflict.hidden=true;
         storageError = false; by("notes-draft-status").textContent = "Draft saved in this browser.";
       } catch (_) {
         storageError = true; by("notes-draft-status").textContent = "Browser storage is unavailable or full. Download your notes before leaving this page.";
       }
     }
     function changed() {
+      dirty=true;
       update(); clearTimeout(timer); by("notes-export-status").textContent = "";
+      if(!conflict.hidden)return;
       by("notes-draft-status").textContent = storageError ? "Draft is only in this tab until it can be saved. Download a copy." : "Saving draft...";
       timer = setTimeout(persist, 250);
     }
     title.addEventListener("input", changed); body.addEventListener("input", changed); format.addEventListener("change", changed);
     window.addEventListener("pagehide", persist);
+    window.addEventListener("pageshow",syncDraft);
+    window.addEventListener("storage",event=>{
+      if(event.storageArea===storage&&(event.key===STORAGE_KEY||event.key===null))syncDraft();
+    });
+    by("notes-reload").onclick=()=>{
+      try{restore(storage.getItem(STORAGE_KEY));update();by("notes-export-status").textContent="";status.textContent="Saved draft loaded.";}
+      catch(_){status.textContent="Could not load the other draft. Download your notes before leaving.";}
+    };
+    by("notes-keep").onclick=()=>{
+      try{base=storage.getItem(STORAGE_KEY);persist();}
+      catch(_){status.textContent="Could not save this draft. Download your notes before leaving.";}
+    };
     by("notes-insert").onclick = () => {
       try {
         const data = evidence();
@@ -186,7 +224,7 @@ const Notes = (() => {
     };
     update();
     by("notes-draft-status").textContent = storageError ? "Could not restore browser storage. Download a copy of your notes before leaving." :
-      restored ? "Draft restored from this browser." : "Your draft will be saved in this browser as you type.";
+      base!==null ? "Draft restored from this browser." : "Your draft will be saved in this browser as you type.";
     return {saveDraft:persist};
   }
   return {normalize, filename, markdown, plainText, docxFiles, docx, printDocument, exportFile, init, STORAGE_KEY};

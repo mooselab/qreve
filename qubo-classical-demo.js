@@ -182,8 +182,10 @@ const QuboClassicalDemo = (() => {
     function drawModels() {
       const {qubo, ising} = models(state.graph);
       const linear = qubo.linear.map((a, i) => a + "x_{" + i + "}").join("");
-      const pairs = qubo.pairs.map(([i, j, b]) => "+" + b + "x_{" + i + "}x_{" + j + "}").join("");
-      const couplings = ising.couplings.map(([i, j, coupling]) => "+" + coupling + "z_{" + i + "}z_{" + j + "}").join("");
+      const pairTerms = (terms, variable) => terms.map(([i, j, c]) =>
+        (c < 0 ? "-" : "+") + (Math.abs(c) === 1 ? "" : Math.abs(c)) + variable + "_{" + i + "}" + variable + "_{" + j + "}").join("");
+      const pairs = pairTerms(qubo.pairs, "x");
+      const couplings = pairTerms(ising.couplings, "z");
       fixedModels.replaceChildren(el("p", "For this graph, all weights below are fixed. The Ising fields are zero; retain the constant offset to preserve numerical equality."),
         math("E_Q=" + linear + pairs, "Expanded fixed QUBO polynomial", "fixed-qubo"), math("E_I=" + ising.offset + couplings, "Expanded fixed Ising polynomial", "fixed-ising"));
     }

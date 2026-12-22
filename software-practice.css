@@ -75,7 +75,7 @@
 .qm-read-lesson [aria-pressed=true] {background:#2455a2;color:#fff}
 .sp-diagnosis p {line-height:1.7;max-width:90ch}
 .sp-diagnosis li,.sp-results .sp-replay li {margin:.8rem 0;line-height:1.65}
-.sp-diagnosis li span,.sp-results .sp-replay li span {display:block;margin-top:.2rem}
+.sp-diagnosis li > span,.sp-results .sp-replay li > span {display:block;margin-top:.2rem}
 .sp-state-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}
 .sp-state-pair>section {min-width:0;padding:1rem;background:#f0f5ff;border-top:3px solid #2455a2;overflow:auto}
 .sp-state-pair>section+section {background:#fff4f6;border-color:#b42a46}
@@ -85,7 +85,7 @@
 .sp-guide ol {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.5rem; margin:0; padding:0; list-style:decimal inside}
 .sp-guide li {padding:.55rem .7rem; border:1px solid var(--sp-line); border-top:2px solid var(--sp-blue); background:var(--sp-paper)}
 .sp-guide li::marker {color:var(--sp-red); font-weight:750}
-.sp-guide li span {display:block; margin-top:.15rem; color:var(--sp-dim); font-size:.88rem; line-height:1.4}
+.sp-guide li > span {display:block; margin-top:.15rem; color:var(--sp-dim); font-size:.88rem; line-height:1.4}
 .sp-method-cards,.sp-check-notes {display:grid; gap:.6rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
 .sp-method-cards button {display:grid; gap:.2rem; padding:.65rem .8rem; text-align:left; border:1px solid var(--sp-line); border-top:3px solid var(--sp-line); background:white; color:var(--sp-ink); cursor:pointer; font:650 1rem/1.35 var(--sans,sans-serif)}
 .sp-method-cards button span {font-weight:400; font-size:.88rem}
@@ -106,6 +106,10 @@
 .sp-check-verdict p {margin:.2rem 0}
 .sp-check-verdict .sp-verdict-limit {font-size:.88rem; color:var(--sp-dim); margin-top:.45rem}
 .sp-outcome-chart {margin:.8rem 0; max-width:100%; overflow:auto}
+@media(max-width: 768px){
+  .sp-lab :is(.practice-table,.sp-outcome-chart) {container-type:inline-size}
+  .sp-lab :is(.practice-table,.sp-outcome-chart) caption {max-width:100cqi;position:sticky;left:0;white-space:normal}
+}
 .sp-outcome-chart th small {display:block; color:var(--sp-dim); font-weight:400}
 .sp-outcome-chart td {font-variant-numeric:tabular-nums; white-space:normal}
 .sp-shot-bar {display:block; height:.35rem; margin-top:.2rem; background:#dde8f0}

@@ -315,6 +315,14 @@ const Foundation = (() => {
     if (!trail.length || v.some((x,i)=>Math.abs(x-trail.at(-1)[i])>1e-8)) trail.push(v);
     if (trail.length>32) trail.shift();
   }
+  const mathResize=typeof ResizeObserver==="undefined"?null:new ResizeObserver(entries=>{
+    // The hint itself changes the box height. Apply it outside the resize callback.
+    requestAnimationFrame(()=>{
+      for(const {target} of entries)if(target.isConnected)
+        target.classList.toggle("fd-scroll-hint",target.scrollWidth>target.clientWidth);
+    });
+  });
+  function watchMath(box){mathResize?.observe(box);return box;}
   function equation(content,label){
     const box=el("div","qm-equation");box.append(QuantumMath.math(content,label,true));return box;
   }
@@ -342,10 +350,18 @@ const Foundation = (() => {
     parent.append(grid);
   }
 
+  // Keep notes tied to the rendered lesson, not the editor hints or typeset math.
+  const summaries=new WeakMap();
+  function registerEvidence(page,read){summaries.set(page,read);}
+  function evidence(root){return summaries.get(root.firstElementChild)?.()??"";}
+  function circuitSummary(n,sequence){
+    const gates=sequence.map(op=>(op.name??op.g)+(op.a==null?"":"("+op.a+")")+" "+op.q.map(q=>"q"+q).join(","));
+    return "Circuit ("+n+(n===1?" qubit":" qubits")+"): "+(gates.join("; ")||"no gates");
+  }
   function qubitPage(ui) {
     let theta=90, phi=0, g=0, mixed=false, last="start";
     const trail=[], show=plot(ui.figures,"Single-qubit state",ui.draw);
-    const ts=slider(ui.controls,"Polar angle θ (latitude)",0,180,theta,x=>{theta=x;last="theta";update();});
+    const ts=slider(ui.controls,"Polar angle θ (angle from |0⟩)",0,180,theta,x=>{theta=x;last="theta";update();});
     const ps=slider(ui.controls,"Relative phase φ (longitude)",0,360,phi,x=>{phi=x;last="phi";update();});
     const actions=group(ui.controls,"fd-actions");
     const global=button(actions,"Multiply both amplitudes by i",()=>{g=(g+90)%360;last="global";update();});
@@ -355,7 +371,7 @@ const Foundation = (() => {
     const points=group(ui.figures,"fd-landmarks");points.setAttribute("role","group");points.setAttribute("aria-label","Prepare a reference state");
     points.append(el("span","","Prepare a state"));
     for(const [name,polar,phase] of landmarks)button(points,name,()=>prepareState(polar,phase));
-    function prepareState(polar,phase) {theta=polar;phi=phase;g=0;mixed=false;last="prepare";trail.length=0;ts.set(theta);ps.set(phi);update();}
+    function prepareState(polar,phase) {theta=polar;phi=phase;g=0;mixed=false;last="prepare";trail.length=0;ts.set(Math.round(theta*100)/100);ps.set(phi);update();}
     function prepareEquator(phase) {prepareState(90,phase);}
     button(actions,"Reset to |+⟩",()=>prepareEquator(0));
     const exercise=el("details","fd-exercise");
@@ -420,6 +436,11 @@ const Foundation = (() => {
       norm((mixed?"p₀ + p₁":"|α|² + |β|²")+" = "+fmt(probs[0])+" + "+fmt(probs[1])+" = "+fmt(probs[0]+probs[1]));
       odds("P(0 in Z) = "+pct(probs[0])+"   ·   P(+ in X) = "+pct((1+r[0])/2));
       rho(matrix(density(r))); pure(Number(purity(r).toPrecision(6))+"   ·   1 is pure; below 1 is mixed");
+      registerEvidence(ui.page,()=>[
+        "Preparation: θ = "+radians_(theta)+(mixed?"; Z coherence removed":", φ = "+radians_(phi)+"; global phase "+g+"°"),
+        mixed?"Mixture in Z: |0⟩ "+pct(probs[0])+", |1⟩ "+pct(probs[1]):"[α, β]ᵀ = "+ket(v),
+        "P(0 in Z) = "+pct(probs[0])+"; P(+ in X) = "+pct((1+r[0])/2)+"; purity = "+Number(purity(r).toPrecision(6))
+      ].join("\n"));
     }
     update();
   }
@@ -598,7 +619,9 @@ const Foundation = (() => {
       }
       const size=twoWire(g.name)?2:1,ordered=[...g.q].sort((a,b)=>a-b),qs=g.q.map(q=>ordered.indexOf(q)),m=audit(g.name,qs,size,g.a),M=QuantumMath;
       const entries=Array.from({length:m.size},(_,r)=>m.u.slice(r*m.size,(r+1)*m.size).map(complex));
-      numeric.replaceChildren(el("h4","",parameterized(g.name)?"Matrix at this angle":"Gate matrix"),equation(M.matrix(entries),g.name.toUpperCase()+" matrix, rows "+entries.map(r=>r.join(", ")).join("; ")));
+      const box=equation(M.matrix(entries),g.name.toUpperCase()+" matrix, rows "+entries.map(r=>r.join(", ")).join("; "));
+      if(size===1&&parameterized(g.name)&&m.u.some(([re,im])=>re&&im))box.className+=" fd-complex-matrix";
+      numeric.replaceChildren(el("h4","",parameterized(g.name)?"Matrix at this angle":"Gate matrix"),watchMath(box));
       numeric.dataset.gateMatrix=JSON.stringify(m.u);numeric.dataset.gateAngle=String(g.a??"");numeric.dataset.gateName=g.name;
       matrixChecks.textContent="";QuantumMath.setText(matrixChecks,"Unitary: U†U = I "+(m.unitary?"✓":"✗")+" · Hermitian: U† = U "+(m.hermitian?"yes":"no"));
       const axes="Rows and columns: "+outcomeLabels("Z",size).join(", ");
@@ -727,6 +750,11 @@ const Foundation = (() => {
         if(changed)options.onChange?.(built);
         return;
       }
+      registerEvidence(ui.page,()=>[
+        circuitSummary(n,program),"Checkpoint "+index+" / "+program.length+"; amplitudes ("+basisLabels(n).join(", ")+"): "+ket(current),
+        "Z probabilities: "+readoutSummary(K.probabilities(current)).percentages.join(", "),
+        run?"Whole-circuit counts in "+run.basis+": "+outcomeLabels(run.basis,n).map((name,i)=>name+" = "+run.counts[i]).join(", "):"No shots taken."
+      ].join("\n"));
       const lengths=wires().map(q=>{const trail=states.map(v=>K.bloch(v,q));shows[q](trail.at(-1),trail);return Math.hypot(...trail.at(-1));});
       if(n===1)spheres("One wire: the arrow shows the whole state, except a global phase that no measurement can see.");
       else{
@@ -1007,10 +1035,10 @@ const Foundation = (() => {
     results.setAttribute("aria-live","polite");side.append(results);
     const explain=el("section","fd-explain");
     explain.append(el("h3","","How to read the experiment"));page.append(explain);
-    const dispose=builders[key]({lab,controls,results,figures,explain,draw,active:()=>root.contains(page)&&root.isConnected!==false});
+    const dispose=builders[key]({page,lab,controls,results,figures,explain,draw,active:()=>root.contains(page)&&root.isConnected!==false});
     const cleanup=()=>{if(dispose)dispose();};
     mounted.set(root,cleanup);return cleanup;
   }
-  return {entries,render,mountCircuit,physics:{qubit,stateFromBloch,normalization,bell,density,purity,binsIn,canonical,branchFloor,conditional,measure,conditionEnsemble,measureEnsemble,discardMeasurement,ensembleDensity,frames,audit,inverseGate,readoutOdds,readoutSummary,shotSummary}};
+  return {entries,render,mountCircuit,registerEvidence,evidence,circuitSummary,watchMath,physics:{qubit,stateFromBloch,normalization,bell,density,purity,binsIn,canonical,branchFloor,conditional,measure,conditionEnsemble,measureEnsemble,discardMeasurement,ensembleDensity,frames,audit,inverseGate,readoutOdds,readoutSummary,shotSummary}};
 })();
 if (typeof module!=="undefined" && module.exports) module.exports=Foundation;

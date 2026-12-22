@@ -21,7 +21,7 @@ const MitigationPanel = (() => {
       sources: [temme, folding, ibm]
     },
     pec: {
-      title: "Probabilistic error cancellation", abbreviation: "QPD / PEC",
+      title: "Probabilistic error cancellation", abbreviation: "PEC",
       principle: "A calibrated noise channel has a formal inverse. Its quasi-probability decomposition (QPD) writes that inverse as a signed sum of operations. Negative coefficients are not probabilities: sample by magnitude, then put the sign back when averaging. This cancels noise in the mean, not in each shot.",
       formula: "Inverse channel = a I + b X,   a = (1 − p̂)/(1 − 2p̂),   b = −p̂/(1 − 2p̂)",
       steps: [

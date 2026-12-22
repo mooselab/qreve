@@ -3,7 +3,11 @@
 const NoiseEngine = (() => {
   const ket = typeof module !== "undefined" && module.exports ? require("./engine.js") : Ket;
   const limits = Object.freeze({qubits:5, gates:128, shots:8192, maxGamma:32, maxPecWork:8_000_000});
-  const kinds = ["dephase","phase","depolar","t1","t2","readout"];
+  const names={dephase:"Phase damping",phase:"Random phase flip",depolar:"Depolarization",t1:"Energy relaxation (T1)",t2:"Relaxation + dephasing (T1 / T2)",readout:"Classical readout flips"};
+  const strength={dephase:"Strength d (0 to 1)",depolar:"Replacement probability p (0 to 1)",phase:"Flip probability p (0 to < 0.5)",readout:"Flip probability p (0 to < 0.5)"};
+  const durations={time:"Time after each gate",t1:"T1",t2:"T2"};
+  const fields={p:strength.depolar,...Object.fromEntries(Object.entries(durations).map(([k,label])=>[k,label+" (µs)"]))};
+  const kinds=Object.keys(names);
   const prob = x => Math.max(0,Math.min(1,x));
   const signed = x => Math.max(-1,Math.min(1,x));
   function requireThat(ok, message) { if (!ok) throw new RangeError(message); }
@@ -11,11 +15,11 @@ const NoiseEngine = (() => {
   function validateNoise(input) {
     requireThat(input && kinds.includes(input.kind), "Choose a supported noise channel.");
     const {kind, p=0.1, time=5, t1=80, t2=60} = input;
-    requireThat(Number.isFinite(p) && p>=0 && p<=1, "p must be in [0,1].");
-    requireThat(!["phase","readout"].includes(kind) || p<0.5, "Continuous flip-rate scaling requires p < 0.5.");
+    requireThat(Number.isFinite(p) && p>=0 && p<=1, (kind==="dephase"?"d":"p")+" must be between 0 and 1.");
+    requireThat(!["phase","readout"].includes(kind) || p<0.5, "This channel needs p < 0.5.");
     requireThat(Number.isFinite(time) && time>=0 && Number.isFinite(t1) && t1>0 &&
       Number.isFinite(t2) && t2>0, "Use nonnegative finite time and positive finite T1/T2.");
-    requireThat(kind !== "t2" || t2/2<=t1, "A physical relaxation/dephasing model requires T2 <= 2*T1.");
+    requireThat(kind !== "t2" || t2/2<=t1, "T2 must be at most 2 × T1.");
     return {kind,p,time,t1,t2};
   }
   // The teaching controls have tighter time limits than the mathematical channel API.
@@ -28,17 +32,18 @@ const NoiseEngine = (() => {
     const noise=validateNoise(input);
     for (const [key,[lo,hi]] of Object.entries(inputRanges(noise.kind))) {
       requireThat(noise[key]>=lo && noise[key]<=hi,
-        key.toUpperCase()+" must be between "+lo+" and "+hi+" microseconds.");
+        durations[key]+" must be between "+lo+" and "+hi+" µs.");
     }
     return noise;
   }
   function describe(input) {
     const {kind,p,time,t1,t2}=validateNoise(input);
-    if (kind==="readout") return "Independent symmetric detector flips (p="+p+"); the premeasurement state is unchanged.";
-    if (kind==="t1" || kind==="t2") return "Zero-temperature relaxation after each gate on each operand; duration "+
-      time+", T1="+t1+(kind==="t2"?", T2="+t2:" (T2=2*T1)")+".";
-    const name={phase:"Random Z flip",dephase:"Z dephasing",depolar:"Local replacement by I/2"}[kind];
-    return name+" (p="+p+") on each operand after each gate. Scaling composes channel rates, not circuit folds.";
+    if (kind==="t1" || kind==="t2") return names[kind]+": each affected qubit relaxes toward |0⟩ for "+
+      time+" µs after each gate. T1 = "+t1+" µs"+(kind==="t2"?", T2 = "+t2+" µs":" (T2 = 2 × T1)")+".";
+    const label=names[kind]+" ("+(kind==="dephase"?"d":"p")+"="+p+"). ";
+    if (kind==="readout") return label+"Each detector can flip its recorded bit independently without changing the state before measurement.";
+    const effect={dephase:"X and Y shrink by a factor of 1 − d, while Z stays unchanged",phase:"a Z gate is applied with probability p",depolar:"the qubit is replaced by a completely random state with probability p"};
+    return label+"After each gate, on each qubit it touches, "+effect[kind]+".";
   }
   function fitDesign(scales, degree) {
     requireThat(Array.isArray(scales) && integer(scales.length,2,6), "Choose two to six noise scales.");
@@ -431,10 +436,14 @@ const NoiseEngine = (() => {
       probabilities:null,tvd:null,hellinger:null,rawHalfL1:null,rawMass:null,negativeMass:null,projectionDistance:null};
   }
   function distributionResult(stats,ideal,quasi=stats.frequencies,mitigated=false) {
-    const probabilities=mitigated?projectDistribution(quasi):quasi;
+    const rawMass=sum(quasi);
+    // Avoid a subtract-and-add round trip on an already valid estimate. Even a
+    // tiny negative entry still needs projection; only the sum has roundoff slack.
+    const valid=quasi.every(x=>x>=0)&&Math.abs(rawMass-1)<=8*quasi.length*Number.EPSILON;
+    const probabilities=!mitigated?quasi:valid?quasi.map(prob):projectDistribution(quasi);
     return {...stats,supported:true,reason:null,quasi,probabilities,tvd:tvd(probabilities,ideal),hellinger:hellingerFidelity(probabilities,ideal),
-      rawHalfL1:halfL1(quasi,ideal),rawMass:sum(quasi),negativeMass:sum(quasi.map(x=>Math.max(0,-x))),
-      projectionDistance:Math.hypot(...quasi.map((x,i)=>x-probabilities[i]))};
+      rawHalfL1:halfL1(quasi,ideal),rawMass,negativeMass:sum(quasi.map(x=>Math.max(0,-x))),
+      projectionDistance:valid?0:Math.hypot(...quasi.map((x,i)=>x-probabilities[i]))};
   }
   function pecDistribution(plan,measurement,noise,shots,draw,maxGamma,maxWork) {
     const {n,d,gates}=plan, {idealProbabilities:ideal,rotations}=measurement;
@@ -504,6 +513,6 @@ const NoiseEngine = (() => {
     const pec=wantPec?pecDistribution(plan,measurement,noise,shots,draw,maxGamma,maxPecWork):noDistributionPec("PEC not requested.");
     return {n:plan.n,basis,wire,shots,idealProbabilities,ideal,raw,zne,pec,totalShots:ideal.shots+raw.shots+zne.shots+pec.shots};
   }
-  return {evaluate,gateCalculation,run,distribution,runDistribution,tvd,hellingerFidelity,projectDistribution,validateNoise,inputRanges,experimentNoise,validateScales,describe,pecWeights,limits};
+  return {evaluate,gateCalculation,run,distribution,runDistribution,tvd,hellingerFidelity,projectDistribution,validateNoise,inputRanges,experimentNoise,validateScales,describe,pecWeights,limits,names,strength,fields};
 })();
 if (typeof module!=="undefined" && module.exports) module.exports=NoiseEngine;

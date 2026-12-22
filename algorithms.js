@@ -61,14 +61,14 @@ const AlgorithmLessons = (() => {
       fixed:"Prepare equal input amplitudes and a |−⟩ oracle target so table entries become relative signs."},
     bv:{
       intro:"A checker returns the parity of a secret subset of input bits. Each individual answer is one bit, but the signs of a superposition can encode which switches the checker used.",
-      task:"Choose a register width and one mask bit per wire. Try a mask with leading zeros as well as the all-zero mask. With up to 9 inputs, switch the oracle style and compare the circuits.",
+      task:"Choose the number of Input bits and one Parity mask bit per input wire. Try a mask with leading zeros as well as the all-zero mask. With up to 9 inputs, switch the oracle style and compare the circuits.",
       read:"Read the input register left to right: q0, q1, ... . An ideal final shot reproduces the mask exactly; a kickback target is never read.",
       fixed:"Each 1 in the mask selects one input. Use a Z on each selected input, or a CNOT from each to a shared |−⟩ target for the same signs. The extra target limits kickback to 9 inputs."},
     grover:{
       intro:"One or more lockers hold a prize. The checker marks each winning address with a minus sign, but that sign alone does not make it any more likely to be sampled.",
-      task:"Choose the address width and the targets. Compare the uniform baseline (0 rounds) with Auto, then try more rounds. Each round applies phase inversion followed by inversion about the mean.",
-      read:"The metric adds the probabilities of all marked addresses. Compare it with the signed amplitude bars and their mean. The bars appear only when the whole circuit, work wires included, has at most 16 basis states (bit strings), that is with 2 or 3 address bits; from 4 address bits on, the work wires make it larger. Measure only the address; any work wires return to zero after each reflection.",
-      fixed:"For one marked string among N, a rough guide is about (π/4)·√N rounds. To stop near the first success-probability peak, Auto chooses the integer nearest π/(4θ) − 1/2, where sin θ = √(M/N) for M marked strings. A later peak can be higher: for one target among 8, Auto gives about 94.53% after 2 rounds, versus 99.98% after 6. Above three address bits, each additional bit needs one clean work wire."},
+      task:"Choose the number of Input bits and the Marked string (one or more targets). Compare the uniform baseline (0 rounds) with Auto, then try more rounds. Each round applies phase inversion followed by inversion about the mean.",
+      read:"The metric adds the probabilities of all marked addresses. Compare it with the signed amplitude bars and their mean. The bars appear only when the whole circuit, work wires included, has at most 16 basis states (bit strings), that is with 2 or 3 input bits; from 4 input bits on, the work wires make it larger. Measure only the address; any work wires return to zero after each reflection.",
+      fixed:"For one marked string among N, a rough guide is about (π/4)·√N rounds. To stop near the first success-probability peak, Auto chooses the integer nearest π/(4θ) − 1/2, where sin θ = √(M/N) for M marked strings. A later peak can be higher: for one target among 8, Auto gives about 94.53% after 2 rounds, versus 99.98% after 6. Above three input bits, each additional bit needs one clean work wire."},
     simon:{
       intro:"A label printer gives each label to two addresses. Every pair differs by the same hidden XOR mask. Instead of measuring a pair, the circuit samples linear clues about that mask.",
       task:"Choose a nonzero period that fits the input width. Collect independent rows y and solve their binary parity equations for the period.",
@@ -353,13 +353,13 @@ const AlgorithmLessons = (() => {
       answer:rounds ? `No. Phase inversion changes a relative phase; inversion about the mean turns it into a probability difference. After ${amount(rounds,"round")}, the ideal ${label} is ${successText(rounds)}. More rounds can reduce success.` :
         `No. All addresses have probability 1/${N}.` + (plural ? ` Together, the marked addresses have probability ${M}/${N}.` : ""),
       source:`LOG 8490 Lecture 4, Grover's Search Algorithm; ${notes}, sec. 7.2, pp. 53-56 (PDF 65-68).`,
-      input:{kind:"bits", label:"Marked string", value:target, hint:"Enter 2 to 6 address bits. Six-bit search uses three clean work wires."},
+      input:{kind:"bits", label:"Marked string", value:target, hint:"Enter 2 to 6 input bits. Six-bit search uses three clean work wires."},
       configure:grover, metric:p => {
         const stride = 2 ** width; let value = 0;
         for (const m of marks) for (let i = m; i < p.length; i += stride) value += p[i];
         return {label, value:Math.min(1, Math.max(0, value))};
       }
-    }, [widthField(width,2,maxWidth),textField("target","Marked string",target,"Exactly one bit per address wire, left to right: q0, q1, ... . For several marked strings, separate them with commas (010,101)."),
+    }, [widthField(width,2,maxWidth),textField("target","Marked string",target,"Exactly one bit per input wire, left to right: q0, q1, ... . For several marked strings, separate them with commas (010,101)."),
       select("rounds","Search rounds",roundChoice,roundOptions,"Auto stops near the first probability peak; 0 shows the baseline.")],
     v => {
       const w = bounded(v.width,2,maxWidth);
@@ -372,8 +372,9 @@ const AlgorithmLessons = (() => {
     if (!mask) throw Error("Simon's two-to-one oracle requires a nonzero period.");
     const {ops, stages, gate, layer, stage} = circuit();
     layer("h", readout);
+    const labels = width === 3 ? "q3 and q4" : `q${width} to q${2*width-2}`;
     stage("Candidate inputs", `All ${2**width} inputs are equally weighted. Read labels from q0 on the left. ` +
-      (width === 2 ? "The upper label wire starts at zero." : `The ${width-1} upper label wires start at zero.`));
+      (width === 2 ? "The label wire q2 (drawn at the bottom) starts at zero." : `The label wires ${labels} (drawn at the bottom) start at zero.`));
     // Delete a set pivot bit. f_i(x) = x_i XOR (s_i AND x_pivot), i != pivot.
     // Its kernel is exactly {0,s}: all non-pivot bits are fixed once x_pivot is known.
     const pivot = 31-Math.clz32(mask);
@@ -382,7 +383,7 @@ const AlgorithmLessons = (() => {
       if (mask & (1<<i)) gate("cx",pivot,width+k);
     });
     stage("Label pairs of inputs", `Each pair x and x XOR ${period} gets the same label. Compare ${word(0,width)} and ${period} in the full ket: ` +
-      (width === 2 ? "their upper label bit is zero." : "their upper label bits are all zero."));
+      (width === 2 ? "their label bit (q2, the last bit of the ket) is zero." : `their label bits (${labels}, the last ${width-1} bits of the ket) are all zero.`));
     layer("h", readout);
     stage("Sample an equation", "Ignore the label register. Within each pair, the paths to y cancel if y dot s is odd and add if it is even. Each shot gives an equation, not the period itself.");
     return designed({
@@ -429,7 +430,7 @@ const AlgorithmLessons = (() => {
     }
     const forecast = {2:"1/2", 4:"0", 8:"1"};
     return designed({
-      key:"quantum-walk", module:moduleName, title:width===2 ? "A coined quantum walk on a four-site cycle" : `A coined quantum walk on a ${N}-site cycle`, short:"Cycle walk",
+      key:"quantum-walk", module:moduleName, title:`A coined quantum walk on ${N===4 ? "a four" : N===8 ? "an eight" : "a sixteen"}-site cycle`, short:"Cycle walk",
       n:width+1+Number(width===4), ops, stages, readout, at:ops.length,
       question:`After ${amount(steps,"step")}, how likely is a return to ${address}? Would tossing a fresh classical coin give the same result?`,
       answer:legacy && forecast[steps] ? `The quantum return probability is ${forecast[steps]}. For a fair classical walk on this cycle it is 1/2 after every positive even number of steps: from either odd site, one of two moves reaches 00. Try 2, 4 and 8 steps to see when the coherent walk departs from that prediction.` :
@@ -442,6 +443,7 @@ const AlgorithmLessons = (() => {
       select("coin","Initial coin state",coin,spinStates,"Choose the state before the first Hadamard."),
       number("steps","Walk steps",steps,1,8)], v => {
       const w = bounded(v.width,2,4);
+      if (Number(v.start) >= 2**w) throw Error(`Starting site: choose a site from 0 to ${2**w-1} (the ring has ${2**w} sites).`);
       return walkDesign(w,bounded(v.start,0,2**w-1),choice(v.coin,spinStates),bounded(v.steps,1,8));
     });
   }
@@ -457,7 +459,7 @@ const AlgorithmLessons = (() => {
     const w = Math.hypot(1,z), exactOne = (Math.cos(w*time)*b)**2 + (Math.sin(w*time)*(a-z*b)/w)**2;
     const legacy = z===1 && time===1 && initial==="+";
     prepareSpin(gate,0,initial);
-    stage("Initial spin", `Start in ${ket(initial)}. Evolve for time ${time} under X + (${z}) Z, in units with hbar = 1.`);
+    stage("Initial spin", `Start in ${ket(initial)}. Evolve for time ${time} under X + (${z}) Z.`);
     for (let i = 1; i <= slices; i++) {
       ops.push({g:"rx", q:[0], a:2*time/slices}, {g:"rz", q:[0], a:2*z*time/slices});
       stage(`Time slice ${i} of ${slices}`, `Apply RX(2 t / slices), then RZ(2 z t / slices). Elapsed time: ${time*i/slices}. Compare the last frame, not an intermediate frame, to the exact final population.`);
@@ -473,7 +475,7 @@ const AlgorithmLessons = (() => {
         `The exact final P(1) is ${exactOne.toFixed(5)}. Compare the measured population with that target as you vary the slice count. More slices are not always better: while the slices are long, adding one can move P(1) and the whole state farther from the exact result (for |+⟩ with z = 2 and t = 2, two slices do worse than one). ${converge}`,
       source:`${notes}, Hamiltonian Simulation, sec. 9.2, pp. 72-73 (PDF 84-85), eq. 9.2. Original one-spin example using the physical exp(-iHt) sign convention.`,
       input:{kind:"select", label:"Time slices", value:String(slices), options:["1","2","4","8"], hint:"Legacy preset: compare time slices at t = 1."},
-      configure:trotter, metric:p => ({label:"Absolute P(1) gap to exact t = "+time, value:Math.abs(p[1] - exactOne)})
+      configure:trotter, metric:p => ({label:"Absolute P(1) gap to exact at time "+time, value:Math.abs(p[1] - exactOne)})
     }, [select("initial","Starting spin",initial,spinStates),number("z","Z-field strength",z,-2,2,0.25),
       number("time","Total evolution time",time,0,4,0.25),number("slices","Time slices",slices,1,32)],
     v => spinDesign(bounded(v.slices,1,32),bounded(v.time,0,4,0.25),bounded(v.z,-2,2,0.25),choice(v.initial,spinStates)));

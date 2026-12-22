@@ -55,7 +55,7 @@ const QMonLesson=(()=>{
       for(const [bit,p] of weights.entries()){
         // The inverse basis rotation can leave a machine-epsilon amplitude
         // on a cancelled branch. Never apply this cutoff to incoming Z data.
-        if(p===0||afterRotation&&p<Number.EPSILON**2)continue;
+        if(p===0||afterRotation&&p<=Number.EPSILON**2)continue;
         const v=part.v.slice(),norm=Math.sqrt(p);
         for(let i=0;i<v.length/2;i++)for(let j=0;j<2;j++)v[2*i+j]=((i>>q)&1)===bit?v[2*i+j]/norm:0;
         result.push({...part,w:part.w*p,v,[label]:bit});
@@ -160,6 +160,7 @@ const QMonLesson=(()=>{
     // The observed mass is the largest included in the two-sided test (up to ties).
     // Scale by it before summing so even an unrepresentably small tail contributes at least 1.
     const observed=logs[count],limit=observed+1e-7;
+    if(logs.every(v=>v<=limit))return 0; // The two-sided test includes every count.
     let scaled=0;
     for(const v of logs)if(v<=limit)scaled+=Math.exp(v-observed);
     return Math.min(0,observed+Math.log(scaled));
@@ -288,7 +289,10 @@ const QMonLesson=(()=>{
     function scan(){
       scanner?.destroy();scanner=SchmidtView.scanner(scanBox,get()[0],{onSelect:select,actions,continuation});
     }
+    const phaseHint=el("p","At G2 q0, after RZ, the two states have the same Z probabilities. At G3 the final H turns the phase error into a bit flip, so Z counts catch it there. Select G2 q0 to see why the second read matters.","sp-note");
+    phaseHint.hidden=true;
     pair=CircuitWorkbench.mountPair(hosts,{programs:record.programs,titles:["Reference (expected)","Candidate (CUT)"],maxQubits:4,maxOps:64,onChange:(programs,change)=>{
+      phaseHint.hidden=true;
       record.programs=programs.map(copy);
       // Reloading a preset starts a fresh scan even if only the candidate differed.
       if(change.referenceChanged||change.kind==="load"){
@@ -305,14 +309,22 @@ const QMonLesson=(()=>{
         (point||selection).scrollIntoView({behavior:"smooth",block:"center",inline:"nearest"});
         return;
       }
-      scanner.restart();selection.scrollIntoView({behavior:"smooth",block:"start"});
+      if(selectedRow&&!selectedRow.eligible)selectionStatus.textContent="Nothing to trace at G"+selectedRow.stop+" q"+selectedRow.wire+": the reference target is entangled there. Select a blue eligible point.";
+      selection.scrollIntoView({behavior:"smooth",block:"start"});
     }));
-    const loadExample=e=>pair.set([{n:e.n,ops:e.reference},{n:e.n,ops:e.candidate}].map(copy));
+    const loadExample=e=>{
+      pair.set([{n:e.n,ops:e.reference},{n:e.n,ops:e.candidate}].map(copy));
+      if(e===examples.phase){
+        scanner.select(e.stop,e.wire);
+        phaseHint.hidden=false;
+        selectionStatus.textContent="Example loaded at G2 q0 (after RZ, before the final H). Reconstruct candidate, then Execute shots: QMon + assertions.";
+      }
+    };
     const restore=button("Restore default circuit",()=>loadExample(first));
     const restoreNote=el("small",'Restore replaces both circuits with "'+first.label+'".');
     restoreNote.id="qmon-restore-note";restore.setAttribute("aria-describedby",restoreNote.id);
     presets.append(restore,restoreNote);
-    const examplesBox=el("details"),exampleButtons=el("div",null,"sp-actions");examplesBox.append(el("summary","Optional examples (replace both circuits)"),exampleButtons);build.append(examplesBox);
+    const examplesBox=el("details"),exampleButtons=el("div",null,"sp-actions");examplesBox.append(el("summary","Optional examples (replace both circuits)"),exampleButtons);build.append(examplesBox,phaseHint);
     for(const e of Object.values(examples).filter(e=>e!==first))exampleButtons.append(button(e.label,()=>loadExample(e)));
     // Shot edits must not rebuild earlier diagrams: their reflow can swallow the Run click on blur.
     form.oninput=form.onchange=validateShots;
@@ -329,6 +341,9 @@ const QMonLesson=(()=>{
             ["2: expected-state basis",0,fmt(r.secondP),s.second+" / "+s.shots,s.secondFlag?"FLAG: at least one 1":"Not flagged by read 2"]]),
           el("p","Read 1 exact two-sided binomial p-value = "+pValueText+". Read 2 no-failure bound after "+s.shots+" clean shots: failure probability <= "+fmt(1-Math.pow(.05,1/s.shots))+" at one-sided 95% confidence (only applicable when no failure is observed)."),
           table(["Read 1, read 2","Exact joint probability","Count","Frequency"],r.joint.map((p,i)=>[Math.floor(i/2)+", "+i%2,fmt(p),s.counts[i],fmt(s.counts[i]/s.shots)])));
+        if(r.joint.some(p=>p>0&&p<=(64*Number.EPSILON)**2)){
+          details.append(el("p","A very small joint probability can come from floating-point roundoff, for example when two paths should cancel exactly. We keep the incoming Z probabilities because a small rotation can also produce a genuinely rare outcome.","sp-note"));
+        }
         const preservation=el("div",null,"sp-diagnosis");preservation.dataset.qmonPreservation="";
         preservation.append(el("h3","Did monitoring change the program?"),el("p","Candidate target purity before reading: "+fmt(r.candidatePurity)+". Full original-register fidelity after replay 2, compared with the unmonitored candidate checkpoint: "+fmt(r.restored)+". After the remaining program: "+fmt(r.finalFidelity)+"."),
           el("p",r.candidateCertificate.eligible?"The candidate target is numerically separable here. The reported fidelity measures reconstruction in this simulation; exact separability and matched replay are the ideal preservation conditions. A detected bug remains a bug: replay rebuilds the candidate, not the reference.":"The candidate target is entangled. The reference plan was valid, but the faulty candidate violates the preservation condition. Measurement destroys correlations; resetting and replaying only the target cannot restore those correlations with the original partners."));out.append(preservation);

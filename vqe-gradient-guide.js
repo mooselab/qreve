@@ -64,7 +64,7 @@ const VqeGradientGuide = (() => {
     const method = plusEnergy === null ? "backward" : minusEnergy === null ? "forward" : "central";
     const derivative = ((plusEnergy ?? base.value) - (minusEnergy ?? base.value)) / (method === "central" ? 2 * delta : delta);
     return {baseIteration:base.iteration, baseValue:base.value, plusParams, minusParams, plusEnergy, minusEnergy,
-      method, derivative, storedGradient:base.gradient[parameter], delta,
+      method, derivative, storedGradient:base.gradient[parameter], norm2:base.gradient.reduce((s,x)=>s+x*x,0), delta,
       oldAngle:base.params[parameter], newAngle:row.params[parameter], rate:hasPrevious ? row.stepSize : 0,
       hasPrevious, gates:parameterGates(optimization.circuit("vqe", base.params, config), parameter)};
   }
@@ -149,7 +149,9 @@ for j in range(len(theta)):
           ". Armijo backtracking halves the proposed rate until sufficient energy decrease is found. The optimizer updates all angles together; this selector only inspects one."));
         const update = math(String.raw`\boldsymbol\theta_{i+1}=\boldsymbol\theta_i-\eta_i\mathbf g_i,\qquad \theta_{i+1,j}=${texNumber(r.oldAngle)}-(${texNumber(r.rate)})(${texNumber(r.storedGradient)})\approx ${texNumber(r.newAngle)}`, "Actual accepted angle update using the previous gradient");
         update.dataset.updateFormula = String(row.iteration); result.append(update);
-        if (!r.rate) result.append(node("p", "No step was accepted: eta = 0 and the angles stay unchanged."));
+        if (!r.rate) result.append(node("p", "No step was accepted: eta = 0 and the angles stay unchanged. " +
+          (r.norm2 <= 1e-20 ? "The squared gradient norm is at most 1e-20, so the optimizer skips trial steps." :
+            "No accepted backtracking trial was recorded.")));
       } else {
         result.append(node("p", row.iteration === 0 ? "Iteration 0 is the initial point: no accepted update yet. These probes explain its gradient only." : "No previous row supplied: inspect this row's gradient only; no accepted update is reconstructed."));
       }

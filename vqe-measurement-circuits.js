@@ -110,7 +110,7 @@ const VqeMeasurementCircuits = (() => {
       const heading = el("h4", "Term " + (index + 1) + ": ");
       heading.append(math("(" + number(coefficient) + ")\\," + operator)); description.append(heading);
       prose(description, "Iteration " + iteration + ". The full supplied preparation contains " + model.preparationGates +
-        " gates. Basis rotations below are fixed, not additional variational parameters.");
+        (model.preparationGates === 1 ? " gate." : " gates.") + " Basis rotations below are fixed, not additional variational parameters.");
       const list = el("ul");
       for (const {axis, q} of model.basis) {
         const item = el("li"); item.append(math(axis + "_{" + q + "}"), " on ", math("q_{" + q + "}"), ": ");

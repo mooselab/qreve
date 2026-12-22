@@ -12,7 +12,7 @@ const Classroom = (() => {
     return {fidelity:Math.min(1,re*re+im*im),tv};
   }
   function regress(ref,cand,all=false){
-    if(ref.n!==cand.n)throw Error("Wire counts differ. Match the register sizes or capture a new baseline.");
+    if(ref.n!==cand.n)throw Error("Wire counts differ. Match the register sizes or capture a new reference.");
     const n=ref.n,N=1<<n,probes=all&&n<=4?[...Array(N).keys(),"+"]:[0];
     let minFidelity=1,maxTV=0;
     for(const input of probes){
@@ -97,15 +97,20 @@ const Classroom = (() => {
   function init({snapshot,evidence,jump}){
     const by=id=>document.getElementById(id);
     let ref=null,result=null,lastAssertion=null;
-    by("test-bench").innerHTML='<p>Capture a known-good circuit, edit it or import a candidate, then run two different test oracles. Both compare final states, independent of the timeline and shot noise.</p>'+
-      '<div class="se-actions"><button id="capture-ref">Capture current circuit as baseline</button><label>Inputs <select id="probes"><option value="zero">Zero register</option><option value="all">All basis inputs + uniform superposition (up to 4 wires)</option></select></label><button id="test-run">Run regression</button></div>'+
+    by("test-bench").innerHTML='<p>A regression test checks whether an edit changes the result. Capture a circuit you trust as the reference, then edit it or import another circuit. Run regression compares both the final Z probabilities and the final quantum states, without sampling. A fixture is a file that saves the test so you can run it again.</p>'+
+      '<div class="se-actions"><button id="capture-ref">Capture current circuit as reference</button><label>Inputs <select id="probes"><option value="zero">Zero register</option><option value="all">All basis inputs + uniform superposition (up to 4 wires)</option></select></label><button id="test-run">Run regression</button></div>'+
       '<p id="ref-status"></p><output id="test-output" aria-live="polite"></output><div class="se-actions"><button id="debug-step" hidden>Inspect first divergent step</button><button id="fixture" hidden>Download regression fixture (JSON)</button></div>'+
-      '<h3>Assert the current frame</h3><p>Read the mask left to right as q0, q1, q2. Use * for a wire you do not care about: 1** tests whether q0 is one; **1 tests q2. This uses the exact logical state at the current step. Exported v1 fixtures retain Qiskit bit order; the download converts the mask for you.</p><div class="se-actions"><label>Bit mask <input id="assert-bits" maxlength="10"></label><label>Expected P <input id="assert-p" type="number" min="0" max="1" step="any" value="0.5"></label><label>Tolerance <input id="assert-tol" type="number" min="0" max="1" step="any" value="0.001"></label><button id="assert-run">Check assertion</button><button id="assert-fixture" hidden>Download assertion fixture</button></div><output id="assert-output" aria-live="polite"></output>';
+      '<h3>Assert the current frame</h3><p id="mask-help"></p><div class="se-actions"><label>Bit mask <input id="assert-bits" maxlength="10"></label><label>Expected P <input id="assert-p" type="number" min="0" max="1" step="any" value="0.5"></label><label>Tolerance <input id="assert-tol" type="number" min="0" max="1" step="any" value="0.001"></label><button id="assert-run">Check assertion</button><button id="assert-fixture" hidden>Download assertion fixture</button></div><output id="assert-output" aria-live="polite"></output>';
     function clearAssertion(){lastAssertion=null;by("assert-fixture").hidden=true;by("assert-output").textContent=""}
     function invalidate(){
       result=null;clearAssertion();by("test-output").textContent="";
       by("debug-step").hidden=by("fixture").hidden=true;
-      by("ref-status").textContent=ref?"Baseline: "+plural(ref.n,"wire")+", "+plural(ref.ops.length,"gate")+".":"No baseline yet.";
+      by("ref-status").textContent=ref?"Reference: "+plural(ref.n,"wire")+", "+plural(ref.ops.length,"gate")+".":"No reference yet.";
+      const {n}=snapshot(), wild="*".repeat(n-1);
+      const wires=Array.from({length:n},(_,i)=>"q"+i).join(", ");
+      by("mask-help").textContent="Read the mask from left to right: "+wires+". Use * to ignore a wire. "+
+        "For example, 1"+wild+" checks for 1 on q0"+(n>1?"; "+wild+"1 checks for 1 on q"+(n-1):"")+
+        ". The check uses the exact state at this step. The downloaded test reverses the mask to match Qiskit bit order.";
     }
     by("capture-ref").onclick=()=>{ref=clone(snapshot());invalidate()};
     by("probes").onchange=invalidate;
@@ -120,7 +125,7 @@ const Classroom = (() => {
           "\n"+(r.statePass?"PASS":"FAIL")+" · Logical state: min fidelity "+escText(r.minFidelity)+
           "\n"+plural(r.probes,"test input")+", tolerance "+tol+". "+(first===null?"No divergent zero-input checkpoint.":"First differing zero-input prefix: "+first+"."+
             (r.statePass?" The final states still agree: the two circuits differ only part of the way through.":""))+
-          " The debugger aligns gate indices and holds a finished circuit at its final state. Different decompositions can diverge mid-circuit yet agree at the output.";
+          " We compare the states after the same number of gates. If one circuit ends first, we use its final state for the remaining steps. Different steps can still lead to the same result.";
         by("debug-step").hidden=first===null;by("fixture").hidden=false;
       }catch(e){invalidate();by("test-output").textContent=e.message}
     };

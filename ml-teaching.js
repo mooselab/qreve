@@ -89,6 +89,8 @@ const MLTeaching = (() => {
     readout.append(el("h3","","What the outcomes mean"),el("p","",page.outcome),equation(page.estimate,page.estimateLabel),el("p","ml-shot-note","Here the counts of zeros and ones come from the selected number of fresh shots of the whole circuit. Exact probabilities are the simulator's reference; sampled frequencies fluctuate. More shots do not train or improve the model."));
     const next=el("p","ml-next",page.next),limit=el("p","ml-limit","Scope: a one-qubit teaching model, easy to calculate classically. No quantum advantage is claimed. Keep using the circuit workspace below to edit gates, step through states and run shots.");
     root.append(header,nav,context);
+    const words=host.querySelector?.(".lf-terms");
+    if(words)root.append(words);
     if(key==="angle-feature"){
       const scaling=el("section","ml-worked ml-scaling");scaling.setAttribute("aria-label","Classical feature scaling and quantum angle encoding");
       scaling.append(el("h3","","First normalize, then encode"),el("p","","Classical data preparation can bring variables such as mass and length onto a common scale. Min-max normalization scales each feature separately using its own training-data bounds or fixed domain bounds."));

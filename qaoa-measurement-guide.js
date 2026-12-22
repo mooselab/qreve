@@ -9,6 +9,7 @@ const QaoaMeasurementGuide = (() => {
   const number = value => Number.isFinite(value) ? exact(Math.abs(value) < 1e-12 ? 0 : Number(value.toPrecision(6))) : String.raw`\text{unavailable}`;
   const displayBits = bits => [...bits].reverse().join("");
   const sum = values => values.reduce((a, b) => a + b, 0);
+  const countText = (n, word) => n + " " + word + (n === 1 ? "" : "s");
   const add = terms => terms.join(" + ") || "0";
   const product = (a, b) => exact(a) + String.raw`\cdot ` + b;
   const conflicts = instance => instance.sets.flatMap((set, i) => instance.sets.slice(i + 1)
@@ -46,13 +47,15 @@ const QaoaMeasurementGuide = (() => {
       const terms = instance.edges.map(({u, v, weight}) => [weight, Number(x[u] !== x[v])]);
       expression = add(terms.map(([w, crossing]) => product(w, crossing)));
       score = sum(terms.map(([w, crossing]) => w * crossing));
-      detail = terms.filter(([, crossing]) => crossing).length + " crossing edges; count their weights, not their probability.";
+      const crossings = terms.filter(([, crossing]) => crossing).length;
+      detail = countText(crossings, "crossing edge") + (crossings === 1 ?
+        "; count its weight, not its probability." : "; count their weights, not their probability.");
     } else if (instance.family === "vertex-cover") {
       const costs = instance.costs || Array(instance.n).fill(1);
       const uncovered = instance.edges.filter(({u, v}) => !x[u] && !x[v]).length;
       expression = add(costs.map((cost, q) => product(cost, x[q]))) + " + " + product(instance.penalty, uncovered);
       score = sum(costs.map((cost, q) => cost * x[q])) + instance.penalty * uncovered;
-      detail = sum(x) + " selected monitors; " + uncovered + " uncovered edges.";
+      detail = countText(sum(x), "selected monitor") + "; " + countText(uncovered, "uncovered edge") + ".";
     } else if (instance.family === "partition") {
       const left = sum(instance.weights.filter((_, q) => x[q] === 0));
       const right = sum(instance.weights.filter((_, q) => x[q] === 1));
@@ -63,7 +66,7 @@ const QaoaMeasurementGuide = (() => {
       const count = conflicts(instance).filter(([i, j]) => x[i] && x[j]).length;
       expression = add(instance.weights.map((weight, q) => product(weight, x[q]))) + " - " + product(instance.penalty, count);
       score = sum(instance.weights.map((weight, q) => weight * x[q])) - instance.penalty * count;
-      detail = sum(x) + " accepted bookings; " + count + " accepted conflicting pairs.";
+      detail = countText(sum(x), "accepted booking") + "; " + countText(count, "accepted conflicting pair") + ".";
     } else throw new RangeError("Unknown QAOA problem family.");
     return {x, displayBits: displayBits(bits), expression, score, detail};
   }
@@ -176,8 +179,9 @@ const QaoaMeasurementGuide = (() => {
         key: "qaoa-measurement", title: "Complete QAOA circuit: initialization, every layer, and Z readout",
         kicker: "Quantum preparation + classical readout", readout: Array.from({length: program.n}, (_, q) => q)});
       const layers = new Set(program.annotations.filter(a => a.block === "Mixer").map(a => a.layer)).size;
-      circuitInfo.textContent = program.n + " initialization Hadamards; " + layers + " cost/mixer layers; " + program.ops.length +
-        " actual gates; final quantum measurements in Z on all " + program.n + " wires. Select a gate to inspect its actual annotation.";
+      circuitInfo.textContent = countText(program.n, "initialization Hadamard") + "; " + countText(layers, "cost/mixer layer") + "; " +
+        countText(program.ops.length, "actual gate") + "; final quantum measurements in Z on " +
+        (program.n === 1 ? "one wire" : "all " + program.n + " wires") + ". Select a gate to inspect its actual annotation.";
       const key = row.distribution.map(outcome => outcome.bits).join(",");
       if (key !== distributionKey) {
         const selected = picker.value || "likely", likely = el("option", "Most likely at this iteration"); likely.value = "likely";

@@ -160,6 +160,18 @@
     }));
     return {ops:result, index};
   }
+  function columnNumbers(group) {
+    const labels = [];
+    for (let i = 0; i < group.length; i++) {
+      const start = group[i];
+      while (group[i + 1] === group[i] + 1) i++;
+      const end = group[i];
+      if (end - start >= 2) labels.push((start + 1) + "–" + (end + 1));
+      else if (end !== start) labels.push(start + 1, end + 1);
+      else labels.push(start + 1);
+    }
+    return labels.join(", ");
+  }
   function stage(op, i, edit) {
     const target = op.q[op.q.length - 1], controls = op.q.slice(0, -1);
     const swap = op.g === "swap", even = symmetric(op.g), dots = op.g === "cz";
@@ -234,7 +246,7 @@
     function describe() {
       const msg = !model.edit ? "Select a numbered gate to inspect. Shared columns contain independent gates; the timeline applies one numbered gate at a time."
         : armed === null ? (model.onReplace?"Drop a palette gate on an occupied gate to replace it in place with the same number of wires. Or select a palette gate, then click a gate or press Enter. ":"")+"Drop on an empty wire in a column to run gates in parallel. Drop between columns to add a new column. Drag placed gates to move; arrow keys and Enter also work."
-        : "Stage " + (armed + 1) + " selected. Drag to move it, or select a wire position with the keyboard. Escape cancels.";
+        : "Gate " + (armed + 1) + " selected. Drag to move it, or select a wire position with the keyboard. Escape cancels.";
       const tip=model.edit&&model.rewire&&model.ops.some(op=>op.q.length===2)
         ?" Drag either end to rewire, the link to move both wires, or one end onto the other to reverse.":"";
       if (hint.textContent !== (feedback || msg+tip)) hint.textContent = feedback || msg+tip;
@@ -314,7 +326,7 @@
       groups.forEach((group, c) => {
         gap(group[0]);
         const col = node("div", "ke-column"); col.dataset.column = c;
-        col.append(node("span", "ke-number", group.map(i => i + 1).join(", ")));
+        col.append(node("span", "ke-number", columnNumbers(group)));
         col.setAttribute("role", "group");
         col.setAttribute("aria-label", "Column " + (c + 1) + ": gate" + (group.length > 1 ? "s " : " ") + group.map(i => i + 1).join(", "));
         const band = model.bands?.find(b => group[0] >= b.from && group[0] < b.to);
@@ -334,6 +346,7 @@
           }
           if (group.length > 1) {
             const label = atRow(node("span", "ke-gate-index", "G" + (i + 1)), op.q.at(-1) - lo);
+            if (i + 1 >= 10) label.classList.add("ke-long-index");
             label.setAttribute("aria-hidden", "true"); el.append(label);
           }
           col.append(el);

@@ -17,6 +17,11 @@ const LessonFrame = (() => {
       "The identity oracle needs no gates; compare “All possible queries” with “Read the hidden string”, then run shots.");
   const simonAction = period =>
     `The built period is ${period}. At the final readout, press “Inspect one recorded shot” repeatedly (it draws from the shots at this step); take more shots if several candidates remain.`;
+  function simonNext(period) {
+    const example = "11".padStart(period.length,"0");
+    const next = period === example ? "1".padEnd(period.length,"0") : example;
+    return `Change the Hidden XOR period to ${next}, press Build circuit, and predict the outcome distribution.`;
+  }
   function deutschJozsaFrame(width) {
     const zero = "0".repeat(width);
     return F(
@@ -33,6 +38,10 @@ const LessonFrame = (() => {
   const count = (n,unit) => n+" "+unit+(Number(n) === 1 ? "" : "s");
   const spin = state => "|"+(state === "-" ? "−" : state)+"⟩";
   const builtActions = {
+    "controlled-not": ({bits,control}) =>
+      `The built example starts in ${bits} with ${control} as control. Predict the register after one CNOT and after two.`,
+    interference: ({phase}) =>
+      `The built example delays one path by ${phase}°. Predict the final bit, step H → RZ → H, then run shots.`,
     "phase-kickback": ({control,target,gate,finish}) =>
       `The built example has control ${spin(control)} and target ${spin(target)}, with the final H ${finish.toLowerCase()}. Step through ${gate} and compare the arrows for q0 and q1.`,
     "quantum-walk": ({steps,start,coin}) =>
@@ -73,18 +82,18 @@ const LessonFrame = (() => {
       "1–10 ideal qubits. The criterion applies to pure joint states, not arbitrary mixed states. Keeping a result changes conditional predictions, not a distant observer's unconditioned statistics."),
     interference: F(
       "Interference turns a phase, invisible in a histogram, into a bit you can read. Deutsch, Bernstein–Vazirani, Grover and phase estimation all end with this move.",
-      "The built example delays one path by 180°. Predict the final bit, step H → RZ → H, then run shots.",
+      builtActions.interference({phase:"180"}),
       "P(1) before and after the last H, and the relative-phase column of the joint state at step 2.",
       "The phase gate leaves P(0) and P(1) unchanged. Only after recombining does P(1) = sin²(phase/2) appear.",
       "One ideal qubit. A shot reads only 0 or 1, so shots taken at any step before the last H show no trace of the phase.",
       "Rebuild with 90° and predict P(1) before you run."),
     "controlled-not": F(
       "CNOT is the basic two-qubit gate: XOR on basis states, and the usual way to entangle two qubits.",
-      "The built example starts in 01 with q0 as control. Predict the register after one CNOT and after two.",
+      builtActions["controlled-not"]({bits:"10",control:"q0"}),
       "The whole register, left to right q0 q1, at each checkpoint, not one wire.",
       "The target flips only when the control is 1, and a second CNOT restores the input: the gate is reversible.",
       "Basis-state inputs show only classical logic. A control in superposition entangles the pair, unless the target is |+⟩ or |−⟩ (see Entanglement).",
-      "Switch the control wire to q1 and predict the new output for the same input."),
+      "Switch Control wire to the other wire and predict the new output for the same input."),
     "local-purity": F(
       "A qubit can lose its coherence without any noise source: correlating it with a partner is enough. This is how decoherence works.",
       "Prepare any supported circuit, then measure a selected wire with the outcome kept or discarded.",
@@ -130,9 +139,9 @@ const LessonFrame = (() => {
     grover: F(
       "Search with a quadratic speed-up, and the standard example of amplitude amplification.",
       groverAction("11"),
-      "Track the probability of measuring a marked string in the metric line. With two or three address bits, also watch the amplitude bars and their mean in the joint state.",
+      "Track the probability of measuring a marked string in the metric line. With two or three input bits, also watch the amplitude bars and their mean in the joint state.",
       "Phase inversion changes signs, not probabilities. The first inversion about the mean makes marked strings more likely: for example, one marked item among four is found with certainty after one round.",
-      "Ideal gates and 2 to 6 address bits. Even if every recorded shot hits a target, that sample alone cannot prove the next shot must hit.",
+      "Ideal gates and 2 to 6 input bits. Even if every recorded shot hits a target, that sample alone cannot prove the next shot must hit.",
       "Search for 010 among eight items. Compare Auto with 3 and 6 rounds, then try two targets: 010,101."),
     simon: F(
       "The first exponential saving in oracle calls over every classical randomized method, and the template for Shor: quantum sampling followed by classical linear algebra.",
@@ -140,7 +149,7 @@ const LessonFrame = (() => {
       "The measured strings y and the list of candidate periods under “Inspect one recorded shot”.",
       "Each shot gives an equation y·s = 0 (mod 2) about the period, not the period. Independent equations pin it down.",
       "Needs several shots and classical post-processing. Width up to 5 bits; the two-to-one promise is assumed.",
-      "Build a two-bit period (for example 11) and predict the outcome distribution."),
+      simonNext("101")),
     "quantum-walk": F(
       "Quantum walks power several search algorithms. They show paths interfering instead of averaging.",
       builtActions["quantum-walk"]({steps:4,start:0,coin:"0"}),
@@ -251,7 +260,7 @@ const LessonFrame = (() => {
       "Apply X to q0+q1 with no Z and predict the syndrome."),
     mutation: F(
       "Mutation testing evaluates your tests: deliberately edit a circuit, then ask whether the same tests detect the edit.",
-      "Keep the original circuit, generate one changed copy, choose inputs and a final-output comparison rule, then run the tests. Try a same-arity replacement or change a rotation angle.",
+      "Keep the original circuit, generate one changed copy, choose inputs and a final-output comparison rule, then run the tests. Try a replacement gate with the same number of wires, or change a rotation angle.",
       "The changed gates, the selected test rule, each input's result, and the final killed / survived verdict.",
       "Killed means a test noticed this change. Survived means these tests did not; it is not proof that the change is equivalent.",
       "One mutant at a time, using exact simulation. Assertions and QMon can support detection; debugging investigates deviations. They are not limited to mutation experiments."),
@@ -327,8 +336,8 @@ const LessonFrame = (() => {
       "Exact enumeration of a small classical objective. No quantum optimizer or shot sampling runs on this page; VQE and QAOA show the next steps."),
     "train-vqe": F(
       "An ansatz is a chosen circuit structure with adjustable angles: it defines the family of trial states VQE can search. Choosing that structure is different from optimizing its angles.",
-      "Start with the ansatz example and move its angle slider, then press Next iteration in the experiment below. Try the entangled spin pair with Layered, L = 2, then L = 3; changing structure restarts training.",
-      "Problem → objective function → circuit at the top, the angle count under the selects, and the energy against the exact ground energy.",
+      "Move the angle slider in the ansatz example, then press Next iteration in the experiment below. Choose Entangled spin pair, then Repeated layers: 2 total, then Repeated layers: 3 total. Changing structure restarts training.",
+      "Problem → objective function → circuit just above Next iteration, the angle count under the selects, and the energy against the exact ground energy.",
       "The Hamiltonian sets the energy to minimize and its measurements; the trial circuit sets which states can be reached. Updates change only angles, and the energy approaches the ground energy from above.",
       "Exact noiseless expectation values with finite differences and backtracking, not noisy hardware. More angles do not guarantee a lower energy; too few cannot reach it, and the optimizer can stop in a local minimum."),
     "train-qaoa": F(
@@ -357,7 +366,7 @@ const LessonFrame = (() => {
       "The final heavy-route score, the probability of bit 1, against the one-half threshold. One bit alone is not the model's decision.",
       "Encoding and weight rotations add. A shared weight changes predictions for all parcels; a known label lets us check a prediction.",
       "One forward pass, no training set or fitting. A score of exactly 1/2 counts as class 1 (heavy). The next page trains shared weights; no quantum advantage is claimed.",
-      "Choose Shift toward heavy and predict the route for 2.5 kg. Does that prediction match its known light label?"),
+      "For 2.5 kg, set Shared model weight (radians) to 1.5708 (about π/2). Click Build circuit, then Go to final readout. Does the predicted route match the known light label?"),
     "train-classifier": F(
       "Now use known parcel labels to fit shared circuit weights: measure mass, encode it, predict, compare with the label, then update.",
       "Advance one iteration and inspect the weight update. Compare the labelled training parcels with the separate held-out parcels.",
@@ -418,9 +427,15 @@ const LessonFrame = (() => {
     "phase kickback":"A controlled gate that leaves its target unchanged and changes the phase of its control instead.",
     "eigenstate":"A state that a gate only multiplies by a number, called its eigenvalue.",
     "eigenvalue":"The number by which a gate or a measurable quantity multiplies one of its eigenstates. Measuring the quantity always gives one of its eigenvalues.",
+    "singular value":"A nonnegative number that tells how much a matrix stretches or shrinks a vector along one of its special input directions.",
+    "conjugate transpose":"Swap the rows and columns of a matrix and reverse the sign of the imaginary part of every entry.",
+    "orthonormal":"Vectors of length 1 that are perpendicular to one another: the overlap of any two different vectors is 0.",
+    "GHZ state":"An entangled superposition of all zeros and all ones with equal amplitudes, for example three qubits that give either 000 or 111 when measured in Z.",
     "readout register":"The wires that are measured to give the answer. Work wires are not part of it.",
     "ancilla":"An extra helper qubit, also called a work wire or auxiliary qubit. It holds an intermediate result and must end in |0⟩ before reuse.",
     "uncompute":"Run the gates that wrote to a work wire again in reverse order, so that the wire returns to |0⟩ once its result has been used.",
+    "XOR":"Exclusive OR, written ⊕: add two bits without carrying, so 0 ⊕ 0 = 1 ⊕ 1 = 0 and 0 ⊕ 1 = 1 ⊕ 0 = 1. For bit strings, apply it position by position: 110 ⊕ 011 = 101.",
+    "dot product (mod 2)":"For bit strings y and s, count the positions where both have a 1. The parity is 0 if this count is even and 1 if it is odd. Example: 110 · 011 = 1.",
     "period":"The spacing after which a function repeats its values. In Simon's problem it is the bit string s with f(x) = f(x ⊕ s).",
     "modulo":"Keeping only the remainder after a division: 17 mod 15 = 2. In arithmetic modulo 2, 1 + 1 = 0.",
     "order":"In Shor's algorithm, the smallest positive integer \\(r\\) with \\(a^r \\bmod N = 1\\) for the chosen base \\(a\\). An even order often reveals a factor of \\(N\\).",
@@ -431,6 +446,10 @@ const LessonFrame = (() => {
     "noise channel":"A model of an unwanted change to a qubit, such as losing its phase or its energy.",
     "Markovian":"Memoryless: the noise after each gate depends only on the state at that moment, not on what happened earlier.",
     "T1 and T2":"T1 is the typical time for a qubit to lose energy (1 decays to 0). T2 is the typical time for it to lose its phase.",
+    "depolarization":"With probability p, replace the qubit by a completely random state that gives both outcomes equally often in any basis.",
+    "phase damping":"Noise that weakens interference by reducing the off-diagonal entries of the density matrix without changing the Z probabilities.",
+    "random phase flip":"With probability p, apply a Z gate: this reverses the sign of the amplitude of 1 without changing the Z probabilities.",
+    "classical readout flip":"The detector records the wrong bit, 0 as 1 or 1 as 0, with probability p; the state before measurement is unchanged.",
     "decoherence":"The loss of a qubit's phase information to its surroundings.",
     "error mitigation":"Combining many noisy runs to estimate the noiseless result. It does not repair individual shots.",
     "shot noise":"The random scatter of counts and frequencies that comes from using a finite number of shots. More shots shrink it.",
@@ -445,6 +464,10 @@ const LessonFrame = (() => {
     "postcondition":"A condition that must hold when a subroutine ends, such as “the work wire is back to 0”.",
     "tolerance":"The largest difference a check accepts as sampling noise or rounding. A larger gap makes the check fail.",
     "false alarm":"A check that fails although the program is correct, for example because an unlucky sample fell outside the tolerance.",
+    "p-value":"If the reference is right, the chance of a count at least as unusual as the one observed. A small value is evidence against the reference prediction.",
+    "binomial test":"Compares the number of ones in independent shots with the counts expected from a fixed reference probability. A two-sided test checks for too many or too few ones.",
+    "significance level":"The chosen upper limit on the chance of a false alarm in one test. At 0.05, a matching candidate is flagged by chance in at most 5% of runs.",
+    "Bloch vector":"The X, Y and Z coordinates of a qubit's arrow in the Bloch sphere. Length 1 means a pure state; shorter arrows describe mixed states.",
     "test oracle":"The rule that decides whether a test passed, for example equal histograms or equal states.",
     "mutation":"A small deliberate change to a program, made to see whether the tests notice it.",
     "equivalent transformation":"A rewrite of a circuit that must not change what it computes.",
@@ -474,13 +497,13 @@ const LessonFrame = (() => {
     interference:["interference","relative phase","superposition"],
     "controlled-not":["gate","computational basis","entanglement","product state"],
     "local-purity":["decoherence","reduced state","purity","mixed state","purification","density matrix"],
-    "bell-fidelity":["fidelity","relative phase","density matrix"],
+    "bell-fidelity":["fidelity","relative phase","density matrix","noise channel","T1 and T2","depolarization","phase damping","random phase flip","classical readout flip"],
     "phase-kickback":["phase kickback","eigenstate","eigenvalue","relative phase","global phase"],
     deutsch:["oracle","phase kickback","interference","readout register"],
     "deutsch-jozsa":["oracle","interference","readout register","ancilla"],
-    bv:["oracle","phase kickback","readout register"],
+    bv:["oracle","XOR","dot product (mod 2)","phase kickback","readout register"],
     grover:["oracle","amplitude","relative phase","readout register","ancilla"],
-    simon:["oracle","period","readout register","shot","modulo"],
+    simon:["oracle","XOR","dot product (mod 2)","period","readout register","shot","modulo"],
     "quantum-walk":["interference","superposition","readout register"],
     trotter:["Hamiltonian","eigenvalue","gate","expectation value","fidelity"],
     qft:["relative phase","amplitude","computational basis"],
@@ -492,19 +515,19 @@ const LessonFrame = (() => {
     pec:["error mitigation","noise channel","shot","bias","shot noise","TVD","QPD","overhead Γ","Pauli operators","L2 projection"],
     "bit-syndrome":["parity check","syndrome","logical qubit","ancilla"],
     "repetition-recovery":["logical qubit","parity check","syndrome","Toffoli gate"],
-    "majority-voting":["logical qubit","syndrome","Toffoli gate"],
+    "majority-voting":["logical qubit","parity check","syndrome","Toffoli gate"],
     "bit-repetition":["logical qubit","parity check","syndrome","ancilla","Toffoli gate"],
     "shor-code":["logical qubit","relative phase","parity check","syndrome","Toffoli gate","Pauli operators"],
-    "phase-repetition":["relative phase","syndrome","logical qubit","ancilla"],
+    "phase-repetition":["relative phase","parity check","syndrome","logical qubit","ancilla"],
     "four-qubit-detection":["syndrome","parity check","logical qubit","Pauli operators","ancilla"],
     mutation:["mutation","test oracle","equivalent transformation","TVD"],
     assertions:["assertion","measurement","shot","fidelity","projector","ancilla","tolerance","false alarm","Bell pair","mixed state"],
-    debugging:["fidelity","TVD","computational basis"],
-    qmon:["Schmidt amplitude","purity","fidelity","computational basis"],
-    "entanglement-check":["Schmidt amplitude","purity","entanglement","statevector"],
+    debugging:["fidelity","TVD","computational basis","Bloch vector","global phase"],
+    qmon:["Schmidt amplitude","purity","fidelity","computational basis","p-value","binomial test","significance level","ancilla","Bloch vector"],
+    "entanglement-check":["Schmidt amplitude","purity","entanglement","statevector","eigenvalue","singular value","conjugate transpose","orthonormal","GHZ state"],
     qbridge:["noise channel","shot","TVD","test oracle","bias"],
     testing:["test oracle","mutation","equivalent transformation","superposition","tolerance"],
-    performance:["width and depth","fidelity","shot","statevector","T1 and T2"],
+    performance:["width and depth","fidelity","shot","statevector","T1 and T2","noise channel","depolarization","phase damping","random phase flip","classical readout flip"],
     "bell-mutation":["mutation","test oracle","global phase","Bell pair","tolerance"],
     "ancilla-cleanup":["assertion","readout register","entanglement","ancilla","uncompute","postcondition","expectation value"],
     "vqe-energy":["Hamiltonian","expectation value","ansatz","eigenvalue"],
@@ -516,14 +539,14 @@ const LessonFrame = (() => {
     "overlap-kernel":["kernel","encoding","fidelity"],
     "variational-classifier":["encoding","ansatz","objective"],
     "train-classifier":["objective","encoding","ansatz","Brier loss","held-out data","gradient","learning rate","finite differences","backtracking"],
-    "train-kernel":["kernel","encoding","objective","Gram matrix","held-out data","gradient","learning rate","finite differences","backtracking"],
+    "train-kernel":["kernel","encoding","objective","Gram matrix","held-out data","gradient","learning rate","backtracking"],
     builder:["gate","readout register","product state"]
   };
   // The circuit studio shows these words on circuit pages: the joint state and its amplitude bars,
   // the shots, the sphere card, the wire reading, the step note and the density matrix. Circuit pages
   // define them in a second group, below the page's own words (a page word is not repeated).
   const tools = ["ket","statevector","amplitude","relative phase","global phase","computational basis","shot",
-    "Bloch sphere","reduced state","purity","maximally mixed","entanglement","TVD","density matrix"];
+    "Bloch sphere","reduced state","purity","maximally mixed","entanglement","TVD","density matrix","test oracle","tolerance","fidelity","Schmidt amplitude"];
   const own = key => uses[key] || uses.builder;
   const terms = key => own(key).map(word => [word,glossary[word]]);
   const toolTerms = key => tools.filter(word => !own(key).includes(word)).map(word => [word,glossary[word]]);
@@ -539,7 +562,10 @@ const LessonFrame = (() => {
     }
     if (key === "deutsch") return {...frame, do:deutschAction(lesson.input.value)};
     if (key === "bv") return {...frame, do:bvAction(lesson.input.value)};
-    if (key === "simon") return {...frame, do:simonAction(lesson.design.fields.find(f => f.key === "period").value)};
+    if (key === "simon") {
+      const period = lesson.design.fields.find(f => f.key === "period").value;
+      return {...frame, do:simonAction(period), next:simonNext(period)};
+    }
     if (key === "deutsch-jozsa") return deutschJozsaFrame(lesson.readout.length);
     if (key !== "grover") return frame;
     // The built input can also come from a link, with spaces around the commas.

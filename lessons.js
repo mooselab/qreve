@@ -269,7 +269,8 @@ const Lessons = (() => {
   const mass = (key,label,value) => ({key,label:label+" (kg)",type:"number",value:String(value),min:0,max:10,step:"any",
     hint:"Measured parcel mass, from 0 to 10 kg. This chosen range maps to 0 through pi radians; out-of-range data are rejected, not clipped."});
   const massAngle = value => Math.PI * Number(value) / 10;
-  const encodedMass = value => "\\(\\theta("+show(Number(value))+")=\\pi\\frac{"+show(Number(value))+"}{10}\\approx "+show(massAngle(value))+"\\,\\mathrm{rad}\\)";
+  const texNumber = n => show(n).replace(/e([+-]?\d+)$/, "\\times10^{$1}");
+  const encodedMass = value => "\\(\\theta("+texNumber(Number(value))+")=\\pi\\frac{"+texNumber(Number(value))+"}{10}\\approx "+texNumber(massAngle(value))+"\\,\\mathrm{rad}\\)";
   const weightAngle = {key:"weight",label:"Shared model weight (radians)",type:"number",value:"0",min:-2*Math.PI,max:2*Math.PI,step:"any",
     hint:"An adjustable model parameter, not a mass. Enter radians; the same weight applies to every parcel."};
 
@@ -287,7 +288,7 @@ const Lessons = (() => {
     const signed=xb?Math.sin(theta):Math.cos(theta),one=(1-signed)/2;
     return {ops,at:ops.length,metric:metric(xb?"X feature at final readout: P(0) - P(1)":"Z feature: P(0) - P(1)",p=>p[0]-p[1]),
       question:"For "+feature+" kg, which detector bit is more likely with "+basis+" readout?",
-      answer:"For "+feature+" kg, "+encodedMass(feature)+". "+basis+" readout gives \\(P(1)\\approx "+show(one)+"\\) and signed feature \\(P(0)-P(1)="+(xb?"\\sin":"\\cos")+"\\theta\\approx "+show(signed)+"\\). For 2.5 kg versus 7.5 kg, Z separates the masses; X gives the same feature. Neither readout is a trained classifier.",
+      answer:"For "+feature+" kg, "+encodedMass(feature)+". "+basis+" readout gives \\(P(1)\\approx "+texNumber(one)+"\\) and signed feature \\(P(0)-P(1)="+(xb?"\\sin":"\\cos")+"\\theta\\approx "+texNumber(signed)+"\\). For 2.5 kg versus 7.5 kg, Z separates the masses; X gives the same feature. Neither readout is a trained classifier.",
       stages:[stage(0,"Start from a known state","Prepare bit-state 0 on each fresh shot. The input is a measured mass in kg; scaling it is a classical calculation."),
         stage(1,"Encode the mass",encodedMass(feature)+". RY uses that angle so the amplitudes depend on this parcel's mass."),
         ...(xb?[stage(2,"Choose what to read","H converts the encoded state's X information into Z-detector probabilities. It changes the readout axis, not the raw mass.")]:[])]};
@@ -306,7 +307,7 @@ const Lessons = (() => {
     const q=massAngle(query),r=massAngle(reference),overlap=Math.cos((q-r)/2)**2;
     return {ops:[ry(0,q),ry(0,-r)],at:2,metric:metric("Return probability P(0); final value is the kernel",p=>p[0]),
       question:"How similar are the encoded query of "+query+" kg and reference of "+reference+" kg?",
-      answer:"The masses encode to "+show(q)+" and "+show(r)+" radians: \\(k=P(0)=\\cos^2\\!\\frac{\\theta_q-\\theta_r}{2}\\approx\\cos^2\\!\\frac{"+show(q)+"-"+show(r)+"}{2}\\approx "+show(overlap)+"\\). This is the chance of detector bit 0, not the chance of a light parcel. The kernel is 1 for identical masses and 0 for opposite range endpoints.",
+      answer:"The masses encode to "+show(q)+" and "+show(r)+" radians: \\(k=P(0)=\\cos^2\\!\\frac{\\theta_q-\\theta_r}{2}\\approx\\cos^2\\!\\frac{"+texNumber(q)+"-"+texNumber(r)+"}{2}\\approx "+texNumber(overlap)+"\\). This is the chance of detector bit 0, not the chance of a light parcel. The kernel is 1 for identical masses and 0 for opposite range endpoints.",
       stages:[stage(0,"Start from a known state","Each shot begins in bit-state 0. Normalize both raw masses with the same chosen 10 kg scale."),
         stage(1,"Encode the query",encodedMass(query)+". RY prepares the query state for "+query+" kg."),
         stage(2,"Undo the reference encoder","RY turns by "+show(-r)+" radians. Undoing the reference, rather than the query, makes return-to-zero probability measure how well their states match.")]};
@@ -320,7 +321,7 @@ const Lessons = (() => {
     intro:"Make one routing prediction from a parcel mass and a chosen shared weight. This is inference: changing a weight by hand is not training.",
     task:"Keep the weight at zero and compare 2.5 kg with 7.5 kg. Then keep the mass fixed and change only the weight in radians.",
     read:"The final probability of bit 1 is the heavy-route score. A score at least one half predicts heavy (class 1); otherwise predict light (class 0). A single shot is not this decision.",
-    fixed:"Known toy labels: below 5 kg is light; at or above 5 kg is heavy. One forward pass, no loss or optimizer. Train a classifier is the next page.",
+    fixed:"Known toy labels: below 5 kg is light; at or above 5 kg is heavy. One forward pass, no loss or optimizer. 3. Train circuit weights is the next page.",
     fields:[mass("feature","Parcel mass",2.5),weightAngle]
   }, ({feature,weight}) => {
     const theta=massAngle(feature),w=Number(weight),total=theta+w,score=Math.sin(total/2)**2;
@@ -329,9 +330,9 @@ const Lessons = (() => {
     const known=Number(feature)>=5?1:0;
     return {ops:[ry(0,theta),ry(0,w)],at:2,metric:metric("Heavy-route score: P(1), not one shot",p=>p[1]),
       question:"With this fixed model weight, will the "+feature+" kg parcel be predicted light or heavy?",
-      answer:encodedMass(feature)+". The heavy-route score is \\(p_w=P(1)=\\sin^2\\!\\frac{\\theta+w}{2}\\approx\\sin^2\\!\\frac{"+show(theta)+"+("+show(w)+")}{2}\\approx "+show(score)+"\\). Predict "+(predicted?"heavy (class 1)":"light (class 0)")+"; the known toy label is "+(known?"heavy (class 1)":"light (class 0)")+". Exactly one half predicts heavy. No weight was fitted.",
+      answer:encodedMass(feature)+". The heavy-route score is \\(p_w=P(1)=\\sin^2\\!\\frac{\\theta+w}{2}\\approx\\sin^2\\!\\frac{"+texNumber(theta)+"+("+texNumber(w)+")}{2}\\approx "+texNumber(score)+"\\). Predict "+(predicted?"heavy (class 1)":"light (class 0)")+"; the known toy label is "+(known?"heavy (class 1)":"light (class 0)")+". Exactly one half predicts heavy. No weight was fitted.",
       stages:[stage(0,"Keep data and model separate","The mass is measured in kg. The shared weight is a model setting in radians; it is not part of the parcel data."),
-        stage(1,"Encode this parcel",encodedMass(feature)+". After this RY, \\(P(1)\\approx "+show(Math.sin(theta/2)**2)+"\\)."),
+        stage(1,"Encode this parcel",encodedMass(feature)+". After this RY, \\(P(1)\\approx "+texNumber(Math.sin(theta/2)**2)+"\\)."),
         stage(2,"Apply the model and read","A second RY applies the shared weight of "+show(w)+" radians. Repeated shots estimate the heavy-route score; compare it with one half to predict a route.")]};
   }, selectPresets("Chosen model weight","Use a 2.5 kg parcel. These are manual settings in radians, not learned weights.",
     [["Cancel this parcel's encoding",{weight:String(-Math.PI/4)}],["Zero weight",{}],["Shift toward heavy",{weight:String(Math.PI/2)}]]));

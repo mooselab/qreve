@@ -158,6 +158,12 @@ html:has(#course-panel:not([hidden]) .fd-gate-card) {scroll-behavior:auto;}
 .fd-symbolic-matrix,.fd-numeric-matrix {min-width:0;}
 .fd-gate-inspector .qm-equation {padding:.7rem .2rem; margin:0; background:#f6f8fc;}
 .fd-gate-inspector .qm-equation math {font-size:1.15rem;}
+.fd-complex-matrix {container-type:inline-size;}
+.fd-gate-inspector .fd-complex-matrix > .qm-tex {font-size:clamp(.79rem, 3.95cqi, 1.2rem);}
+.fd-scroll-hint::after {
+  content:"Scroll sideways to see the rest →"; display:block; position:sticky; left:0;
+  width:fit-content; margin-top:.45rem; color:var(--blue); font:600 .78rem/1.4 var(--sans);
+}
 @container (max-width:850px) {
   .fd-gate-layout {grid-template-columns:minmax(0,1fr);}
 }

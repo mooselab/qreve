@@ -73,6 +73,7 @@ html:has(#course-panel:not([hidden]) .cwb) {scroll-behavior:auto;}
   top:calc((var(--ke-row) + .5) * var(--ke-row-h));
 }
 .ke-gate-index { position:absolute; left:2px; transform:translateY(-50%); font-size:8px; pointer-events:none; }
+.ke-long-index { background:var(--ke-board); padding:0 1px; }
 .ke-layered .ke-column .ke-slot {
   position:absolute; left:50%; transform:translate(-50%,-50%);
   top:calc(var(--ke-head) + (var(--ke-row) + .5) * var(--ke-row-h));

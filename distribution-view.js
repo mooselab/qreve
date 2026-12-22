@@ -1,6 +1,6 @@
 "use strict";
 const DistributionView=(()=>{
-  const names={ideal:"Ideal shots",raw:"Noisy shots",zne:"ZNE",pec:"QPD / PEC"};
+  const names={ideal:"Ideal shots",raw:"Noisy shots",zne:"ZNE",pec:"PEC"};
   const colors={ideal:"#739bd2",raw:"#c34a61",zne:"#164d92",pec:"#6d263a"};
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   const number=v=>Number.isFinite(v)?Number(v.toPrecision(6)).toString():"—";
@@ -45,7 +45,7 @@ const DistributionView=(()=>{
     svg.append(s("text",{x:width/2,y:333,"text-anchor":"middle"},"Recorded bitstring · left to right: "+Array.from({length:r.n},(_,q)=>"q"+q).join(", ")));
     scroll.append(svg);figure.append(legend,scroll);return figure;
   }
-  function render(root,r,{includePec=false}={}){
+  function render(root,r,{includePec=false,baselineResults=null}={}){
     const page=el("section",null,"distribution-view"),methods=["ideal","raw","zne","pec"].filter(k=>r[k]?.supported!==false&&r[k]?.probabilities);
     const bits=i=>Ket.display.bits(i,r.n),basis=r.basis==="Z"?"0 means |0⟩; 1 means |1⟩.":r.basis==="X"?"0 means |+⟩; 1 means |−⟩.":"0 means |+i⟩; 1 means |−i⟩.";
     const mitigated=methods.filter(k=>k==="zne"||k==="pec");
@@ -60,7 +60,7 @@ const DistributionView=(()=>{
       el("h3","2 / How far is each result from ideal?"),el("p","Total variation distance (TVD) turns the differences between the bars into one number. Lower is closer: 0 means identical distributions; 1 means no overlap. Hellinger fidelity compares the same distributions on a similarity scale: 1 means identical, 0 means no overlap. It is not quantum state fidelity: measurement probabilities do not reveal every relative phase."));
     const scores=el("div",null,"dv-scores");
     for(const key of methods){const item=r[key],card=el("section",null,"dv-score");card.dataset.method=key;card.style.setProperty("--series",colors[key]);
-      card.append(el("h3",names[key]),el("strong",item.tvd.toFixed(4)),el("span","TVD from exact ideal"),el("span","Hellinger fidelity "+item.hellinger.toFixed(4),"dv-hellinger"),el("small",plural(item.shots,"shot")+(key==="zne"||key==="pec"?" · projected estimate":" · empirical frequency")));scores.append(card);}
+      card.append(el("h3",names[key]),el("strong",item.tvd.toFixed(4)),el("span","TVD from exact ideal"),el("span","Hellinger fidelity "+item.hellinger.toFixed(4),"dv-hellinger"),el("small",plural(item.shots,"shot")+(key==="zne"||key==="pec"?" · projected estimate":" · empirical frequency")));(key==="zne"&&baselineResults?baselineResults:scores).append(card);}
     page.append(scores,el("p","Every card compares with the exact ideal reference, not with the sampled ideal bars. Even ideal shots can have nonzero TVD, and a Hellinger fidelity below 1, because of sampling variation. Matching one measurement distribution does not prove the quantum states are equal."));
     const tvdDetails=el("details",null,"dv-detail");tvdDetails.append(el("summary","How TVD and Hellinger fidelity are calculated"),el("p","For each bitstring, subtract the ideal probability, take the absolute value, add the differences, then divide by two: TVD(p, ideal) = ½ Σₓ |p(x) − ideal(x)|. Example: [60%, 40%] compared with [50%, 50%] gives (0.1 + 0.1) / 2 = 0.1."),
       el("p","Hellinger fidelity multiplies instead of subtracting: for each bitstring take the square root of p(x) × ideal(x), add them, and square the sum: F(p, ideal) = (Σₓ √(p(x) ideal(x)))². The same example gives (√0.30 + √0.20)² ≈ 0.990."),
@@ -68,7 +68,7 @@ const DistributionView=(()=>{
     page.append(el("p",plural(r.shots,"shot")+" per available method; "+r.totalShots+" physical sampling shots in total."+(r.zne?.supported?" ZNE divides its budget between the requested scales.":"")+" Exact reference calculations do not consume shots.","dv-budget"));
     if(r.zne?.supported){
       const z=r.zne;
-      page.append(callout("How much does the fit amplify shot noise?","Shot noise is the random scatter from using a finite number of shots. ZNE adds the frequencies measured at each scale with the fit weights "+z.weights.map(signed).join(", ")+". Their sizes add up to Σ|w| = "+short(z.weightNorm)+": if every frequency were off by 0.01, a raw ZNE value could be off by up to "+short(0.01*z.weightNorm)+". Each scale also gets only part of the shots. Standard error, the typical scatter between repeated runs (from the exact model): up to "+short(Math.max(...z.se))+" for a raw ZNE value, and up to "+short(Math.max(...r.raw.se))+" for a noisy-shot frequency."));
+      (baselineResults||page).append(callout("How much does the fit amplify shot noise?","Shot noise is the random scatter from using a finite number of shots. ZNE adds the frequencies measured at each scale with the fit weights "+z.weights.map(signed).join(", ")+". Their sizes add up to Σ|w| = "+short(z.weightNorm)+": if every frequency were off by 0.01, a raw ZNE value could be off by up to "+short(0.01*z.weightNorm)+". Each scale also gets only part of the shots. Standard error, the typical scatter between repeated runs (from the exact model): up to "+short(Math.max(...z.se))+" for a raw ZNE value, and up to "+short(Math.max(...r.raw.se))+" for a noisy-shot frequency."));
     }
     if(mitigated.length){
       const verdicts=mitigated.map(k=>{
@@ -95,11 +95,11 @@ const DistributionView=(()=>{
         detail.append(el("p","Count is an integer number of recorded outcomes. Frequency = count / "+m.shots+". Exact model probability is a calculation, not a measurement."),
           table(["Bitstring","Exact ideal probability","Exact model probability","Count","Frequency (count / N)"],r.idealProbabilities.map((p,i)=>[bits(i),percent(p),percent(m.exact[i]),m.counts[i],percent(m.frequencies[i])]),names[key]+" · all outcomes","dv-outcomes"));
       }else if(key==="zne"){
-        detail.append(el("p","For each bitstring x: raw ZNE(x) = Σₛ weight(s) × frequencyₛ(x). There is no physical ZNE count. Inspect each measured scale below for the actual integer counts. Standard error = √(Σₛ weight(s)² × pₛ(x)(1 − pₛ(x)) / Nₛ), with pₛ(x) the exact model probability and Nₛ the shots at scale s."),
+        detail.append(el("p","For each bitstring x: raw ZNE(x) = Σₛ weight(s) × frequencyₛ(x). There is no physical ZNE count. Inspect each measured scale in the ZNE details for the actual integer counts. Standard error = √(Σₛ weight(s)² × pₛ(x)(1 − pₛ(x)) / Nₛ), with pₛ(x) the exact model probability and Nₛ the shots at scale s."),
           table(["Bitstring","Exact ideal probability","Raw ZNE value","Standard error","Projected probability"],r.idealProbabilities.map((p,i)=>[bits(i),percent(p),number(m.quasi[i]),number(m.se[i]),percent(m.probabilities[i])]),"ZNE · all outcomes","dv-outcomes"));
       }else{
         detail.append(el("p","For each bitstring x: raw PEC(x) = Γ × (positive-path count − negative-path count) / N. Physical path frequency counts both signs. It is not the mitigated probability."),
-          table(["Bitstring","Exact ideal probability","Positive paths","Negative paths","Physical path frequency","Raw PEC value","Projected probability"],r.idealProbabilities.map((p,i)=>[bits(i),percent(p),m.positiveCounts[i],m.negativeCounts[i],percent((m.positiveCounts[i]+m.negativeCounts[i])/m.shots),number(m.quasi[i]),percent(m.probabilities[i])]),"QPD / PEC · all outcomes","dv-outcomes"));
+          table(["Bitstring","Exact ideal probability","Positive paths","Negative paths","Physical path frequency","Raw PEC value","Projected probability"],r.idealProbabilities.map((p,i)=>[bits(i),percent(p),m.positiveCounts[i],m.negativeCounts[i],percent((m.positiveCounts[i]+m.negativeCounts[i])/m.shots),number(m.quasi[i]),percent(m.probabilities[i])]),"PEC · all outcomes","dv-outcomes"));
       }
     }
     select.onchange=selected;selected();
@@ -107,7 +107,7 @@ const DistributionView=(()=>{
       const detail=el("details",null,"dv-detail"),chosen=el("select"),host=el("div"),label=el("label","Inspect measured scale ");chosen.dataset.distributionScale="";
       detail.append(el("summary","Where the ZNE estimate came from"),el("p","A separate multinomial experiment is run at each noise scale. The fit is applied to each bitstring frequency, then evaluated at scale zero. No shots are taken at scale zero."),
         table(["Scale","Actual shots","Fit weight"],r.zne.points.map(p=>[p.scale,p.shots,number(p.weight)]),"Noise scaling measurements"));
-      r.zne.points.forEach((p,i)=>chosen.add(new Option("Scale "+p.scale,i)));label.append(chosen);detail.append(label,host);deeper.append(detail);
+      r.zne.points.forEach((p,i)=>chosen.add(new Option("Scale "+p.scale,i)));label.append(chosen);detail.append(label,host);(baselineResults||deeper).append(detail);
       const update=()=>{const p=r.zne.points[Number(chosen.value)];host.replaceChildren(table(["Bitstring","Exact model probability","Count","Frequency (count / N)"],p.exact.map((v,i)=>[bits(i),percent(v),p.counts[i],percent(p.frequencies[i])]),"Measured scale "+p.scale+" · "+plural(p.shots,"shot"),"dv-scale-outcomes"));};chosen.onchange=update;update();
     }
     if(includePec&&r.pec){

@@ -3,20 +3,18 @@ const NoiseStudio=(()=>{
   const state=NoiseWorkspace.create();
   const snapshots=new WeakMap();
   function evidence(root){
-    const page=root.querySelector('[data-noise-page="noise-compare"]');
+    const page=root.querySelector('[data-noise-page]');
     return snapshots.get(page)?.()??"";
   }
-  const names={dephase:"Phase damping",phase:"Random phase flip",depolar:"Depolarization",t1:"Energy relaxation (T1)",t2:"Relaxation + dephasing (T1 / T2)",readout:"Classical readout flips"};
+  const {names,strength}=NoiseEngine;
   const notes={
     dephase:["What disappears?","Relative phase leaks away: X and Y shrink and Z stays the same, so nothing is pulled toward |0⟩. A Z reading can miss it, unless a later gate such as H turns X into Z.","After every touched-wire gate: x and y are multiplied by 1 − d, where d is the strength. This is the same channel as Random phase flip with p = d/2."],
-    phase:["A random Z gate","With probability p, apply Z after a gate. A phase fault can hide from a Z detector; try reading X instead.","After every touched-wire gate: x and y are multiplied by 1 − 2p, so this is Phase damping with d = 2p. p stays below 0.5 so that 1 − 2p is positive: then any noise scale s can stretch it to (1 − 2p)^s."],
+    phase:["A random Z gate","With probability p, apply Z after a gate. A phase fault can hide from a Z detector; try reading X instead.","After every touched-wire gate: x and y are multiplied by 1 − 2p, so this is Phase damping with d = 2p. p stays below 0.5 so that 1 − 2p is positive."],
     depolar:["Less information in every direction","With probability p the channel replaces each touched qubit by a completely random (maximally mixed) state. X, Y and Z all shrink: the arrow moves toward the center of the sphere, not toward |0⟩.","Replacement probability p: ρ becomes (1 − p)ρ + pI/2 on each touched qubit, so x, y and z are multiplied by 1 − p."],
     t1:["The excited state loses energy","Each gate is followed by a waiting time. An excited qubit can relax toward |0⟩. Start with an X gate to make this visible.","At zero temperature the qubit only loses energy, never gains it: P(1) decays as exp(−time/T1). Relaxation alone gives T2 = 2T1."],
     t2:["Energy and phase decay on different clocks","T1, the relaxation time, controls how fast |1⟩ decays to |0⟩. T2, the dephasing time, controls how fast a superposition such as |+⟩ loses its phase. Both act during the configured wait after each touched-wire gate.","T2 already includes the phase lost through relaxation, so a physical memoryless (Markovian) channel requires T2 ≤ 2T1; the extra dephasing time Tφ obeys 1/Tφ = 1/T2 − 1/(2T1). Relaxation is at zero temperature: toward |0⟩ only."],
     readout:["The state is fine; the label is wrong","The detector flips each recorded bit with probability p. The state before measurement, its density matrix and its Bloch vector do not change.","Applied once at the final detector, after the chosen basis rotation; not after every gate. One symmetric flip rate is used here; real devices report separate rates for reading |0⟩ and |1⟩."]
   };
-  // The model parameter behind the "strength" field, named as in the model notes.
-  const strength={dephase:"Strength d (0 to 1)",depolar:"Replacement probability p (0 to 1)",phase:"Flip probability p (0 to < 0.5)",readout:"Flip probability p (0 to < 0.5)"};
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   // Rounding residues such as 2.2e-16 are shown as 0.
   const fmt=v=>Number.isFinite(v)?Number((Math.abs(v)<1e-12?0:v).toPrecision(5)).toString():"—";
@@ -72,7 +70,7 @@ const NoiseStudio=(()=>{
       control.value=value;inputs[name]=control;form.append(wrap);return control;
     }
     field("kind","Channel","select",cfg.noise.kind,Object.entries(names));
-    for(const [k,title] of [["p",strength.depolar],["time","Time after each gate (µs)"],["t1","T1 (µs)"],["t2","T2 (µs)"]])
+    for(const [k,title] of Object.entries(NoiseEngine.fields))
       field(k,title,"number",cfg.noise[k]);
     const explanation=el("div",null,"ns-channel-explanation");settings.append(form,explanation);page.append(settings);
     function explain(){
@@ -83,7 +81,9 @@ const NoiseStudio=(()=>{
         if(range)[input.min,input.max]=range;
       }
       if(ranges.p)inputs.p.parentNode.firstChild.textContent=strength[k];
-      const [a,b,c]=notes[k];explanation.replaceChildren(note(a,b),note("Exact model used here",c,"white"));
+      const [a,b,c]=notes[k];
+      const scaling=k==="phase"&&mitigation?" A noise scale s stretches that factor to (1 − 2p)^s.":"";
+      explanation.replaceChildren(note(a,b),note("Exact model used here",c+scaling,"white"));
     }
     explain();
     const preview=el("section",null,"ns-section"),qubit=el("select"),previewStatus=el("p"),previewResults=el("div");
@@ -111,19 +111,30 @@ const NoiseStudio=(()=>{
     }
     runField("shots","Shots per method",cfg.shots).min=1;inputs.shots.max=8192;inputs.shots.step=1;
     runField("basis","Readout basis (all wires)",cfg.basis,"select",[["Z","Z · computational"],["X","X · plus / minus"],["Y","Y · +i / −i"]]);
+    const fitLine=mitigation?el("p",null,"ns-fit"):null,weightsLesson=mitigation?el("div"):null;
+    const baseline=key==="pec"?el("details",null,"ns-zne"):null;
+    const baselineLesson=baseline?el("div"):null,baselineResults=baseline?el("div"):null;
+    const pecExample=baseline?el("div"):null;
     if(mitigation){
       runField("scales","Noise scales (comma separated)",cfg.scales.join(", "),"text");
       runField("degree","Extrapolation fit",cfg.degree,"select",[[1,"Linear"],[2,"Quadratic"]]);
-      execution.append(note("Any noise scale of at least 1 works here","Enter 2–6 distinct factors of at least 1, for example 1, 1.5, 2.5. Each factor multiplies the channel's noise rate; the gates stay the same. On hardware, noise is often raised by gate folding: each gate is followed by its inverse and the gate again, which keeps the result but roughly triples that gate's noise. Folding every gate once gives about 3 times the noise and folding it twice about 5 times; with the unfolded circuit, that makes the scales 1, 3, 5."));
-      if(key==="pec"){
-        const baseline=el("fieldset",null,"ns-baseline");baseline.append(el("legend","ZNE comparison only · not PEC parameters"),inputs.scales.parentElement,inputs.degree.parentElement);execForm.append(baseline);
-        execution.lastChild.querySelector("h3").textContent="The scale controls below belong only to the ZNE baseline";
-      }
+      const scaleNote=note("Any noise scale of at least 1 works here","Enter 2–6 distinct factors of at least 1, for example 1, 1.5, 2.5. Each factor multiplies the channel's noise rate; the gates stay the same. On hardware, noise is often raised by gate folding: each gate is followed by its inverse and the gate again, which keeps the result but roughly triples that gate's noise. Folding every gate once gives about 3 times the noise and folding it twice about 5 times; with the unfolded circuit, that makes the scales 1, 3, 5.");
+      if(baseline){
+        const pecLesson=el("div",null,"ml-lesson");
+        pecLesson.append(weightsLesson,execForm,pecExample);execution.append(pecLesson);
+        const fields=el("fieldset",null,"ns-baseline");
+        fields.append(el("legend","ZNE comparison only · not PEC parameters"),inputs.scales.parentElement,inputs.degree.parentElement);
+        baseline.append(el("summary","Optional: ZNE comparison settings and results"),
+          el("p","The same button runs a separate ZNE baseline. Its scales and fit do not change the PEC coefficients."),
+          fields,fitLine,scaleNote,baselineLesson,baselineResults);
+        execForm.append(baseline);
+        inputs.scales.oninvalid=()=>{baseline.open=true;};
+      }else execution.append(scaleNote);
     }
     const run=el("button",key==="pec"?"Run ideal, noisy, ZNE and PEC":key==="zne"?"Run ideal, noisy and ZNE":"Run ideal and noisy shots","primary");run.type="submit";execForm.append(run);
-    const fitLine=mitigation?el("p",null,"ns-fit"):null;
-    const weightsLesson=mitigation?el("div"):null;
-    execution.append(execForm,...(fitLine?[fitLine]:[]),...(weightsLesson?[weightsLesson]:[]),runStatus,results);page.append(execution);
+    if(!baseline)execution.append(execForm);
+    if(key==="zne")execution.append(fitLine,weightsLesson);
+    execution.append(runStatus,results);page.append(execution);
     const readScales=()=>inputs.scales.value.split(",").map(s=>s.trim()?Number(s.trim()):NaN);
     // Before a run: how strongly these fit weights can amplify shot noise.
     function fitWeights(){
@@ -137,7 +148,9 @@ const NoiseStudio=(()=>{
     }
     function explainWeights(report){
       if(!weightsLesson)return;
-      try{MitigationLesson.render(weightsLesson,key,{program:cfg.program,noise:readNoise(),scales:readScales(),degree:Number(inputs.degree.value)},report);}
+      baselineLesson?.replaceChildren();
+      pecExample?.replaceChildren();
+      try{MitigationLesson.render(weightsLesson,key,{program:cfg.program,noise:readNoise(),scales:readScales(),degree:Number(inputs.degree.value)},report,{baseline:baselineLesson,example:pecExample});}
       catch(e){weightsLesson.replaceChildren(el("p",e.message,"ml-caution"));}
     }
     const jumps=el("nav",null,"ns-jumps");jumps.setAttribute("aria-label","Noise experiment steps");
@@ -155,7 +168,7 @@ const NoiseStudio=(()=>{
     function wireOptions(){
       const q=Number(qubit.value)||cfg.wire;qubit.replaceChildren(...Array.from({length:cfg.program.n},(_,i)=>new Option("q"+i,i)));qubit.value=Math.min(q,cfg.program.n-1);
     }
-    function invalidate(){++runId;lastRun=null;run.disabled=dirty;results.replaceChildren();runStatus.textContent="Settings changed. Run again to collect new results.";if(compareBox){SimulatorPanel.close(compareBox);compareBox.remove();compareBox=null;}}
+    function invalidate(){++runId;lastRun=null;run.disabled=dirty;results.replaceChildren();baselineResults?.replaceChildren();runStatus.textContent="Settings changed. Run again to collect new results.";if(compareBox){SimulatorPanel.close(compareBox);compareBox.remove();compareBox=null;}}
     function commit(change){cfg=state.update(key,change);provenance();invalidate();explainWeights();}
     function readNoise(){
       const v={...cfg.noise,kind:inputs.kind.value};
@@ -211,8 +224,10 @@ const NoiseStudio=(()=>{
         for(const [name,v,ps] of [["Ideal",data.idealBloch[q],data.idealProbabilities],["Configured noise",data.bloch[q],data.stateProbabilities]]){
           const figure=el("figure"),host=el("div"),[x,y]=v;
           // Sum premeasurement populations directly: a rounded Z of 1 can hide a tiny P(1).
-          const rho="[ "+probability(marginal(ps,q,0))+" , "+fmt(x/2)+(y<0?" + ":" − ")+fmt(Math.abs(y/2))+"i ]\n"+
-            "[ "+fmt(x/2)+(y<0?" − ":" + ")+fmt(Math.abs(y/2))+"i , "+probability(marginal(ps,q,1))+" ]";
+          const real=fmt(x/2),imag=fmt(Math.abs(y/2));
+          const entry=positive=>imag==="0"?real:real+(positive?" + ":" − ")+imag+"i";
+          const rho="[ "+probability(marginal(ps,q,0))+" , "+entry(y<0)+" ]\n"+
+            "[ "+entry(y>0)+" , "+probability(marginal(ps,q,1))+" ]";
           figure.append(el("figcaption",name),host,el("p","(X, Y, Z) = ("+v.map(fmt).join(", ")+")","ns-mono"),
             el("pre","Local density matrix\n"+rho,"ns-mono"));pair.append(figure);BlochPlot.draw(host,{vector:v,label:name+" q"+q});
         }
@@ -240,7 +255,7 @@ const NoiseStudio=(()=>{
         previewResults.append(pair,reading,el("p","Register purity: "+fmt(data.purity)+" · fidelity to ideal state: "+probability(data.fidelity),"ns-result-line"));
         if(noise.kind==="readout")previewResults.append(note("Readout is not state evolution","The two Bloch views coincide. Only the recorded bit frequencies below can differ.","red"));
         if(lineup)showLineup(program,noise,q,step,data);
-        if(primary)checkpoint={purity:data.purity,fidelity:data.fidelity};
+        checkpoint={purity:data.purity,fidelity:data.fidelity};
       }catch(e){previewStatus.textContent=e.message;}
     }
     workbench=CircuitWorkbench.mount(builder,{title:primary?"Shared circuit":"This lesson's circuit",program:cfg.program,maxQubits:5,maxOps:128,onChange:p=>{
@@ -251,10 +266,13 @@ const NoiseStudio=(()=>{
       try{const noise=readNoise();dirty=false;commit({noise});showState();run.disabled=false;}
       catch(e){dirty=true;run.disabled=true;showState();explainWeights();}
     };
-    execForm.oninput=()=>{invalidate();fitWeights();explainWeights();};fitWeights();explainWeights();
+    execForm.oninput=e=>{
+      if(baselineResults?.contains(e.target))return;
+      invalidate();fitWeights();explainWeights();
+    };fitWeights();explainWeights();
     execForm.onsubmit=async e=>{
       e.preventDefault();if(dirty)return;
-      const id=++runId;lastRun=null;results.replaceChildren();run.disabled=true;runStatus.textContent="Executing the configured circuit…";
+      const id=++runId;lastRun=null;results.replaceChildren();baselineResults?.replaceChildren();run.disabled=true;runStatus.textContent="Executing the configured circuit…";
       try{
         const shots=Number(inputs.shots.value),wire=Number(qubit.value),basis=inputs.basis.value;
         const scales=mitigation?readScales():cfg.scales,degree=mitigation?Number(inputs.degree.value):cfg.degree;
@@ -264,16 +282,15 @@ const NoiseStudio=(()=>{
         cfg=state.update(key,{noise,shots,wire,basis,scales,degree});provenance();
         await new Promise(r=>setTimeout(r,25));if(id!==runId||!root.contains(page))return;
         const report=NoiseEngine.runDistribution(cfg.program,noise,{shots,wire,basis,scales,degree,zne:mitigation,pec:key==="pec"});
-        DistributionView.render(results,report,{includePec:key==="pec"});
-        if(primary)lastRun=report;
+        DistributionView.render(results,report,{includePec:key==="pec",baselineResults});
+        lastRun=report;
         explainWeights(report);
         runStatus.textContent="Completed. "+plural(shots,"shot")+" per available method; "+report.totalShots+" total. Full-register counts, frequencies and TVD are shown below.";
-      }catch(error){runStatus.textContent=error.message;}
+      }catch(error){if(baseline)baseline.open=true;runStatus.textContent=error.message;}
       finally{if(id===runId)run.disabled=false;}
     };
-    if(primary){
-      // Inspection follows the cursor; sampling always covers the complete circuit.
-      snapshots.set(page,()=>{
+    // Inspection follows the cursor; sampling always covers the complete circuit.
+    snapshots.set(page,()=>{
         const {n,ops}=cfg.program,kind=inputs.kind.value;
         const gates=ops.map((op,i)=>"G"+(i+1)+" "+op.g.toUpperCase()+(op.a==null?"":"("+op.a+" rad)")+" "+op.q.map(q=>"q"+q).join(","));
         const labels={p:kind==="dephase"?"d":"p",time:"time",t1:"T1",t2:"T2"};
@@ -283,21 +300,37 @@ const NoiseStudio=(()=>{
           "Circuit ("+plural(n,"qubit")+"): "+(gates.join("; ")||"no gates"),
           "Noise: "+names[kind]+"; "+settings.join(", "),
           "Checkpoint: after gate "+workbench.getStep()+" / "+ops.length+", inspecting q"+qubit.value+" before the detector.",
-          checkpoint?"Register purity: "+checkpoint.purity+"; fidelity to ideal state: "+checkpoint.fidelity:
+          checkpoint?"Register purity: "+fmt(checkpoint.purity)+"; fidelity to ideal state: "+probability(checkpoint.fidelity):
             "Invalid noise settings: "+previewStatus.textContent,
           "Full circuit: basis "+inputs.basis.value+"; shots per method: "+(inputs.shots.value||"(missing)")
         ];
+        if(!primary)lines.push(cfg.linked?"Following Compare executions":"Independent experiment");
+        if(mitigation){
+          lines.push("Noise scales: "+(inputs.scales.value||"(missing)")+"; Extrapolation fit: "+inputs.degree.selectedOptions[0].textContent);
+          try{NoiseEngine.validateScales(readScales(),Number(inputs.degree.value));}
+          catch(e){lines.push("Invalid ZNE settings: "+e.message);}
+        }
+        if(key==="pec"&&checkpoint){
+          const w=NoiseEngine.pecWeights(cfg.program,readNoise());
+          if(w.coefficients.length)lines.push("PEC: m = "+w.events+"; γ = "+fmt(w.localGamma)+"; Γ = "+fmt(w.gamma));
+          if(!w.coefficients.length||lastRun&&!lastRun.pec.supported)
+            lines.push("PEC unavailable: "+(lastRun?.pec.reason||w.reason)+(Number.isFinite(w.gamma)?" Γ = "+fmt(w.gamma):""));
+        }
         if(!inputs.shots.validity.valid)lines.push("Invalid shot budget: choose 1–8,192 whole shots.");
         if(!lastRun)lines.push("No completed run for these settings.");
         else{
-          const {ideal,raw}=lastRun;
-          lines.push("TVD vs exact ideal: ideal shots "+ideal.tvd+"; noisy shots "+raw.tvd,
-            "Hellinger fidelity vs exact ideal: ideal shots "+ideal.hellinger+"; noisy shots "+raw.hellinger,
+          const {ideal,raw,zne,pec}=lastRun;
+          const methods=[["ideal shots",ideal],["noisy shots",raw],["ZNE",zne],["PEC",pec]].filter(([,m])=>m.supported);
+          const metric=name=>methods.map(([title,m])=>title+" "+fmt(m[name])).join("; ");
+          if(pec.supported)lines.push("PEC paths: "+(pec.shots-pec.negativeSigns)+" positive; "+pec.negativeSigns+" negative");
+          lines.push("TVD vs exact ideal: "+metric("tvd"),
+            "Hellinger fidelity vs exact ideal: "+metric("hellinger"),
             "Outcome (q0 first): ideal count / noisy count",
             ...raw.counts.map((count,i)=>Ket.display.bits(i,n)+": "+ideal.counts[i]+" / "+count));
         }
         return lines.join("\n");
-      });
+    });
+    if(primary){
       const details=el("details",null,"ns-section"),open=el("button","Open optional backend comparison");
       details.append(el("summary","Optional: local Aer and IBM fake devices"),el("p","This comparison uses the current shared circuit. Aer and fake devices have separate noise settings; the custom channel above is not silently substituted for a backend calibration."),open);page.append(details);
       open.onclick=()=>{if(compareBox)SimulatorPanel.close(compareBox);else {compareBox=el("div");details.append(compareBox);}

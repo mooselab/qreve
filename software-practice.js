@@ -7,11 +7,19 @@ const SoftwarePractice = (() => {
   const faults={clean:0,phase:Math.PI,small:Math.PI/4,global:2*Math.PI};
   const faultNames={clean:"No change",phase:"Relative phase: RZ(pi)",small:"Small drift: RZ(pi/4)",global:"Global sign: RZ(2pi)"};
   const checkpoints=["Input","After H","After phase slot","After final H"];
-  const epsilon=1e-9;
+  const epsilon=1e-9,maxQubits=5,maxOps=64;
+  // Amplitudes accumulate gate roundoff. A cancelled branch has its square in probability.
+  const amplitudeNoise=maxOps*Number.EPSILON,inverseNoise=amplitudeNoise**2;
+  const branchProbability=p=>p<inverseNoise?0:p;
   const plural=(k,word)=>k+" "+word+(k===1?"":"s");
   const clamp=v=>Math.min(1,Math.max(0,v));
   const bounded=(v,min,max,label)=>{
-    if(!Number.isInteger(v)||v<min||v>max)throw new RangeError("Invalid "+label+".");
+    if(!Number.isInteger(v)||v<min||v>max){
+      const range=min===max?String(min):"a whole number from "+min+" to "+max;
+      if(label==="observed wire")throw new RangeError("Inspect wire must be "+range+" for a "+(max+1)+"-qubit circuit.");
+      if(label==="Check after gate")throw new RangeError(label+" must be "+range+", or blank for the final state.");
+      throw new RangeError("Invalid "+label+".");
+    }
     return v;
   };
   function initial(probe,q) {
@@ -56,9 +64,9 @@ const SoftwarePractice = (() => {
     for(let i=0;i<a.length;i+=2){
       residual+=(b[i]-(x*a[i]-y*a[i+1]))**2+(b[i+1]-(x*a[i+1]+y*a[i]))**2;
     }
-    const traceDistance=clamp(Math.sqrt(residual/bb));
+    const distance=clamp(Math.sqrt(residual/bb)),traceDistance=distance<=amplitudeNoise?0:distance;
     // Readout TVD is a lower bound; roundoff can put it just across the cutoff.
-    return {f:clamp(re*re+im*im),traceDistance,differs:traceDistance>epsilon||readoutGap>epsilon};
+    return {f:traceDistance===0?1:branchProbability(clamp(re*re+im*im)),traceDistance,differs:traceDistance>epsilon||readoutGap>epsilon};
   }
   function one(v,q=0,zeroCutoff=1e-14) {
     let p=0;
@@ -150,7 +158,6 @@ const SoftwarePractice = (() => {
     }))};
   }
 
-  const maxQubits=5,maxOps=64;
   const copyProgram=p=>({n:p.n,ops:p.ops.map(op=>({...op,q:[...op.q]}))});
   function validate(p){
     if(!p || !Array.isArray(p.ops))throw Error("A program needs a register and a gate list.");
@@ -168,22 +175,27 @@ const SoftwarePractice = (() => {
   }
   function snapshot(v,n,wire){
     const p=sim.probabilities(v), peak=p.indexOf(Math.max(...p));
-    return {one:one(v,wire),bloch:sim.bloch(v,wire),peak:sim.display.bits(peak,n),peakP:p[peak]};
+    const bloch=sim.bloch(v,wire).map(x=>Math.abs(x)<=amplitudeNoise?0:x);
+    return {one:one(v,wire),bloch,peak:sim.display.bits(peak,n),peakP:p[peak]};
   }
   // Gate parameters identify the instruction; rounding them can hide the edit being diagnosed.
   const prettyOp=op=>op.g.toUpperCase()+(op.a==null?"":"("+op.a+")")+" "+op.q.map(q=>"q"+q).join(", ");
   function basisProb(n,v,basis){
     if(basis!=="Z"&&basis!=="X")throw Error("Choose X or Z.");
     const change=basis==="X"?Array.from({length:n},(_,q)=>h(q)):[];
-    return sim.probabilities(change.length?sim.evolve(n,change,v):v);
+    return sim.probabilities(change.length?sim.evolve(n,change,v):v).map(branchProbability);
+  }
+  function probabilityGap(x,y){
+    const gap=Math.abs(x-y);
+    return gap<=amplitudeNoise*Math.max(x,y)?0:gap;
   }
   function distance(n,a,b,basis){
     const p=basisProb(n,a,basis),q=basisProb(n,b,basis);
-    return p.reduce((s,v,i)=>s+Math.abs(v-q[i]),0)/2;
+    return p.reduce((s,v,i)=>s+probabilityGap(v,q[i]),0)/2;
   }
   function boundaries(a,b,stop){
     const end=Math.max(a.ops.length,b.ops.length);
-    const t=stop==null?end:bounded(stop,0,end,"checkpoint");
+    const t=stop==null?end:bounded(stop,0,end,"Check after gate");
     return [Math.min(t,a.ops.length),Math.min(t,b.ops.length)];
   }
   function tracePrograms(a,b,{input="",basis="Z",wire=0}={}){
@@ -314,14 +326,14 @@ const SoftwarePractice = (() => {
     }
     const final=[0,1].map(k=>replay(k,gates.length)),full=joint||(method==="projection"&&property==="target");
     const dists=final.map(v=>sim.probabilities(v)),exactGap=joint?halfL1(dists[1],dists[0]):null;
-    // An inverse circuit can leave accumulated amplitude roundoff. A failure
-    // probability is a squared amplitude, not an amplitude or a TVD.
-    const inverseNoise=(maxOps*Number.EPSILON)**2;
-    function exact(v){
+    function exact(v,k){
       if(stat)return one(v,wire);
       if(method==="ancilla"||property==="wire")return one(v,flag?n:wire,inverseNoise);
       // Sum failure branches directly: small failures are lost in 1 - P(pass).
-      return clamp(sim.probabilities(v).slice(1).reduce((s,p)=>s+p,0));
+      const failure=branchProbability(clamp(dists[k].slice(1).reduce((s,p)=>s+p,0)));
+      // Use the same decoded distribution for sampling and post-read fidelity.
+      if(failure===0){dists[k].fill(0);dists[k][0]=1;}
+      return failure;
     }
     const rates=final.map(exact);
     const bins=final.map((v,k)=>{
@@ -391,7 +403,7 @@ const SoftwarePractice = (() => {
     }
     return {phases,ops,width:r.width,step(j){
       bounded(j,0,ops.length,"execution step");
-      const vector=sim.evolve(r.width,ops.slice(0,j)),p=sim.probabilities(vector);
+      const vector=sim.evolve(r.width,ops.slice(0,j)),p=sim.probabilities(vector).map(branchProbability);
       const words=Array.from({length:1<<r.n},(_,i)=>({word:sim.display.bits(i,r.n),p:0,flag:[0,0]}));
       p.forEach((prob,i)=>{const row=words[i&((1<<r.n)-1)];row.p+=prob;row.flag[(i>>r.n)&1]+=prob;});
       const support=p.map((prob,i)=>({prob,i})).filter(x=>x.prob>1e-12).sort((a,b)=>b.prob-a.prob);
@@ -555,13 +567,13 @@ const SoftwarePractice = (() => {
     mutation:{tag:"01 / Mutation testing",why:"Would your tests catch a wrong gate?",
       how:"Start with a trusted circuit. Make one deliberate edit to create a mutant, then run the same tests on it. The question is whether your tests detect that edit, not whether every edit necessarily creates a bug.",
       try:"The reference applies H; the mutant applies X. Run with input 0 and compare the final Z distributions: 50/50 versus always 1. Then try RZ(0) identity against Z to see a phase change that a Z-distribution test misses.",run:"Test this mutant"},
-    assertions:{tag:"03 / Assertions",why:"Three ways to check a quantum program",
+    assertions:{tag:"02 / Assertions",why:"Three ways to check a quantum program",
       how:"Work from top to bottom: choose a method and read how it works, look at the two programs, run the check, then read the result.",run:"Run the check"},
-    debugging:{tag:"04 / Debugging",why:"Find where the circuit deviates from the expected state",how:"Run the intended circuit and the circuit being checked on the same input. Compare their quantum states and measurement probabilities after each gate.",
+    debugging:{tag:"03 / Debugging",why:"Find where the circuit deviates from the expected state",how:"Run the intended circuit and the circuit being checked on the same input. Compare their quantum states and measurement probabilities after each gate.",
       try:"Trace the phase fault. Find the gate where fidelity drops, then the later gate where the Z histogram changes.",run:"Trace both circuits"},
     testing:{tag:"02 / Final-output testing",why:"Do the final measurement distributions match?",how:"Prepare the same input, run both complete circuits, then compare their final distributions in one selected measurement basis. The reference supplies the expected probabilities. This test does not inspect intermediate gates.",
       try:"Choose a gate in either workbench to inspect its effect and matrix. Change one gate, keep the input suite fixed, and compare the final distributions. Switch the readout basis in a separate run to check whether the conclusion depends on what was measured.",run:"Run the input suite"},
-    performance:{tag:"06 / Performance",why:"Do equivalent gates take the same time?",how:"Time two aligned versions on this browser, then check their output states. Equal gate counts do not guarantee equal measured time, and browser timing is not hardware timing.",
+    performance:{tag:"Performance",why:"Do equivalent gates take the same time?",how:"Time two aligned versions on this browser, then check their output states. Equal gate counts do not guarantee equal measured time, and browser timing is not hardware timing.",
       try:"The final reference gate is RZ(pi); the candidate uses Z. They differ only by a global phase. Measure both, then replace the candidate's Z with X and check the output again. No speedup is assumed.",run:"Measure both circuits"}
   };
   const checks={
@@ -1038,10 +1050,26 @@ const SoftwarePractice = (() => {
     "false-alarm":["False alarm","The check flagged a candidate that its readout cannot distinguish from the reference."],
     consistent:["Consistent","The states agree within tolerance and the check did not flag. Evidence for this input, not a proof."]
   };
+  const gapWithinRule=r=>r.outcome==="missed-sampling"&&r.method==="statistical"&&r.readoutGap<=r.radius;
+  function verdictTitle(r){
+    return gapWithinRule(r)?"Missed: gap within the shot tolerance":verdicts[r.outcome][0];
+  }
   function verdictText(r){
-    const [title,reason]=verdicts[r.outcome];
+    const title=verdictTitle(r),reason=verdicts[r.outcome][1];
     return title+". "+(r.outcome==="false-alarm"&&r.readoutGap>0?
       "The check flagged a candidate whose readout gap is within numerical tolerance.":reason);
+  }
+  function shotAdvice(r){
+    const gap=r.readoutGap,below=shots=>toleranceFor(r.n,shots,r.joint)<gap;
+    const describe=x=>r.joint?fmt(x):plural(points(x),"percentage point");
+    const reason="The exact gap ("+describe(gap)+") "+(gap===r.radius?"equals":"is below")+" the tolerance ("+describe(r.radius)+") for "+plural(r.shots,"shot")+". ";
+    let low=r.shots+1,high=8192;
+    if(!below(high))return reason+"Even the limit of 8192 shots per side cannot bring the tolerance below this gap. Try another readout.";
+    while(low<high){
+      const mid=Math.floor((low+high)/2);
+      if(below(mid))high=mid;else low=mid+1;
+    }
+    return reason+"Increase Shots per side to at least "+low+" to bring the tolerance below the gap. This still does not guarantee detection.";
   }
   // A rounded percentage point or probability must not reverse the strict comparison.
   function closeThreshold(r){
@@ -1123,7 +1151,7 @@ const SoftwarePractice = (() => {
       "missed-threshold":["Yes, every time. "+power,"Repeating with the same settings cannot help. Increase the shot count to lower the threshold."],
       "missed-sampling":["Yes. "+(stat?"The exact failure signal is "+(joint?"a distance of "+fmt(r.exactGap):plural(points(r.readoutGap),"percentage point")):
           "The computed failure probability is "+fmt(r.rates[1])+" per shot")+". "+power,
-        "A different sample can give a different result. More shots can reduce this kind of miss."],
+        gapWithinRule(r)?shotAdvice(r):"A different sample can give a different result. More shots can reduce this kind of miss."],
       "false-alarm":["The sampled check flagged even though the readout probabilities agree within the numerical tolerance of "+epsilon+"."],
       consistent:["The simulator finds no state difference above the numerical tolerance for this input (trace distance "+fmt(r.traceDistance)+").",
         stat?(r.blocked?power+" ":"")+"Other inputs and other bases are untested.":"No observed failure is still not a proof. With "+plural(r.shots,"clean shot")+", the one-sided 95% upper bound on the failure probability is "+percent(1-0.05**(1/r.shots))+"."]
@@ -1161,7 +1189,7 @@ const SoftwarePractice = (() => {
         // A false alarm for this readout is possible even when the full states differ.
         const here=differs===r.differs&&flagged===r.flagged;
         let text=flagged?alarm:quiet;
-        if(here&&differs&&!flagged)text=verdicts[r.outcome][0];
+        if(here&&differs&&!flagged)text=verdictTitle(r);
         if(here&&differs&&r.outcome==="false-alarm")text="Flagged by accident";
         if(here&&belowCutoff)text="Detected below tolerance";
         const td=el("td",text+(here?" ← this run":""));
@@ -1225,12 +1253,12 @@ const SoftwarePractice = (() => {
   function vectorPair(host,vectors,n,basis="Z"){
     const cards=el("div",undefined,"sp-state-pair");
     vectors.forEach((v,k)=>{const c=el("section");c.append(el("h4",k?"Actual: candidate":"Expected: reference"),StateLessons.stateDisplay(v,n));cards.append(c);});host.append(cards);
-    const p=vectors.map(v=>sim.probabilities(basis==="X"?sim.evolve(n,Array.from({length:n},(_,q)=>h(q)),v):v));
+    const p=vectors.map(v=>basisProb(n,v,basis));
     host.append(table(["Outcome (q0 first)","Expected probability","Actual probability","Absolute difference"],p[0].map((x,i)=>probabilityRow(sim.display.bits(i,n),x,p[1][i])),
       "Exact "+basis+"-basis probabilities, not sampled frequencies. TVD is half the sum in the last column."));
   }
   function probabilityRow(label,a,b){
-    const left=fmt(a),right=fmt(b),gap=Math.abs(a-b);
+    const left=fmt(a),right=fmt(b),gap=probabilityGap(a,b);
     return left===right&&gap>epsilon?[label,String(a),String(b),fmt(gap)]:[label,left,right,fmt(gap)];
   }
   function debugView(out,r,a,b,wire,basis,repair){
@@ -1249,7 +1277,7 @@ const SoftwarePractice = (() => {
       const aligned=a.ops.length===b.ops.length&&a.ops.every((op,i)=>op.q.join()===b.ops[i].q.join());
       if(aligned&&final.differs&&repair){const fix=action("Replace candidate gate "+k+" with reference gate "+k+" and retrace",()=>repair(k-1));fix.dataset.debugRepair="";diagnosis.append(fix,el("p","Only this gate and its angle are replaced. Other candidate gates are kept. This is a proposed correction for aligned circuits, not an automatic proof of the intended specification.","sp-note"));}
       else if(!aligned)diagnosis.append(el("p","The gate positions or operand wires do not align. No automatic replacement is offered: edit the candidate above and trace again."));
-    }else diagnosis.append(el("p","Every checkpoint agrees within tolerance for this input, ignoring global phase. Try more inputs in Testing before concluding that the circuits implement the same operation."));
+    }else diagnosis.append(el("p","Every checkpoint agrees within tolerance for this input, ignoring global phase. Try other inputs here, or test the pair in Mutation testing, before concluding that the circuits implement the same operation."));
     diagnosis.append(el("p","For pure states, trace distance is the square root of 1 minus fidelity. We compute it from amplitudes because fidelity can round to 1. Readout TVD cannot exceed trace distance in exact arithmetic, so either value above the cutoff shows a difference.","sp-note"));
     out.append(diagnosis);
     const walk=scrubber(r.rows.length-1,k??r.rows.length-1,"Gate",(v,j)=>{
@@ -1416,6 +1444,7 @@ const SoftwarePractice = (() => {
     if(!r){L.push(notRun(pages.assertions.run));return L.join("\n");}
     L.push("# Measured: "+measured+".","# Only a simulator also knows: "+verdictText(r));
     if(stat)L.push("# "+powerNote(r));
+    if(gapWithinRule(r))L.push("# "+shotAdvice(r));
     L.push(runner(name,failure));
     return L.join("\n");
   }
@@ -1684,9 +1713,9 @@ const SoftwarePractice = (() => {
       twins.before(el("p","These are your programs, not a fixed state-preparation example. Choose 1–5 qubits and drag supported gates onto either circuit; structural edits are shared. Input preparations in step 2 are applied before these gates. For entangled inputs, prepend preparation gates once to add them to both programs, then leave those gates unchanged when mutating the candidate.","sp-note"));
       if(mutating){
       const mutations=el("div",undefined,"sp-mutations");
-      mutations.append(el("h4","Create a same-arity replacement mutant"),
+      mutations.append(el("h4","Create a replacement mutant with the same number of wires"),
         el("p","Use Copy reference to candidate for a fresh mutant. Select a gate in the Candidate editor, use its Replace gate with selector, and press Apply changes. For rotations, enter the new absolute angle in radians. Run the input suite again; changing either circuit clears previous results."),
-        el("p","Mutation testing also includes gate insertion and deletion. This aligned exercise restricts candidate-only mutations to same-arity replacements and angle changes. Inserting or removing a gate here changes both programs, so it is a structural edit, not a deletion or insertion mutant.","sp-note"));
+        el("p","Mutation testing also includes gate insertion and deletion. Here you can replace a candidate gate with one that uses the same number of wires, or change a rotation angle. Inserting or removing a gate here changes both programs, so it is a structural edit, not a deletion or insertion mutant.","sp-note"));
       build.append(mutations);
       }
       const pick=field(tools,"pair","Worked pair",Object.keys(testingPairs).map(name=>[name,name]),Object.keys(testingPairs)[0]);
@@ -1799,10 +1828,11 @@ const SoftwarePractice = (() => {
       if(n===null)throw Error("Enter a nonnegative whole number for "+input.name+".");
       return n;
     }
+    const suiteBasis=()=>controls.criterion.value==="state"?"Z":controls.readout.value;
     // The code panel always shows the current settings; its outcome lines exist only after a run.
     function refreshCode(result){
       const programs=editors.length===2?current():record.programs,n=programs[0].n,value=name=>controls[name]?.value??"";
-      const s={n,input:value("input").trim(),wire:whole(value("wire"))??0,shots:whole(value("shots")),basis:suiteLesson?value("readout"):(value("basis")||"Z"),criterion:value("criterion"),
+      const s={n,input:value("input").trim(),wire:whole(value("wire"))??0,shots:whole(value("shots")),basis:suiteLesson?suiteBasis():(value("basis")||"Z"),criterion:value("criterion"),
         method:value("method"),scope:value("scope"),property:value("property"),stop:whole(value("stop")),
         steps:Math.max(...programs.map(p=>p.ops.length)),words:suiteLesson?suiteWords(value("suite"),n,value("words")):[]};
       code.show(checkCode(key,s,result),!!result,result);
@@ -1826,9 +1856,17 @@ const SoftwarePractice = (() => {
         note.append(el("p","Replaced only candidate gate "+(index+1)+". The new trace below shows whether this input now matches or another mismatch remains."),action("Undo this correction and retrace",()=>guard(()=>{paired.replaceCandidate(before);run();})));out.prepend(note);
       }));refreshCode(r);
         }else if(suiteLesson){
+          if(mutating&&a.ops.length===b.ops.length&&a.ops.every((op,i)=>{
+            const other=b.ops[i];
+            return op.g===other.g&&op.a===other.a&&op.q.join()===other.q.join();
+          })){
+            refreshCode();
+            status.textContent="No mutation yet: the candidate equals the reference. "+(a.ops.length?"":"Add a gate to both circuits first. ")+"Replace a candidate gate or change its angle, then test.";
+            return;
+          }
           const words=suiteWords(controls.suite.value,a.n,controls.words.value);
           if(words.some(v=>!v))throw Error("Enter a nonempty word for every custom input.");
-          const basis=controls.readout.value,criterion=controls.criterion.value;
+          const basis=suiteBasis(),criterion=controls.criterion.value;
           const rows=testPrograms(a,b,words,{wire:w,basis});testsView(out,rows,{basis,criterion,mutation:mutating});refreshCode(rows);
         }else{const r=measurePrograms(a,b,{input,wire:w,shots:numeric(controls.shots)});performanceView(out,r);refreshCode(r);}
         status.textContent="Current run · "+plural(a.n,"data wire")+" · reference "+plural(a.ops.length,"gate")+" / candidate "+plural(b.ops.length,"gate")+".";

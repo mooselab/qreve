@@ -15,7 +15,22 @@ For local installation, extract the downloaded package and read its README.md.
 Python and dependencies are downloaded separately, not bundled into this site.
 
 No lecture PDFs, slides, notebooks, virtual environments or private workspace
-files are included. The project owner retains responsibility for licensing.
+files are included.
 
 Official Pages setup:
 https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+
+## License
+
+Copyright (c) 2026 Ning Ma and Heng Li.
+
+- Code (HTML, CSS, JavaScript, Python, tests and build scripts) is licensed
+  under the [MIT License](LICENSE).
+- Teaching content (explanations, tasks, example descriptions, images and
+  guides such as WEB-GUIDE.md and LOCAL-SETUP.md) is licensed under
+  [CC BY 4.0](LICENSE-CC-BY-4.0). This includes lesson text embedded in
+  JavaScript files.
+- Third-party materials retain their own licenses. The KaTeX files
+  `katex-local.js` and `katex-local.css` retain their MIT notices.
+
+Attribution example: QReve by Ning Ma and Heng Li, https://mooselab.github.io/qreve/, CC BY 4.0

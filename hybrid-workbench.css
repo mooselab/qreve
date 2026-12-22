@@ -51,6 +51,7 @@
 .hw-panel .op-scroll { scrollbar-color: #879fbd #f1f5fa; }
 .hw-panel .op-source a { color: var(--deep-blue); text-underline-offset: .17em; }
 .hw-help { display: flex; flex-wrap: wrap; gap: 0 1.65rem; }
+.hw-help > details { min-width: 0; }
 .hw-help details[open] { flex-basis: 100%; }
 .hw-panel > .hw-instrument { margin-top: .4rem; border-top: 0; padding-top: 0; }
 .hw-instrument .oc-view { margin-block: .3rem; }
@@ -84,11 +85,12 @@
 .instance-fields .instance-wide input { font-family: var(--mono); }
 .hw-problem-design {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:1.2rem;margin-block:1.2rem;align-items:start}
 .hw-problem-design > * {min-width:0}
+.hw-problem-design > :only-child {grid-column:1 / -1}
 .hw-panel .hw-problem-design .instance-editor {margin:0;padding:1rem;background:#f2f6fd;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:8px}
 .hw-problem-design .instance-fields {display:flex;flex-wrap:wrap;gap:.8rem;margin-block:1rem}
 .hw-problem-design .instance-fields label {display:grid;flex:1 1 9rem;gap:.3rem;min-width:0;font-size:.82rem;font-weight:650}
 .hw-problem-design .instance-fields .instance-wide {flex-basis:100%}
-.hw-problem-design :is(input,select,textarea) {width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.hw-problem-design :is(input,select,textarea),.hw-problem-picture select {width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .hw-problem-design :is(input,textarea) {padding:.5rem;border:1px solid var(--control);border-radius:4px;color:var(--navy);background:#fff;font:inherit}
 .hw-problem-design textarea {resize:vertical;line-height:1.6;font-family:var(--mono);font-size:.8rem}
 .hw-problem-design :is(input,textarea)[readonly] {background:#e8eef7}
@@ -102,6 +104,7 @@
 .hw-problem-picture > label {display:grid;gap:.3rem;font-size:.8rem;font-weight:650}
 .hw-problem-canvas {overflow:auto;margin-top:.75rem;max-height:32rem}
 .hw-problem-canvas svg {display:block;width:100%;min-width:300px;font-family:var(--sans)}
+[data-problem-picture="qaoa"] .hw-problem-canvas svg {max-width:620px;margin-inline:auto}
 .hw-picture-result {padding:.65rem .8rem;border-left:3px solid var(--blue);background:#edf3fc;font:600 .8rem/1.6 var(--mono);overflow-wrap:anywhere}
 .hw-picture-result small {display:block;font:400 .8rem/1.5 var(--sans);margin-top:.4rem}
 .hw-draft-warning {padding:.8rem 1rem;background:#fff2f4;border-left:4px solid var(--red);color:var(--navy)}

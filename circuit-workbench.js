@@ -64,7 +64,7 @@ const CircuitWorkbench = (() => {
   function resize(p,n,limits) {
     integer(n,1,caps(limits).maxQubits,"Choose a qubit count within this workbench's limit.");
     const blocked=p.ops.findIndex(op=>op.q.some(q=>q>=n));
-    if (blocked!==-1) throw new RangeError("Stage "+(blocked+1)+" still uses a wire you would remove. Move or remove that gate first.");
+    if (blocked!==-1) throw new RangeError("Gate "+(blocked+1)+" still uses a wire you would remove. Move or remove that gate first.");
     return validate({...p,n},limits);
   }
   function preset(name,limits) {
