@@ -75,8 +75,8 @@ const OptimizerReadout = (() => {
     const clearance = main ? 19 : 16;
     for (const t of main ? [0.5,0.36,0.64,0.22,0.78] : [0.5,1/3,2/9]) {
       const [x,y] = at(t);
-      // Only the large graph has a separate bit caption below each vertex.
-      if (main && [...positions.values()].some(([cx,cy]) => Math.abs(x-cx)<30 && Math.abs(y-cy-39)<20)) continue;
+      // The main graph places bit captions outside the ring of vertices.
+      if (main && [...positions.values()].some(([cx,cy]) => Math.abs(x-cx)<30 && (Math.abs(y-cy-39)<20 || (cy<175 && Math.abs(y-cy+38)<20)))) continue;
       const crowded = edges.some(other => {
         if (other === edge) return false;
         const [x1,y1] = positions.get(other.u), [x2,y2] = positions.get(other.v);
@@ -241,7 +241,11 @@ const OptimizerReadout = (() => {
         if(!gram?.[i]){note(calculation,"No overlap values were supplied.");return;}
         const ref=spec.dataset[0],overlap=gram[i][0];
         equation(calculation,String.raw`K(x,x_1)=\cos^2\!\left(\frac{`+num(r.x)+"-("+num(ref.x)+String.raw`)}{2}\right)\approx `+num(similarity(overlap)),"One fixed similarity to the first training input.");
-        equation(calculation,String.raw`s(x)=\sum_{j=1}^{`+row.params.length+String.raw`}\alpha_j K(x,x_j)\approx `+gram[i].map((k,j)=>"("+exact(row.params[j])+String.raw`\times `+num(similarity(k))+")").join("+")+String.raw`\approx `+tex(scoreText(r)),"Current classical weights times fixed similarities, added to give the score.");
+        const products=gram[i].map((k,j)=>"("+num(row.params[j])+"\\times "+num(similarity(k))+")");
+        const lines=[];
+        for(let j=0;j<products.length;j+=2)lines.push((j?"&+":"&\\approx ")+products.slice(j,j+2).join("+"));
+        equation(calculation,"\\begin{aligned}s(x)&=\\sum_{j=1}^{"+row.params.length+"}\\alpha_j K(x,x_j)\\\\"+
+          lines.join("\\\\")+"\\\\&\\approx "+tex(scoreText(r))+"\\end{aligned}","Current classical weights times fixed similarities, rounded for display and added to give the score.");
         note(calculation,"The comparison references are training inputs, even for a held-out input. Only the classical weights learn. This score is not a probability.");
       }else{
         equation(calculation,String.raw`w_Y\approx `+num(row.params[0])+String.raw`,\quad w_X\approx `+num(row.params[1])+String.raw`\ \mathrm{rad}`,"The same two learned angles are used for every input.");

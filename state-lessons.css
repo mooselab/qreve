@@ -17,7 +17,9 @@
 .sl-actions button:focus-visible { outline:3px solid #b72642; outline-offset:2px; }
 .sl-verdict,.sl-outcome { padding:18px; border-left:4px solid #b72642; background:#fff3f5; }
 .sl-step { font-weight:700; color:#1c4d98; }
-.sl-state { padding:18px; background:#eef4ff; overflow:auto; max-height:290px; }
+.sl-state { padding:18px; background:#eef4ff; }
+.sl-state .sl-amplitudes { max-height:520px; overflow:auto; }
+.sl-amplitude-hint { color:var(--blue); font:600 .85rem/1.4 var(--sans); }
 .sl-state p { overflow-wrap:anywhere; }
 .sl-spheres,.sl-matrices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin:20px 0; }
 .sl-spheres>section,.sl-matrices>section { border:1px solid #c9d7ea; padding:16px; min-width:0; }

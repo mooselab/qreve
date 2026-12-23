@@ -29,7 +29,7 @@ const QBridgeLesson=(()=>{
     for(let q=0;q<program.n;q++)add("out q"+q,[q],"out");
     return {nodes,edges,depth:Math.max(...nodes.map(n=>n.level))};
   }
-  function math(tex){return QuantumMath.tex(tex,tex,true);}
+  function math(tex){return Foundation.watchMath(QuantumMath.tex(tex,tex,true));}
   function panel(k,title){const s=node("section",null,"ns-section qb-section");s.append(node("p",k,"eyebrow"),node("h2",title));return s;}
   function link(text,url){const a=node("a",text);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a;}
   function card(title,text){const c=node("section",null,"ns-note");c.append(node("h3",title),node("p",text));return c;}
@@ -214,6 +214,14 @@ const QBridgeLesson=(()=>{
       ]),node("small","Local type slots: "+g.types.join(", ")+". Absent wire / parameter slots = 0."));
     }
     form.oninput=paint;paint();
+    return ()=>{
+      if(!error.hidden)return "Invalid graph inputs: "+error.textContent;
+      const {duration,t1,t2,gateError,readoutError}=settings;
+      const inputs="Graph inputs: duration="+duration+" µs, T1="+t1+" µs, T2="+t2+" µs, gate error="+gateError+", readout error="+readoutError;
+      const edge=selected.kind==="edge"?g.edges.find(e=>e.id===selected.id):null;
+      const focus=edge?"edge "+g.nodes[edge.from].label+" to "+g.nodes[edge.to].label+", idle gap "+fmt(edge.idle)+" µs":"node "+g.nodes[selected.id].label;
+      return inputs+"\nLogical graph: "+g.nodes.length+" nodes, "+g.edges.length+" edges; inspecting "+focus+".";
+    };
   }
   const mounts=new WeakMap();
   function render(root,terms){
@@ -236,7 +244,7 @@ const QBridgeLesson=(()=>{
     const build=panel("01 / Circuit","Build the circuit"),builder=node("div"),origin=node("p"),follow=node("button","Use the shared noise circuit again");
     follow.type="button";
     function originText(){const s=NoiseStudio.state.get("qbridge");origin.textContent=s.linked?"Using the shared Compare executions circuit.":"Independent QBridge teaching circuit.";follow.hidden=s.linked;}
-    follow.onclick=()=>{NoiseStudio.state.follow("qbridge");render(root);};originText();build.append(origin,follow,builder);page.append(build);
+    follow.onclick=()=>{NoiseStudio.state.follow("qbridge");render(root,terms);};originText();build.append(origin,follow,builder);page.append(build);
     const features=panel("02 / Features","Two feature groups"),obs=node("section",null,"qb-feature-family qb-observation"),graphGroup=node("section",null,"qb-feature-family qb-graph-family");
     obs.dataset.featureFamily="observation";graphGroup.dataset.featureFamily="graph";
     obs.append(node("p","A / Observation features","eyebrow"),node("h3","Run the circuit, then select an outcome"));
@@ -287,9 +295,23 @@ const QBridgeLesson=(()=>{
       math("H(p,q)=\\frac1{\\sqrt2}\\sqrt{\\sum_t(\\sqrt{p_t}-\\sqrt{q_t})^2},\\qquad\\mathrm{TVD}(p,q)=\\frac12\\sum_t|p_t-q_t|"),
       node("small","Denoising: compare with this circuit's ideal output. Correctness: compare with the intended specification."));page.append(output);
     const sources=panel("Reference","QBridge");sources.append(link("Backend-Aware Graph Learning for Denoising Outcome Distributions in Quantum Program Testing","https://arxiv.org/abs/2607.23211"));page.append(sources);
-    workbench=CircuitWorkbench.mount(builder,{title:"Circuit workspace",program:cfg.program,maxQubits:5,maxOps:128,onChange:p=>{NoiseStudio.state.update("qbridge",{program:p});originText();clear();drawGraph(graphHost,p,settings);}});
-    clear();drawGraph(graphHost,cfg.program,settings);
-    let observer;const destroy=()=>{observer?.disconnect();workbench.destroy();mounts.delete(root);};mounts.set(root,destroy);
+    let graphEvidence;
+    workbench=CircuitWorkbench.mount(builder,{title:"Circuit workspace",program:cfg.program,maxQubits:5,maxOps:128,onChange:p=>{NoiseStudio.state.update("qbridge",{program:p});originText();clear();graphEvidence=drawGraph(graphHost,p,settings);}});
+    clear();graphEvidence=drawGraph(graphHost,cfg.program,settings);
+    Foundation.registerEvidence(page,()=>{
+      const {n,ops}=workbench.get();
+      const lines=[Foundation.circuitSummary(n,ops),origin.textContent,graphEvidence(),"Ideal shots: "+(shots.value||"(missing)")];
+      if(!report)lines.push("No completed run for these settings. "+status.textContent);
+      else{
+        const i=Number(outcome.value),f=report.features[i],bits=j=>sim.display.bits(j,n);
+        lines.push("Counts (q0 first): "+report.counts.map((c,j)=>bits(j)+"="+c).join(", "),
+          "Selected outcome "+bits(i)+": "+report.counts[i]+" / "+report.shots+" shots; frequency="+fmt(f.empirical)+"; exact ideal P="+fmt(report.probabilities[i]),
+          "Observation: POS="+fmt(f.pos)+", POF="+fmt(f.pof)+", logit(POS)="+fmt(f.logOdds)+", 1 / sqrt(shots)="+fmt(f.shotScale));
+      }
+      lines.push("Feature demonstration only. No trained model or denoised prediction runs here.");
+      return lines.join("\n");
+    });
+    let observer;const destroy=()=>{observer?.disconnect();workbench.destroy();help.remove();mounts.delete(root);};mounts.set(root,destroy);
     observer=new MutationObserver(()=>{if(page.parentElement!==root)destroy();});observer.observe(root,{childList:true});
   }
   return {render,graph,observation,survival,featureGraph,execute};

@@ -91,7 +91,7 @@ const VqeEnergyGuide = (() => {
     if (!term) return null;
     // Resolve at render time: the measurement module loads after this guide in the browser.
     const measurements = typeof module !== "undefined" && module.exports ? require("./vqe-measurement-circuits.js") : VqeMeasurementCircuits;
-    const model = measurements.build(program, term.pauli, term.coefficient);
+    const model = measurements.displayTerm(program, measurements.build(program, term.pauli, term.coefficient));
     const example = el("div", undefined, "vqe-energy-example");
     example.dataset.vqeWorkedTerm = term.pauli;
     for (const [key, value] of Object.entries({pauli: term.pauli, expectation: model.expectation,

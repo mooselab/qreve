@@ -76,7 +76,9 @@
 .sv-order { color: var(--ink); }
 .sv-guide { margin: .5em 0; }
 .sv-guide summary { cursor: pointer; color: var(--sea); font-size: .85rem; font-weight: 600; }
-.sv-bars { margin: .9em 0 .5em; max-width: 100%; overflow-x: auto; }
+.sv-bars { margin: .9em 0 .5em; max-width: 100%; }
+.sv-bars-plot { overflow-x: auto; }
+.sv-bars-plot:not(.fd-scroll-hint) + figcaption .sv-mean-value { display: none; }
 .sv-bars svg { display: block; max-width: none; }
 @media (max-width: 640px) {
   .sv-bars svg { max-width: 100%; height: auto; }

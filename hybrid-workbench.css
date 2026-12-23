@@ -103,8 +103,8 @@
 .hw-problem-picture h3 {font-size:1.55rem;margin:.2rem 0 .6rem}
 .hw-problem-picture > label {display:grid;gap:.3rem;font-size:.8rem;font-weight:650}
 .hw-problem-canvas {overflow:auto;margin-top:.75rem;max-height:32rem}
-.hw-problem-canvas svg {display:block;width:100%;min-width:300px;font-family:var(--sans)}
-[data-problem-picture="qaoa"] .hw-problem-canvas svg {max-width:620px;margin-inline:auto}
+.hw-problem-canvas svg {display:block;width:100%;max-width:360px;margin-inline:auto;font-family:var(--sans)}
+[data-problem-picture="vqe"] .hw-problem-canvas svg {max-width:340px}
 .hw-picture-result {padding:.65rem .8rem;border-left:3px solid var(--blue);background:#edf3fc;font:600 .8rem/1.6 var(--mono);overflow-wrap:anywhere}
 .hw-picture-result small {display:block;font:400 .8rem/1.5 var(--sans);margin-top:.4rem}
 .hw-draft-warning {padding:.8rem 1rem;background:#fff2f4;border-left:4px solid var(--red);color:var(--navy)}

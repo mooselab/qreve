@@ -1,7 +1,7 @@
 "use strict";
 const PurityLesson=(()=>{
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-  const equation=tex=>{const n=el("div",null,"qm-equation");n.append(QuantumMath.tex(tex,tex,true));return n;};
+  const equation=tex=>{const n=el("div",null,"qm-equation");n.append(QuantumMath.tex(tex,tex,true));return Foundation.watchMath(n);};
   const num=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(6)).toString();
   function introduction(root,{heading=true}={}){
     if(heading)root.append(el("p","01 / Understand the state","eyebrow"),el("h2","Pure is not the same as certain"));

@@ -78,6 +78,7 @@ const QecTeaching = (() => {
             }
             if(group.length>1){
               const number=node("span","G"+(i+1),"ke-gate-index");
+              if(i+1>=10)number.classList.add("ke-long-index");
               number.style.setProperty("--ke-row",op.q.at(-1)-lo);number.setAttribute("aria-hidden","true");el.append(number);
             }
             col.append(el);
@@ -171,9 +172,15 @@ const QecTeaching = (() => {
   }
   const readable=text=>String(text).replace(/\balpha\b/g,"α").replace(/\bbeta\b/g,"β").replace(/\bpsi\b/g,"ψ").replace(/\|([^<>\s]{1,10})>/g,(_,s)=>"|"+s.replace(/-/g,"−")+"⟩");
   const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=readable(text);if(cls)e.className=cls;return e;};
-  function formula(tex,label){return QuantumMath.tex(tex,label,true);}
+  function formula(tex,label){return Foundation.watchMath(QuantumMath.tex(tex,label,true));}
   function card(title,text,cls){const e=node("section",null,"qec-card "+(cls||""));e.append(node("h3",title),node("p",text));return e;}
-  function table(headers,rows){const wrap=node("div",null,"qec-table"),t=node("table"),head=node("thead"),hr=node("tr"),body=node("tbody");headers.forEach(x=>hr.append(node("th",x)));head.append(hr);rows.forEach(r=>{const tr=node("tr");r.forEach((x,i)=>{const cell=node(i?"td":"th",x);if(!i)cell.scope="row";tr.append(cell);});body.append(tr);});t.append(head,body);wrap.append(t);return wrap;}
+  function table(headers,rows){
+    const wrap=node("div",null,"qec-table"),t=node("table"),head=node("thead"),hr=node("tr"),body=node("tbody");
+    headers.forEach(x=>hr.append(node("th",x)));head.append(hr);
+    rows.forEach(r=>{const tr=node("tr");r.forEach((x,i)=>{const cell=node(i?"td":"th",x);if(!i)cell.scope="row";tr.append(cell);});body.append(tr);});
+    t.append(head,body);wrap.append(t);
+    return Foundation.watchMath(wrap);
+  }
   function majorityModel(m){
     const faults=m.phase?m.zs:m.xs,labels=m.phase?["+","−"]:["0","1"];
     return [0,1].map(input=>{
@@ -211,7 +218,9 @@ const QecTeaching = (() => {
       root.append(grid);
       const blocks=node("div",null,"qec-blocks");
       for(const [i,qs] of [[1,[0,1,2]],[2,[3,4,5]],[3,[6,7,8]]])blocks.append(card("Block "+i,qs.map(q=>"q"+q).join("  ")+" · leader q"+qs[0]));
-      root.append(blocks,formula("|0_L\\rangle=\\left(\\frac{|000\\rangle+|111\\rangle}{\\sqrt{2}}\\right)^{\\otimes3},\\quad |1_L\\rangle=\\left(\\frac{|000\\rangle-|111\\rangle}{\\sqrt{2}}\\right)^{\\otimes3}","Shor codewords: three plus blocks for logical zero, three minus blocks for logical one"),node("p","The encoded input is alpha|0_L> + beta|1_L>. No amplitudes are copied or measured during recovery."));
+      const encoded=node("p","The encoded input is ");
+      encoded.append(QuantumMath.tex("\\alpha|0_L\\rangle+\\beta|1_L\\rangle","alpha times logical zero plus beta times logical one"),". No amplitudes are copied or measured during recovery.");
+      root.append(blocks,formula("|0_L\\rangle=\\left(\\frac{|000\\rangle+|111\\rangle}{\\sqrt{2}}\\right)^{\\otimes3},\\quad |1_L\\rangle=\\left(\\frac{|000\\rangle-|111\\rangle}{\\sqrt{2}}\\right)^{\\otimes3}","Shor codewords: three plus blocks for logical zero, three minus blocks for logical one"),encoded);
       root.append(table(["Try this error pattern","Bit recovery","Phase recovery","Expected final test"],[["None","No correction needed","No correction needed","q0 = 0"],["X on q4","Repair middle block","No phase error","q0 = 0"],["Z on q4","No bit error","Repair middle block's phase","q0 = 0"],["X and Z on q4","Repair middle block","Repair middle block's phase","q0 = 0"],["X on q1 and Z on q7","Repair first block","Repair last block's phase","q0 = 0"]]));
       root.append(node("p","This is correction, not just an alarm. The general guarantee is any single-qubit error; this code also corrects one X plus one Z on different wires. Arbitrary multiple errors are NOT guaranteed. Try X on q0 and q1, or Z on q0 and q3, to explore failure cases. Special inputs can hide a logical error.","qec-warning"));
     }else if(m.detector){
@@ -254,17 +263,23 @@ const QecTeaching = (() => {
     const m=describe(l);root.hidden=!m;root.replaceChildren();if(!m)return;
     root.append(node("div","Follow the implementation","eyebrow"),node("h2","What each part of this circuit does"),node("p","Current experiment: "+m.selected+". Data: q0"+(m.combined?"–q8":m.detector?"–q3":"–q2")+". "+(m.checked?"Check wires: "+m.checked.map(q=>"q"+q).join(", ")+".":m.combined?"After decoding, q0 is the output and q1–q8 retain work/error information.":"q0 is the recovered output; q1 and q2 are working wires."),"qec-selection"));
     const cards=node("div",null,"circuit-story-steps");
-    m.steps.forEach((s,i)=>{const c=card((i+1)+". "+s.title,s.text);c.dataset.active=step>s.from&&step<=s.to;const range=s.to>s.from?"Gates "+(s.from+1)+(s.to>s.from+1?"–"+s.to:""):"No gate needed";const b=node("button","Inspect this stage");b.type="button";b.onclick=()=>onStep(s.to);c.append(node("small",range),b);cards.append(c);});root.append(cards);
-    const output=card("Before you press Run",m.combined?"Compare the no-fault reference with your selected X/Z pattern. Read q0 AFTER recovery and inverse preparation. For one X and one Z, both batches should give 0 on every ideal shot. Do not demand all nine wires be zero: the other wires can retain an error record.":m.detector?"The no-fault reference should give q4 q5=00. Your selected pattern predicts "+m.syndrome+". A 1 flags damage, but does not identify a wire. The run below computes the outcome from the gates.":m.bit?"The no-fault reference should give q3 q4=00. Your selected X pattern predicts "+m.syndrome+". With two or three X errors, the single-error interpretation is no longer reliable.":m.phase||m.bitCode?"Expect two separate results: q3 q4 records the error ("+m.syndrome+" for this pattern); q0 tests recovery after inverse preparation. For no error or one "+(m.phase?"Z":"X")+" of the protected type, q0 should be 0 even when the error record is nonzero.":"The no-fault reference and any single-X case should give q0=0 after the test. With two X errors or a Z fault, this can fail. One passing input alone does not prove the code corrects every input.","qec-goal");root.append(output);
+    m.steps.forEach((s,i)=>{
+      const c=card((i+1)+". "+s.title,s.text);c.dataset.active=step>s.from&&step<=s.to;
+      const range=s.to===s.from?"No gate needed":s.to===s.from+1?"Gate "+s.to:"Gates "+(s.from+1)+"–"+s.to;
+      const b=node("button","Inspect this stage");b.type="button";b.onclick=()=>onStep(s.to);c.append(node("small",range),b);cards.append(c);
+    });root.append(cards);
+    const output=card("Before you press Run",m.combined?"Compare the no-fault reference with your selected X/Z pattern. Read q0 AFTER recovery and inverse preparation. For one X and one Z, both batches should give 0 on every ideal shot. Do not demand all nine wires be zero: the other wires can retain an error record.":m.detector?"The no-fault reference should give q4 q5=00. Your selected pattern predicts "+m.syndrome+". A 1 flags damage, but does not identify a wire. The simulator computes the outcome from the gates.":m.bit?"The no-fault reference should give q3 q4=00. Your selected X pattern predicts "+m.syndrome+". With two or three X errors, the single-error interpretation is no longer reliable.":m.phase||m.bitCode?"Expect two separate results: q3 q4 records the error ("+m.syndrome+" for this pattern); q0 tests recovery after inverse preparation. For no error or one "+(m.phase?"Z":"X")+" of the protected type, q0 should be 0 even when the error record is nonzero.":"The no-fault reference and any single-X case should give q0=0 after the test. With two X errors or a Z fault, this can fail. One passing input alone does not prove the code corrects every input.","qec-goal");root.append(output);
   }
   function marginal(data,qs){const p=Array(2**qs.length).fill(0);data.forEach((v,i)=>{const j=qs.reduce((n,q,k)=>n+(((i>>q)&1)<<k),0);p[j]+=v;});return p;}
   function renderResults(root,l,result){
     const m=describe(l),reference=ExperimentDesign.simulate({n:l.n,ops:m.referenceOps,readout:result.readout,captureJoint:true},result.shots);
-    const counts=result.counts,p=result.p,N=result.shots;
+    const counts=result.counts,N=result.shots;
+    const p=SimulatorModel.displayMarginal(result.joint,result.readout,l.ops.length);
+    const referenceP=SimulatorModel.displayMarginal(reference.joint,result.readout,m.referenceOps.length);
     root.replaceChildren(node("h3","No-fault reference versus your selected errors"),node("p","Two independent batches of "+N+" ideal shots ("+(2*N)+" total). Both use the same input, encoder and checks. Only the injected faults are removed in the reference. This is not a noisy-hardware run."),node("p","Read left to right: "+result.readout.map(q=>"q"+q).join(" ")+". Frequency = counts / shots."));
-    const rows=counts.map((c,i)=>[Ket.display.bits(i,result.readout.length),pct(reference.p[i]),reference.counts[i]+" / "+N,pct(reference.counts[i]/N),pct(p[i]),c+" / "+N,pct(c/N)]);
+    const rows=counts.map((c,i)=>[Ket.display.bits(i,result.readout.length),pct(referenceP[i]),reference.counts[i]+" / "+N,pct(reference.counts[i]/N),pct(p[i]),c+" / "+N,pct(c/N)]);
     const hist=node("div",null,"qec-histogram");hist.setAttribute("aria-label","Observed frequencies: blue reference, red selected errors");
-    counts.forEach((c,i)=>{if(!c&&!reference.counts[i]&&p[i]<1e-10&&reference.p[i]<1e-10)return;const r=node("div",null,"qec-bar-row");r.append(node("b",Ket.display.bits(i,result.readout.length)));for(const [kind,value] of [["reference",reference.counts[i]/N],["faulted",c/N]]){const track=node("div",null,"qec-bar-track"),bar=node("span",pct(value));bar.style.setProperty("--qec-frequency",100*value+"%");bar.dataset.kind=kind;track.append(bar);r.append(track);}hist.append(r);});
+    counts.forEach((c,i)=>{if(!c&&!reference.counts[i]&&p[i]<1e-10&&referenceP[i]<1e-10)return;const r=node("div",null,"qec-bar-row");r.append(node("b",Ket.display.bits(i,result.readout.length)));for(const [kind,value] of [["reference",reference.counts[i]/N],["faulted",c/N]]){const track=node("div",null,"qec-bar-track"),bar=node("span",pct(value));bar.style.setProperty("--qec-frequency",100*value+"%");bar.dataset.kind=kind;track.append(bar);r.append(track);}hist.append(r);});
     root.append(node("p","Blue: no-fault reference. Red: selected errors. Bars show sampled frequencies, not prefilled answers."),hist,table(["Outcome","Reference exact P","Reference counts","Reference frequency","Selected exact P","Selected counts","Selected frequency"],rows));
     if(m.testWire!==null){
       const observed=marginal(result.fullCounts,[0])[0],base=marginal(reference.fullCounts,[0])[0];

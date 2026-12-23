@@ -157,19 +157,19 @@ const CircuitWorkbench = (() => {
   }
 
   const meanings={
-    h:["Hadamard","Maps |0> to |+> and |1> to |->. It also reverses those changes: H twice is the identity. Whether it creates superposition depends on the input."],
-    x:["Pauli X / bit flip","Exchanges the amplitudes of |0> and |1>. On a basis state it flips the bit; on a superposition it swaps the two amplitudes."],
-    y:["Pauli Y","Maps |0> to i|1> and |1> to -i|0>. It exchanges the amplitudes and changes their phases; it is not just a classical bit flip."],
-    z:["Pauli Z / phase flip","Leaves the |0> amplitude unchanged and negates the |1> amplitude. Z probabilities stay the same, but relative phase can change: |+> becomes |->. On |1> alone the sign is only a global phase."],
-    s:["S / quarter-turn phase","Multiplies the |1> amplitude by i and leaves |0> unchanged. It changes relative phase without changing Z probabilities. Applying S twice gives Z."],
-    t:["T / eighth-turn phase","Multiplies the |1> amplitude by exp(i pi/4) and leaves |0> unchanged. Applying T twice gives S. Z probabilities alone cannot reveal this phase change."],
+    h:["Hadamard","Maps |0⟩ to |+⟩ and |1⟩ to |−⟩. It also reverses those changes: H twice is the identity. Whether it creates superposition depends on the input."],
+    x:["Pauli X / bit flip","Exchanges the amplitudes of |0⟩ and |1⟩. On a basis state it flips the bit; on a superposition it swaps the two amplitudes."],
+    y:["Pauli Y","Maps |0⟩ to i|1⟩ and |1⟩ to −i|0⟩. It exchanges the amplitudes and changes their phases; it is not just a classical bit flip."],
+    z:["Pauli Z / phase flip","Leaves the |0⟩ amplitude unchanged and negates the |1⟩ amplitude. Z probabilities stay the same, but relative phase can change: |+⟩ becomes |−⟩. On |1⟩ alone the sign is only a global phase."],
+    s:["S / quarter-turn phase","Multiplies the |1⟩ amplitude by i and leaves |0⟩ unchanged. It changes relative phase without changing Z probabilities. Applying S twice gives Z."],
+    t:["T / eighth-turn phase","Multiplies the |1⟩ amplitude by exp(iπ/4) and leaves |0⟩ unchanged. Applying T twice gives S. Z probabilities alone cannot reveal this phase change."],
     rx:["Rotation about X","Rotates a single-qubit Bloch vector about the X axis by the chosen angle. The output probabilities depend on both the angle and the input state."],
-    ry:["Rotation about Y","Rotates a single-qubit Bloch vector about the Y axis. Starting from |0>, the amplitudes become cos(theta/2) for |0> and sin(theta/2) for |1>."],
-    rz:["Rotation about Z","Multiplies the |0> amplitude by exp(-i theta/2) and the |1> amplitude by exp(i theta/2). Z probabilities are unchanged; the relative phase changes by theta."],
+    ry:["Rotation about Y","Rotates a single-qubit Bloch vector about the Y axis. Starting from |0⟩, the amplitudes become cos(θ/2) for |0⟩ and sin(θ/2) for |1⟩."],
+    rz:["Rotation about Z","Multiplies the |0⟩ amplitude by exp(−iθ/2) and the |1⟩ amplitude by exp(iθ/2). Z probabilities are unchanged; the relative phase changes by θ."],
     cx:["Controlled X / CNOT","Applies X to the target only in the control = 1 branch. A superposed control can become entangled with the target; this gate does not copy an arbitrary quantum state."],
-    cz:["Controlled Z","Negates only the |11> amplitude. The other three amplitudes are unchanged. Z probabilities do not change immediately, but later interference can reveal the new phase."],
-    cp:["Controlled phase","Multiplies only the |11> amplitude by exp(i theta). At theta = pi it is CZ; at theta = 0 it is the identity."],
-    swap:["SWAP","Exchanges the quantum states of the two wires: |01> and |10> swap places while |00> and |11> stay. It exchanges information; it does not duplicate it."],
+    cz:["Controlled Z","Negates only the |11⟩ amplitude. The other three amplitudes are unchanged. Z probabilities do not change immediately, but later interference can reveal the new phase."],
+    cp:["Controlled phase","Multiplies only the |11⟩ amplitude by exp(iθ). At θ = π it is CZ; at θ = 0 it is the identity."],
+    swap:["SWAP","Exchanges the quantum states of the two wires: |01⟩ and |10⟩ swap places while |00⟩ and |11⟩ stay. It exchanges information; it does not duplicate it."],
     ccx:["Toffoli / controlled-controlled X","Applies X to the target only when both controls are 1. The controls are unchanged. It acts on all superposition branches by the same linear rule."]
   };
   function describeGate(g,angle="pi/2",wires) {
@@ -197,16 +197,17 @@ const CircuitWorkbench = (() => {
       detail.hidden=false;if(open)detail.open=true;
       if(!Object.hasOwn(meanings,g)){detail.hidden=true;return;}
       summary.textContent=g.toUpperCase()+" · "+meanings[g][0]+" · purpose and matrix";
-      context.textContent=where;purpose.textContent=meanings[g][1];
-      if(M)M.setText(purpose,meanings[g][1].replace(/\|([^<>]+)>/g,(_,s)=>"\\(|"+s+"\\rangle\\)"));
+      context.textContent=where;
+      if(M)M.setText(purpose,meanings[g][1].replace(/\|([01+−]+)⟩/g,"\\(|$1\\rangle\\)"));
+      else purpose.textContent=meanings[g][1];
       try{
         const info=describeGate(g,angle,wires),entries=info.matrix.map(row=>row.map(([r,i])=>K.format.complex(Math.abs(r)<1e-12?0:r,Math.abs(i)<1e-12?0:i)));
         matrix.replaceChildren();matrix.dataset.gateMatrix=JSON.stringify(info.matrix);matrix.dataset.gateName=g;matrix.dataset.gateAngle=String(info.angle??"");
         matrix.setAttribute("aria-label",g.toUpperCase()+" matrix"+(info.angle===undefined?"":" at "+info.angle+" radians"));
         if(M)matrix.append(M.math(M.matrix(entries),matrix.getAttribute("aria-label"),true));
         else{const pre=el("pre");pre.textContent=entries.map(row=>"[ "+row.join("  ")+" ]").join("\n");matrix.append(pre);}
-        const axes=info.axes.join(", ");
-        order.textContent="Rows = output; columns = input. Basis order: "+info.labels.map(s=>"|"+s+">").join(", ")+". Read each label left to right: "+axes+". This matrix acts only on these "+info.roles.length+" wire(s).";
+        const axes=info.axes.join(", "),scope=info.roles.length===1?"this one wire":"these "+info.roles.length+" wires";
+        order.textContent="Rows = output; columns = input. Basis order: "+info.labels.map(s=>"|"+s+"⟩").join(", ")+". Read each label left to right: "+axes+". This matrix acts only on "+scope+".";
         status.textContent=(info.angle===undefined?"":"Angle = "+editorAngle(info.angle)+". ")+(pending?"Preview only. Apply changes to update the placed gate and circuit results.":"Output amplitudes = this matrix times the input amplitude column. The effect on results depends on the input and later gates.");
         detail.classList.toggle("cwb-preview",pending);
       }catch(err){matrix.replaceChildren();delete matrix.dataset.gateMatrix;order.textContent="";status.textContent=err.message+" The circuit has not changed.";}

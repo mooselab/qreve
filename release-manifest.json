@@ -18,8 +18,8 @@
       "bytes": 1729
     },
     "algorithms.js": {
-      "sha256": "19d1183cd4532101ec86f570c4f82ba0268c84a36d4109c6d2f47327f97a9e4c",
-      "bytes": 45365
+      "sha256": "9b259c4a391fe3b5343f37388634a00c63d503d1e2a59f9102461a2979765fe7",
+      "bytes": 45689
     },
     "bloch-plot.css": {
       "sha256": "dc28765b17172f61a17b2d20cbf006c45e97b4e0c7a2c6a431095291ad9a54a8",
@@ -34,72 +34,72 @@
       "bytes": 5605
     },
     "circuit-workbench.js": {
-      "sha256": "7907d49cb29e3f826628d5bab58426476f2262da9ae75ec0ea349f1c6e72be4f",
-      "bytes": 34573
+      "sha256": "3e43bf47fc2897eb73915352cc236a4d718e6913f1cc086032943b17ee3a0d58",
+      "bytes": 34676
     },
     "classroom.css": {
       "sha256": "ad368f3ec0949eb5968020cd04b1ae139fcac413dc8fe2cdd74c4cf0023489da",
       "bytes": 1509
     },
     "classroom.js": {
-      "sha256": "be37745167642cd3ae3e89438a595129235f0e5b32c0b6d385e706fd1ad7da93",
-      "bytes": 13283
+      "sha256": "eb645797ff55efbd5cbc4b0ee37d2abb4430abce8a67179e7f70dfdeacadf09c",
+      "bytes": 13894
     },
     "curriculum.css": {
       "sha256": "5b9cd97a68d3bd3b6a35eb1e7004212f3ef28d8b25863fc791d190c4e7eb3e26",
       "bytes": 4410
     },
     "distribution-view.css": {
-      "sha256": "8e2bc35572a57e00b212e0a8d83c904a79bbabda251a1ac1a8e79ec7c067172f",
-      "bytes": 3466
+      "sha256": "ffe524207c47fd4e7c3ee892d846823a9ec7f5d3f4b7b4e16678011d641f0571",
+      "bytes": 3581
     },
     "distribution-view.js": {
-      "sha256": "6bdc74cf0faae1aa36dc8b2a88eb99b19f70abb9206371d0e71dc57cc68fe4a3",
-      "bytes": 16843
+      "sha256": "39e2f1b2e8831e44a07c13caee26fba3bec89e0ba280f63de84376c876530df9",
+      "bytes": 16863
     },
     "downloads/moose-quantum-local.zip": {
-      "sha256": "f37eb68bccc3ec67f5e626588af7e75f7ad0ecb3a07acd0cd44518181b43d20b",
-      "bytes": 1585138
+      "sha256": "aad37fa7d7af3439caf7c54ec13235d58d8502aaa094b0287d7864275c465d1e",
+      "bytes": 1606397
     },
     "editor.css": {
       "sha256": "5508a43205c8345d141af42c041ea6a5007b9244edc080c6314cdf67a85986df",
       "bytes": 9179
     },
     "editor.js": {
-      "sha256": "b3496a17cc7d22fd6d0372681eac935a5bccca22644055be3f8300eda8258e82",
-      "bytes": 34589
+      "sha256": "8f4029128bca82bf8218b9502618984f803ac99f7f4707727d20eca2987844b6",
+      "bytes": 34587
     },
     "engine.js": {
-      "sha256": "b5f1146a72db8a41222567e798c30afeba05f176b68a9fc1f06517498eaa35fa",
-      "bytes": 18138
+      "sha256": "8cbd924d85533c2f90fe8cc25d78023473c185d8ff130a44dda264a1e7983559",
+      "bytes": 18558
     },
     "experiment-design.css": {
       "sha256": "49aae95093850184c2477aeac235bbb00362beaf1d71f7ba13703acbaf092120",
       "bytes": 6545
     },
     "experiment-design.js": {
-      "sha256": "44b6b8f9659bec1e2a4e52c942fa77d6f54d0a510ea60556f627ae563277807b",
-      "bytes": 14786
+      "sha256": "32cf1bfa5d766830449d4935feeac5808602b332c16eaa954fba89dba47c2520",
+      "bytes": 14993
     },
     "fidelity-lesson.js": {
-      "sha256": "951fde099e1813e37e6bddaad50257186f94ff7670e513594e1a2e5e291698b6",
-      "bytes": 26447
+      "sha256": "9baefc3e9f52f106e125d54c7634085704dea710540fe284fa57277631bba4a8",
+      "bytes": 27737
     },
     "figure-view.css": {
       "sha256": "a552d816cfe38809f0c866836adf9a5fdc0d0dba24736416524caac3f1ede4a7",
       "bytes": 6578
     },
     "figure-view.js": {
-      "sha256": "a3dd2fbc57243fb78a750834b5630775941982c70f334c7ed66bf9c94cebeac4",
-      "bytes": 9677
+      "sha256": "b69f269a92e771d92d1f388bf06e2b453f9020f0cd5a147efaa4189b19d0d1e8",
+      "bytes": 9700
     },
     "foundation.css": {
       "sha256": "80630f0d8721c63da38dbd69458b506e695234094eee620a10c2b5d50dfcb2c6",
       "bytes": 14683
     },
     "foundation.js": {
-      "sha256": "c125572ac0974e39ee6e8ad6b4a3013fa267c64bfdf557a92d390637c82ef036",
-      "bytes": 88307
+      "sha256": "40d0615fd4eea70e01f88c7d33899eef67c8de9690ebc25384fc9e377fbd3bac",
+      "bytes": 88471
     },
     "getting-started.css": {
       "sha256": "3993459f18e9de220c83081bf8b909cf64b396c55ba540e8011a5f70e6205a49",
@@ -110,12 +110,12 @@
       "bytes": 10037
     },
     "hybrid-workbench.css": {
-      "sha256": "ee16cede2a79a48faa1407c1ce326db310b833aa4bb261954dc333a93ebdacf4",
-      "bytes": 14201
+      "sha256": "5ffc4e3a287129ff0392ab9461d657d9724bc62ed830357aa1e2a4430d4ea9c0",
+      "bytes": 14200
     },
     "index.html": {
-      "sha256": "2022906349f32808093aeb6bde18f174da06213e6014e3f4a06716b7b3adb1d3",
-      "bytes": 104459
+      "sha256": "62bbc448528fecc2f286216dad978b9858b625a583dd749039f1570cf166f44b",
+      "bytes": 104583
     },
     "katex-local.css": {
       "sha256": "e4d6519bfbc1a66a1160f8d78f5a5ca7a2d20658ddf339816ca8b3ca5e7fd2fd",
@@ -126,28 +126,28 @@
       "bytes": 274279
     },
     "learning-experiments.css": {
-      "sha256": "467e7117d784ee5cf49d375c281575c61490802be5ed05e13d25a12b3c97ad8c",
-      "bytes": 4725
+      "sha256": "c76c0ec1c3ea7682c717b7a501b18f92dd58334e1b145d592e73a063c4fa71ff",
+      "bytes": 4898
     },
     "lesson-frame.js": {
-      "sha256": "a1cf08d2d36fbc7685e98af3075c08bed3715f1239046367a0ff59f453a3af9d",
-      "bytes": 66132
+      "sha256": "c172b1dc13c1015ba2da0440bb8b5724e072b1f068847acc0e5f004ca946dd21",
+      "bytes": 66471
     },
     "lessons.js": {
-      "sha256": "e4f4200782c6cf564f832fcfa764e89843d650f6eade0c174e35065e08286d60",
-      "bytes": 32086
+      "sha256": "5ea8e6300835e61190f610e466aab753c1e896b82d23ab645ae7b46fe3a07940",
+      "bytes": 32628
     },
     "local-download.css": {
       "sha256": "9a014f08aab7da65b02350600b39447a44bb2d796b1507de24ae107744b98392",
       "bytes": 1004
     },
     "majority-lesson.css": {
-      "sha256": "b36e191af7d42903c4bec4118d3ed256a76b820dd2c47f0717cce4864e3e93d4",
-      "bytes": 4791
+      "sha256": "5c4e1bdec372698fa97173ae12365d24bbcc2635db5cd3de6fcf28a34ab6fb54",
+      "bytes": 4787
     },
     "majority-lesson.js": {
-      "sha256": "aea0211c6b279f909b2e495ce2f112ae2423d1db785ac5c6fc05e95e33be86fe",
-      "bytes": 13712
+      "sha256": "95a0ea9717aa2680f87f7bc677249d4c4e5ed8639c3551ca03042beadf0da72f",
+      "bytes": 13844
     },
     "math-view.css": {
       "sha256": "ec34e6e4ec4e0e4661c8a09eb6d8f31133bea0598e1fb22108afa4f7d4ffbcf6",
@@ -158,8 +158,8 @@
       "bytes": 5686
     },
     "mitigation-lesson.js": {
-      "sha256": "d1bbeb9270904ee16be9442c9b351e3f88c92355e5db689f81b26371d9ffbe37",
-      "bytes": 8334
+      "sha256": "76b497f98c50d02dbbfa8253074c15c84ce10cbf47311e633f1cb7a3bd1472bb",
+      "bytes": 8489
     },
     "mitigation-panel.js": {
       "sha256": "c96a83e982bb0d9ed13f23e0f8fc88adeb33cc24cffc433836013e65149b4204",
@@ -190,8 +190,8 @@
       "bytes": 12155
     },
     "noise-engine.js": {
-      "sha256": "a04c1f8f8178ac914e5f499d2626074b6c4972614f8fc3871cbc0301e072f866",
-      "bytes": 29609
+      "sha256": "6bf3274147de2b0d884773aa992b945ea0d688915988957c1b66a57f488ad2ac",
+      "bytes": 31940
     },
     "noise-explorer.js": {
       "sha256": "25258f23af100b34426d4f440f349717e4eb2e6eeff9c3c0dbc0053f500a9593",
@@ -202,8 +202,8 @@
       "bytes": 6449
     },
     "noise-studio.js": {
-      "sha256": "6ce2e7d14fecac30b10ca71559cd876416892bc8adfb7447af13bba4f626de8b",
-      "bytes": 33819
+      "sha256": "8b589a060275f62c13a60855d0a60af8bb46ff8f2598c97188f16d20f3d66e45",
+      "bytes": 33752
     },
     "noise-workspace.js": {
       "sha256": "279360f0c0089b5274de94d3b7e0aad479d2ccc3fc878e7bd1b8dea0af9b838f",
@@ -214,68 +214,68 @@
       "bytes": 6639
     },
     "notes.css": {
-      "sha256": "f2e9b0b8e0b608a14d4e057a780426b843cdc35dc2d968cd0e6be8175b8de50b",
-      "bytes": 2747
+      "sha256": "88c53785dc28d006c84063dd9450e962a6cd68d77282c50d6b1a1999ca4b9e94",
+      "bytes": 2870
     },
     "notes.js": {
-      "sha256": "d1caa4fd6e0df8a64986ed32ef257dabf8b6e1d7123892bf9b59e8cc0071fc9a",
-      "bytes": 16716
+      "sha256": "721b53cf133be7aea953b3cf1eda9f8ddbf1057c57b3752b8382fbe845488bfd",
+      "bytes": 17422
     },
     "optimization.js": {
-      "sha256": "a259a30ea606496170f41a090eb58ebec4a45a598788ff6445a937b8c573726c",
-      "bytes": 39847
+      "sha256": "d1f66d33fd9c2fb0129b49de7aadc214b339dcdb42baccde75f0ea12ce6be75a",
+      "bytes": 39859
     },
     "optimizer-circuit.css": {
-      "sha256": "22052976bf9f4af2e1c1dada672e864324a783eb053a4011d106365848b955c2",
-      "bytes": 10926
+      "sha256": "5c265ca440df30c84d3fedc02259bd56b35c5a2bd6051ea3652e8a01c17506e8",
+      "bytes": 11052
     },
     "optimizer-circuit.js": {
-      "sha256": "db1b58369b542006786686b1b5b7f91bbd7390d3cb9b8ab8f25d9938d27cf20e",
-      "bytes": 15138
+      "sha256": "7df159da898b3609ea14d5350dddf1d44f62d3833d94cd90364240c0f301b9b6",
+      "bytes": 15180
     },
     "optimizer-panel.js": {
-      "sha256": "24da91ad91d65c042b3dadcd76ab4929a93a48e22cd17d9001661ac357b017c6",
-      "bytes": 94290
+      "sha256": "b471db1df99447cda8739aa49ca9c20585b0c39bf756aaf38a490d0eabf4eee0",
+      "bytes": 94909
     },
     "optimizer-readout.css": {
       "sha256": "e9c5c3735cea635681dce7a29a21bb7cf412b8f6cded1503b334d15d70b74e54",
       "bytes": 5317
     },
     "optimizer-readout.js": {
-      "sha256": "aeea00c856a49618781a934803b0bd5231a06b2c36a2376f437508386d15bc0e",
-      "bytes": 19913
+      "sha256": "3875c2dcf4c0ff9dd5c95ecb4a4b740c2ae053c57187fe72b887c60a5263864a",
+      "bytes": 20148
     },
     "optimizer.css": {
       "sha256": "1a10c3254758f1c011a67b7dccd20b530685dddc793544507e1761d1d4005d02",
       "bytes": 4342
     },
     "purity-lesson.js": {
-      "sha256": "8f2549a5356d5db7afb7a8fb2503de257b4cdbed385809f3994c8d9b30c71207",
-      "bytes": 6166
+      "sha256": "31e6e66459dd20bef8963fc49b8c450f5371e01c121ff3cffe8879dc3d4b88c1",
+      "bytes": 6188
     },
     "qaoa-gradient-guide.js": {
       "sha256": "bb879b98b079156cb74fa26ef670513742bc0a9001e6c4c059742871c9e527f9",
       "bytes": 18454
     },
     "qaoa-layer-explanation.js": {
-      "sha256": "fb44eb55c93f3d7ced1f901cf709e412d2b535b5d936cb930e817e696ff4534c",
-      "bytes": 12330
+      "sha256": "958eed9c8390888eba610654c2e7ed7201f633a8dcd29494c171b4308d1b56c7",
+      "bytes": 12402
     },
     "qaoa-measurement-guide.js": {
-      "sha256": "6f53085749a54c8b0fe386820a996e101dfb558be58be06fa8d68805656c9ae3",
-      "bytes": 14873
+      "sha256": "f6552b90eb28f9aba56bcd39d443ca90b3b810afd166a6499feb3c6b2e04437a",
+      "bytes": 14884
     },
     "qaoa-model.js": {
-      "sha256": "2699576f078dc1b302a4f3bb34a7a683c7a378ea9291b8797cd0f75f4e6d3ec7",
-      "bytes": 19371
+      "sha256": "ca1dd288a0dd226e9c2867d66a3c38514d046d36ef3e380de371a34a9ceaaa51",
+      "bytes": 19382
     },
     "qbridge-lesson.css": {
-      "sha256": "a3e9a4ac860f972ba98606a4b67ca76f56658aa49d962e1076760db2f2fc059e",
-      "bytes": 5358
+      "sha256": "0d79859925a1c871150fb57d71f9e5aa5463c0d6596a20692b98e1a30eddf621",
+      "bytes": 5655
     },
     "qbridge-lesson.js": {
-      "sha256": "73a9a8a7a326efcce7d26825ebac2dbd2dce9483b750e3a368fd1c483a846d8c",
-      "bytes": 24115
+      "sha256": "22cda9b27ff85698c6b64ee09032bb67584f832fc4ed7d72f68d329108fa0c6d",
+      "bytes": 25810
     },
     "qec-codes.js": {
       "sha256": "b7ba58930ba489da0e1537f2ed1f797daa7f73421bc3d26d34221e3e7bee3557",
@@ -290,20 +290,20 @@
       "bytes": 6697
     },
     "qec-teaching.js": {
-      "sha256": "19cc6bb16e923ea8bda8b9d02010a5b41f9beff919060ab3c9615021c559edda",
-      "bytes": 33547
+      "sha256": "d0e09b75d8aa2da9fab5218ce60ca2c21c70c2c9a8d651b60805199dc7e4908e",
+      "bytes": 34047
     },
     "qmon-diagram.css": {
-      "sha256": "ee71be45c1638f21458d92d29b881ef332b5825d02f3c04528b476d16e6ad061",
-      "bytes": 3060
+      "sha256": "46636adfd98c55830ad9a5faacaed74d7625b654f2e67609bb1160aaa28e09e4",
+      "bytes": 3141
     },
     "qmon-diagram.js": {
-      "sha256": "9d6fcb30dceb1d9c4da2815944b95ef188f4d2fca984d12e45322578d7894cd6",
-      "bytes": 14761
+      "sha256": "1892a4a58dc548babd72ceb26186fd0fb5d53162c2567b47d5520230c57ca051",
+      "bytes": 14850
     },
     "qmon-lesson.js": {
-      "sha256": "dccde42e5b5229ce1c0752a4092da23b0468cf9a50edcf20a81dd94cd18faacb",
-      "bytes": 39304
+      "sha256": "0b554609cd294ef96d7ec36e0b00d4dfb6a44cd13a5749380e9f72932d8c46e7",
+      "bytes": 39806
     },
     "qreve-palette.css": {
       "sha256": "fb1ba9c38799c85f09eab855f3083aca50829b93579b377bb6ad4e43544f4d28",
@@ -322,24 +322,24 @@
       "bytes": 6248
     },
     "qubo-ising-lesson.js": {
-      "sha256": "2e5eee3dd127e2909cb9806fd7d1fd25c37a1534d25942c3c1e1179285c4c164",
-      "bytes": 29739
+      "sha256": "5ae71955b17f62a44428f15cd79f17f57f83bc08bf2a726081fdf2bbf918edd8",
+      "bytes": 29743
     },
     "schmidt-view.css": {
-      "sha256": "9e4327f361818a44c89402c281b587f49d84289e9b1eb0b6d4ade2f77d5ce96b",
+      "sha256": "52a78d66a9ecd75010f07fa58b804bfa788043ed662dbe02f49711cb968b2b2f",
       "bytes": 5307
     },
     "schmidt-view.js": {
-      "sha256": "4d45bb30d09f7148cbb57b1211184e55f0e740003fc88ea9750c933e64fc24a1",
-      "bytes": 23562
+      "sha256": "cab2564e2e5ec3ab78116a19aaa5c8b604385b7ba1e60cca580674c06ed1c5a8",
+      "bytes": 24141
     },
     "schmidt.js": {
       "sha256": "f072b5181547b343310911d9bac0b092f1853726a8e17e1551fb79c69b01f121",
       "bytes": 3799
     },
     "simulator-model.js": {
-      "sha256": "2d40eec1e33df28ab2a85c6c7611baf429f8f5076d9855afa260adefa1582a33",
-      "bytes": 7115
+      "sha256": "3d92cdaea8966cdbc7080fb99559750ee75cfd33cec081c94c6135edcfb5a3ce",
+      "bytes": 7120
     },
     "simulator-panel.css": {
       "sha256": "e6d0876f8dd420ae975ead952703aa8e320a6da9bb1461066d2863b3470fa5bd",
@@ -350,60 +350,60 @@
       "bytes": 22968
     },
     "software-practice.css": {
-      "sha256": "dbfb199743fc2f25fb143943a1e4089989fb3f1de5a61ee971ced3e37a4a4aed",
-      "bytes": 25779
+      "sha256": "bb4a72e27229f0798f53147517424a4e1c59439d9d6ee3857d7d1403440ca235",
+      "bytes": 25941
     },
     "software-practice.js": {
-      "sha256": "5445e1a6df21d3852db6691da40a43d4138f9fdc92da91d60856fcc1827c058c",
-      "bytes": 168134
+      "sha256": "3ce962a91828545519c350d791bd2271048d2a0053d0f7ad7db343ee22355678",
+      "bytes": 173355
     },
     "spectral.js": {
       "sha256": "2d336c13301566dafeb6e040e19dca38d672609cd073b37c2dae5af9b55ecee1",
       "bytes": 12413
     },
     "state-lessons.css": {
-      "sha256": "cbf5fe7bbbc96986a1d8ebc6f252fd89a2d0d16b407a8a1070d040ca97f5fe29",
-      "bytes": 2726
+      "sha256": "8c4a2cf58b3b3ab94fd80c2d620a32cb782709b61e3ca847aad1bd982b19550f",
+      "bytes": 2830
     },
     "state-lessons.js": {
-      "sha256": "68a34afe301318b02fb6e43f4daf7ebc203f2f567e8f10c637a971d94477072b",
-      "bytes": 24577
+      "sha256": "a0a5bb7a2a41736ce4b0fe4a4206ff71d2c44e8b95da7c90bab20901a295a439",
+      "bytes": 25370
     },
     "state-view.css": {
-      "sha256": "0f394cc7f8d9aa6551d66bc6526ad6747a4d1acbe04046888d6f1f6bc557dbd6",
-      "bytes": 3256
+      "sha256": "af56f8b37c46f2e27cc38f4e7de6e48e8e9178ca968142921d0c6ac14ffe5cc5",
+      "bytes": 3356
     },
     "state-view.js": {
-      "sha256": "42905c1b88e90f5104472c6709a4284c2a5c93a3a60a91f66d3fa401caedf197",
-      "bytes": 15136
+      "sha256": "e780afbbf2979fe7a5066da539dfe550afe423676206971471bd578576be0b62",
+      "bytes": 15986
     },
     "studio.css": {
       "sha256": "c98ef4d3ad84b3b07181ad287be1d9c39e5cee62d194cfca0a394005bc6e22d1",
       "bytes": 15127
     },
     "studio.js": {
-      "sha256": "cc6ae0e979ed92a7fdcf4b391006b57dda30af0e51a1657c851960cc9bc255b3",
-      "bytes": 64686
+      "sha256": "819d72b491b6b3267213fa9732fe3239a918670e5a317e139f73b7483c5eefd1",
+      "bytes": 67047
     },
     "teaching.css": {
       "sha256": "60474f9f008aac2eae54eb9432db16f3e96e6da193e012a04a3c74a0929ecc39",
       "bytes": 11587
     },
     "tricolor.css": {
-      "sha256": "035b74722f2b2c694edb0e40276340716cd76ad385f6bf09f9809bfc6cabee5d",
-      "bytes": 18333
+      "sha256": "1fbde19166093c62746ca3723c6331e926b5ac38dd40f7da2ae8c99dc69c65d3",
+      "bytes": 18761
     },
     "vqe-energy-guide.js": {
-      "sha256": "8cb8f5ecb1a0914a4f2f04b00db47a267455302affee0eff5aefd3fe443acf48",
-      "bytes": 23830
+      "sha256": "872651e53d2101e97d9c9eba99658c783a6737d57514d4a42c8f120a305892d7",
+      "bytes": 23865
     },
     "vqe-gradient-guide.js": {
       "sha256": "1672ef1375c702689abe8553e299b1ad0c21efec4ce7692792b74497bef22c0d",
       "bytes": 15961
     },
     "vqe-measurement-circuits.js": {
-      "sha256": "7de30feea93e041a9ce38ee67a73a433028156954af185b54c78cacb94d0904c",
-      "bytes": 13059
+      "sha256": "134e29a7d4f703a3dcdc6ee173e046475f578e096a45655fa9ac5824ce8f82ab",
+      "bytes": 13515
     }
   }
 }

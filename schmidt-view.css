@@ -43,7 +43,7 @@
 .qmon-workflow li {border-top:3px solid #2057aa;padding:.7rem;background:#eef4ff;font-weight:650}
 .qmon-workflow li:nth-child(3n) {border-color:#b52a45;background:#fff1f4}
 .qm-read-lesson .sp-form output {display:block;padding:.55rem;background:#f0f5fc}
-.qmon-scan-board .ke-column > button.qmon-candidate {position:absolute;right:1px;top:calc(var(--ke-head) + (var(--qmon-wire) + .5)*var(--ke-row-h));transform:translateY(-50%);width:13px;height:13px;min-height:0;padding:0;border:1.5px solid white;border-radius:50%;background:#97d1ff;z-index:5;cursor:pointer}
+.qmon-scan-board .ke-column > button.qmon-candidate {position:absolute;right:1px;top:calc(var(--ke-head) + (var(--qmon-wire) + .5)*var(--ke-row-h));transform:translateY(-50%);width:13px;height:13px;min-height:0;padding:0;border:1.5px solid white;border-radius:50%;background:#97d1ff;z-index:1;cursor:pointer}
 .qmon-scan-board .ke-column > button.qmon-candidate[data-eligible=false] {background:#ff91a7}
 .qmon-scan-board .ke-column > button.qmon-candidate[aria-pressed=true] {outline:2px solid white;outline-offset:3px}
 .qmon-scan-board .ke-stage.qmon-cone-gate {filter:drop-shadow(0 0 5px #80c7ff)}

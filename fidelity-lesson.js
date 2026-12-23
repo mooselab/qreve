@@ -16,6 +16,33 @@ const FidelityLesson=(()=>{
   }
   const number=x=>Number(x.toPrecision(8)).toString();
   const word=(i,n)=>i.toString(2).padStart(n,"0").split("").reverse().join("");
+  // Clean only the worked example, after calculating the full-precision fidelity.
+  // A cancelled amplitude can leave first-order residue in coherences, but
+  // populations and the corresponding pure-state contributions are quadratic.
+  function displayCheckpoint(r,beforeCount,selectedCount){
+    const {up,down}=r.channel;
+    function clean(v,gates,...matrices){
+      const eps=NoiseEngine.amplitudeRoundoff(gates);
+      for(let i=0;i<r.d;i++){
+        if(Math.hypot(v[2*i],v[2*i+1])>eps)continue;
+        v[2*i]=v[2*i+1]=0;
+        for(const rho of matrices)for(let j=0;j<r.d;j++){
+          if(i===j&&(up||down))continue; // A physical decay tail is not gate roundoff.
+          for(const k of [2*(i*r.d+j),2*(j*r.d+i)]){
+            if(Math.hypot(rho[k],rho[k+1])<=(i===j?eps**2:eps))rho[k]=rho[k+1]=0;
+          }
+        }
+        if(v===r.idealAfter){
+          const term=r.terms[i];
+          term.re=term.im=0;
+          if(Math.hypot(...term.rhoPsi)<=eps)term.rhoPsi=[0,0];
+        }
+      }
+    }
+    clean(r.idealBefore,beforeCount,r.before);
+    clean(r.idealAfter,beforeCount+selectedCount,r.gateOnly,r.after);
+    for(const column of r.columns)clean(column,selectedCount);
+  }
   function calculationCode(p,counts,shots){
     return `function distributionFidelity(p, q) {
   if (p.length !== q.length || !p.length) throw Error("Match the outcomes first.");
@@ -132,7 +159,7 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       try{readSettings();NoiseStudio.state.update("noise-compare",{program:noiseProgram(selection.program),noise:saved.noise,shots:saved.shots,basis:saved.basis,wire:0});location.hash="lab=noise-compare";}
       catch(e){status.textContent=e.message;}
     });links.append(transfer);
-    next.append(el("p","The transfer button explicitly replaces the noise module's shared experiment with this circuit and noise model. From Compare executions, ZNE and PEC can use that same experiment. Mitigation reduces bias in estimates; it does not repair the already measured quantum state."));
+    next.append(el("p","The transfer button explicitly replaces the noise module's shared experiment with this circuit and noise model. From Compare executions, you can use that same experiment for zero-noise extrapolation (ZNE) and probabilistic error cancellation (PEC). Mitigation reduces bias in estimates; it does not repair the already measured quantum state."));
     const refs=el("details");refs.append(el("summary","Metric definitions and public references"));
     for(const [title,url] of [["Hellinger fidelity (Qiskit definition)","https://quantum.cloud.ibm.com/docs/en/api/qiskit/quantum_info#hellinger_fidelity"],["Quantum state fidelity (squared convention)","https://quantum.cloud.ibm.com/docs/en/api/qiskit/quantum_info#state_fidelity"],["Application-Oriented Performance Benchmarks for Quantum Computing","https://arxiv.org/abs/2110.03137"],["SupermarQ: A Scalable Quantum Benchmark Suite","https://arxiv.org/abs/2202.11045"]]){const p=el("p"),a=el("a",title);a.href=url;a.target="_blank";a.rel="noopener noreferrer";p.append(a);refs.append(p);}next.append(refs);
     let token=0,disposed=false,selection=null,valid=false,summary="";
@@ -189,14 +216,20 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
       if(!selection?.step){workedBody.append(el("p","No gate is selected yet. Choose gate 1 (or Next frame) to see its matrix and numerical calculation. At step 0 all amplitudes except the all-zero amplitude are zero; no noise channel has been applied."));return;}
       try{
         const s=selection,op=s.sequence[s.step-1],r=NoiseEngine.gateCalculation(noiseProgram(s.beforeProgram,s.selectedOps.length),s.selectedOps.map(noiseOp),saved.noise),complex=(re,im)=>Ket.format.complex(re,im);
+        displayCheckpoint(r,s.beforeProgram.ops.length,s.selectedOps.length);
         workedBody.append(el("h3","Gate "+s.step+": "+op.name.toUpperCase()+" on "+op.q.map(q=>"q"+q).join(", ")+(op.a==null?"":"; angle = "+number(op.a)+" rad")),
           el("p","1. Apply the selected gate to the ideal input state. The gate inspector beside the circuit shows its local matrix and parameter. Below, the amplitudes refer to the entire register."),
-          formula(String.raw`|\psi_{k}\rangle=U_k|\psi_{k-1}\rangle`),StateLessons.stateDisplay(r.idealBefore,r.n),el("p","After this gate:"),StateLessons.stateDisplay(r.idealAfter,r.n),
-          el("p","2. For the noisy state, apply the same gate, then the configured channel on each operand. Earlier noise is already included in the incoming density matrix."),formula(String.raw`\rho_k=\mathcal E_k(U_k\rho_{k-1}U_k^\dagger)`));
+          formula(String.raw`|\psi_{k}\rangle=U_k|\psi_{k-1}\rangle`),StateLessons.stateDisplay(r.idealBefore,r.n),el("p","After this gate:"),StateLessons.stateDisplay(r.idealAfter,r.n));
         const multiply=el("details"),pick=el("select"),values=el("div"),pickLabel=el("label","Output amplitude to calculate ");
-        pick.setAttribute("aria-label","Output amplitude to calculate");for(let i=0;i<r.d;i++)pick.add(new Option("|"+word(i,r.n)+">",i));
+        pick.setAttribute("aria-label","Output amplitude to calculate");for(let i=0;i<r.d;i++)pick.add(new Option("|"+word(i,r.n)+"⟩",i));
         pickLabel.append(pick);multiply.append(el("summary","Multiply a matrix row by the incoming statevector"),formula(String.raw`\psi_{k,i}=\sum_j (U_k)_{ij}\,\psi_{k-1,j}`),pickLabel,values);
-        const row=()=>{const i=+pick.value;values.replaceChildren(table(["Input j","Matrix entry Uᵢⱼ","Input amplitude ψⱼ","Product Uᵢⱼ ψⱼ"],r.columns.map((v,j)=>{const a=v[2*i],b=v[2*i+1],x=r.idealBefore[2*j],y=r.idealBefore[2*j+1];return [word(j,r.n),complex(a,b),complex(x,y),complex(a*x-b*y,a*y+b*x)];})),el("p","Add the last column: output amplitude for |"+word(i,r.n)+"> = "+complex(r.idealAfter[2*i],r.idealAfter[2*i+1])+"."));};pick.onchange=row;row();workedBody.insertBefore(multiply,workedBody.children[5]);
+        const row=()=>{
+          const i=+pick.value,output=complex(r.idealAfter[2*i],r.idealAfter[2*i+1]);
+          values.replaceChildren(table(["Input j","Matrix entry Uᵢⱼ","Input amplitude ψⱼ","Product Uᵢⱼ ψⱼ"],r.columns.map((v,j)=>{const a=v[2*i],b=v[2*i+1],x=r.idealBefore[2*j],y=r.idealBefore[2*j+1];return [word(j,r.n),complex(a,b),complex(x,y),complex(a*x-b*y,a*y+b*x)];})),
+            el("p","Add the last column: output amplitude for |"+word(i,r.n)+"⟩ "+(output.startsWith("≈")?"":"= ")+output+"."));
+        };
+        pick.onchange=row;row();
+        workedBody.append(multiply,el("p","2. For the noisy state, apply the same gate, then the configured channel on each operand. Earlier noise is already included in the incoming density matrix."),formula(String.raw`\rho_k=\mathcal E_k(U_k\rho_{k-1}U_k^\dagger)`));
         if(op.name==="P"||s.sequence.slice(0,s.step).some(o=>o.name==="P"))workedBody.append(el("p","The exported P operation is represented by RZ, which differs only by a global phase. This numerical calculation uses that exported representation consistently; fidelities and probabilities are unchanged."));
         if(s.selectedOps.length>1)workedBody.append(el("p","This displayed gate expands into "+s.selectedOps.length+" elementary gates. Noise follows EACH elementary gate. The gate-only column omits all those new noise events; the final column includes them.","ml-caution"));
         const entries=el("details"),matrix=rho=>Array.from({length:r.d},(_,i)=>Array.from({length:r.d},(_,j)=>complex(rho[2*(i*r.d+j)],rho[2*(i*r.d+j)+1])).join("  ")).join("\n");
@@ -241,11 +274,10 @@ for (const [i, label] of ['Ideal','Noisy'].entries()) {
     };
     updateSettings("Ready. Run the circuit to collect counts.");
     const snapshot=()=>{
-      const circuit=selection.sequence.map(op=>op.name+(op.a==null?"":"("+op.a+")")+" "+op.q.map(q=>"q"+q).join(",")).join("; ");
       return [
         valid?saved.shots+" shots per environment; basis "+saved.basis+". "+NoiseEngine.describe(saved.noise):"Invalid settings: "+status.textContent,
         summary||"No result for the current settings.",
-        "Circuit ("+selection.program.n+" qubits): "+(circuit||"no gates")
+        Foundation.circuitSummary(selection.program.n,selection.sequence)
       ].join("\n");
     };
     snapshots.set(root,snapshot);

@@ -60,7 +60,7 @@ const SchmidtView=(()=>{
       el("p",s.eligible?"The second amplitude is numerically zero: one Schmidt term is resolved. This is numerical evidence of a product across this split, not proof of an exact zero.":"The second amplitude is resolved as nonzero: two Schmidt terms are needed. The selected qubit cannot have its own pure statevector."));
     const raw=el("details");raw.dataset.schmidtRaw="";raw.append(el("summary","Unrounded \\(a_2\\)"),el("p",String(s.amplitudes[1])));svd.append(raw);
     const reduced=part("3. Reduced density matrix");
-    reduced.append(el("p","Multiply each row by the complex conjugate of each row, then add over the "+s.columns+" columns. Here are the substituted sums; the lower-left entry is the conjugate of the upper-right."));
+    reduced.append(el("p","For entry (i, j), multiply the value in row i by the complex conjugate of the value in row j "+(s.columns===1?"in the only column.":"in each column, then add the "+s.columns+" products.")+" The lower-left entry is the conjugate of the upper-right."));
     // Bound only the rendered sums, never the engine's calculation or its decision.
     for(const [i,j] of [[0,0],[0,1],[1,1]]){
       const terms=[];
@@ -70,7 +70,10 @@ const SchmidtView=(()=>{
         terms.push(i===j?String.raw`\left|`+complex(...x)+String.raw`\right|^2`:"("+complex(...x)+")\\overline{("+complex(...y)+")}");
       }
       const sum=terms.slice(0,4).join("+")+(terms.length>4?String.raw`+\cdots`:"")||"0";
-      reduced.append(eq("(\\rho_{q_"+s.wire+"})_{"+i+j+"}\\approx "+sum+"\\approx "+complex(...s.rho[2*i+j])));
+      const entry="(\\rho_{q_"+s.wire+"})_{"+i+j+"}",value=complex(...s.rho[2*i+j]);
+      reduced.append(eq(s.columns===1?
+        "\\begin{gathered}"+entry+"\\\\\\approx "+sum+"\\\\\\approx "+value+"\\end{gathered}":
+        entry+"\\approx "+sum+"\\approx "+value));
     }
     reduced.append(el("p","Zero products are omitted. Long sums show the first four nonzero terms; every column is included in the computed result."),
       eq("\\rho_{q_"+s.wire+"}\\approx"+matrixTex([s.rho.slice(0,2),s.rho.slice(2)].map(row=>row.map(z=>complex(...z))))),
@@ -105,6 +108,12 @@ const SchmidtView=(()=>{
   }
   function scanPrinciples(host){
     host.append(el("p","Start from the all-zero register and apply the reference gates in numbered order. After each gate, test EVERY qubit that gate acts on against all remaining qubits. Gates sharing a column are still inspected one numbered gate at a time."));
+    const terms=el("details",null,"qmon-details");
+    terms.append(el("summary","Five terms in the Schmidt scan"));
+    for(const word of ["singular value","orthonormal","conjugate transpose","eigenvalue","GHZ state"]){
+      const line=el("p");line.append(el("strong",word+": "),LessonFrame.glossary[word]);terms.append(line);
+    }
+    host.append(terms);
     generalCards(host);
   }
   function scanCalculation(host,row){

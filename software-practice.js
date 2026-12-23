@@ -180,18 +180,45 @@ const SoftwarePractice = (() => {
   }
   // Gate parameters identify the instruction; rounding them can hide the edit being diagnosed.
   const prettyOp=op=>op.g.toUpperCase()+(op.a==null?"":"("+op.a+")")+" "+op.q.map(q=>"q"+q).join(", ");
-  function basisProb(n,v,basis){
-    if(basis!=="Z"&&basis!=="X")throw Error("Choose X or Z.");
-    const change=basis==="X"?Array.from({length:n},(_,q)=>h(q)):[];
-    return sim.probabilities(change.length?sim.evolve(n,change,v):v).map(branchProbability);
+  // Only Clifford prefixes have a known gap between zero and a nonzero branch.
+  // Never infer a special angle from proximity: a tiny deliberate rotation is data.
+  function roundoffBound(ops){
+    const known=ops.every(({g,a})=>{
+      if(!sim.rotated.includes(g))return g!=="t"&&g!=="ccx";
+      const unit=g==="cp"?Math.PI:Math.PI/2;
+      return Math.abs(a)<=2*Math.PI&&a===Math.round(a/unit)*unit;
+    });
+    return known?8*(ops.length+1)*Number.EPSILON:0;
+  }
+  function distribution(v,ops){
+    const cutoff=roundoffBound(ops)**2;
+    const p=sim.probabilities(v).map(x=>x<=cutoff?0:x),norm=p.reduce((s,x)=>s+x,0);
+    return p.map(x=>x/norm);
   }
   function probabilityGap(x,y){
     const gap=Math.abs(x-y);
     return gap<=amplitudeNoise*Math.max(x,y)?0:gap;
   }
-  function distance(n,a,b,basis){
-    const p=basisProb(n,a,basis),q=basisProb(n,b,basis);
-    return p.reduce((s,v,i)=>s+probabilityGap(v,q[i]),0)/2;
+  function distance(p,q){
+    // For a common majority outcome, recover its change from the other
+    // branches. Direct subtraction near 1 can lose the entire difference.
+    const majority=p.findIndex((x,i)=>x>.5&&q[i]>.5);
+    let gain=0,loss=0;
+    const gaps=p.map((x,i)=>{
+      if(i===majority)return 0;
+      const gap=probabilityGap(x,q[i]);
+      if(x>q[i])loss+=gap;else gain+=gap;
+      return gap;
+    });
+    if(majority>=0)gaps[majority]=Math.abs(gain-loss);
+    // Equal for exact distributions; one side may have rounded away.
+    return {gaps,tv:clamp(Math.max(gain,loss))};
+  }
+  function compareReadout(n,vectors,prefixes,basis){
+    if(basis!=="Z"&&basis!=="X")throw Error("Choose X or Z.");
+    const change=basis==="X"?Array.from({length:n},(_,q)=>h(q)):[];
+    const probabilities=vectors.map((v,i)=>distribution(change.length?sim.evolve(n,change,v):v,[...prefixes[i],...change]));
+    return {probabilities,...distance(...probabilities)};
   }
   function boundaries(a,b,stop){
     const end=Math.max(a.ops.length,b.ops.length);
@@ -204,8 +231,9 @@ const SoftwarePractice = (() => {
     const frames=[a,b].map(p=>{let s=v;return [s,...p.ops.map(op=>s=sim.evolve(p.n,[op],s))];});
     const rows=Array.from({length:Math.max(a.ops.length,b.ops.length)+1},(_,stop)=>{
       const at=boundaries(a,b,stop),[u,w]=at.map((j,k)=>frames[k][j]);
-      const tv=distance(a.n,u,w,basis);
-      return {stop,at,vectors:[u,w],tv,...comparePureStates(u,w,tv),states:[snapshot(u,a.n,wire),snapshot(w,b.n,wire)],
+      const prefixes=[a,b].map((p,i)=>[...prep,...p.ops.slice(0,at[i])]);
+      const readout=compareReadout(a.n,[u,w],prefixes,basis);
+      return {stop,at,n:a.n,vectors:[u,w],...readout,...comparePureStates(u,w,readout.tv),states:[snapshot(u,a.n,wire),snapshot(w,b.n,wire)],
         raw:Math.hypot(...w.map((c,i)=>c-u[i]))};
     });
     return {n:a.n,rows,firstState:rows.find(r=>r.differs)?.stop??null,firstDist:rows.find(r=>r.tv>epsilon)?.stop??null};
@@ -224,9 +252,9 @@ const SoftwarePractice = (() => {
     if(!Array.isArray(inputs)||inputs.length<1||inputs.length>32)throw Error("Use 1-32 product inputs.");
     return inputs.map(input=>{
       if(typeof input!=="string" || input.length!==a.n)throw Error("Every test word must match the wire count.");
-      const prep=product(a.n,input),[u,v]=[a,b].map(p=>sim.evolve(p.n,[...prep,...p.ops]));
-      const tv=distance(a.n,u,v,basis);
-      return {input,n:a.n,basis,vectors:[u,v],tv,...comparePureStates(u,v,tv),states:[snapshot(u,a.n,wire),snapshot(v,b.n,wire)]};
+      const prep=product(a.n,input),prefixes=[a,b].map(p=>[...prep,...p.ops]);
+      const [u,v]=prefixes.map(ops=>sim.evolve(a.n,ops)),readout=compareReadout(a.n,[u,v],prefixes,basis);
+      return {input,n:a.n,basis,vectors:[u,v],...readout,...comparePureStates(u,v,readout.tv),states:[snapshot(u,a.n,wire),snapshot(v,b.n,wire)]};
     });
   }
   function testVerdict(rows,criterion="distribution"){
@@ -325,7 +353,7 @@ const SoftwarePractice = (() => {
       return sim.evolve(width,gates.slice(0,j),v);
     }
     const final=[0,1].map(k=>replay(k,gates.length)),full=joint||(method==="projection"&&property==="target");
-    const dists=final.map(v=>sim.probabilities(v)),exactGap=joint?halfL1(dists[1],dists[0]):null;
+    const dists=final.map((v,k)=>distribution(v,[...prefixes[k],...gates])),exactGap=joint?distance(...dists).tv:null;
     function exact(v,k){
       if(stat)return one(v,wire);
       if(method==="ancilla"||property==="wire")return one(v,flag?n:wire,inverseNoise);
@@ -348,7 +376,7 @@ const SoftwarePractice = (() => {
     // One planned comparison with a false-alarm bound of 5%. For two outcomes this is
     // sqrt(ln 40 / 2N); for K outcomes the union bound over outcome subsets gives ln((2^K-2) 20).
     const radius=toleranceFor(n,shots,joint);
-    const observedGap=joint?halfL1(bins[1].map(c=>c/shots),dists[0]):stat?Math.abs(counts[1]/shots-rates[0]):null;
+    const observedGap=joint?distance(bins[1].map(c=>c/shots),dists[0]).tv:stat?probabilityGap(counts[1]/shots,rates[0]):null;
     const flagged=stat?observedGap>radius:counts[1]>0;
     const measure=flag?"Measure flag q"+n+": 1 rejects.":joint?"Measure every data wire in "+basis+"; compare the whole distribution with the reference.":
       stat?"Measure q"+wire+" in "+basis+"; count ones.":
@@ -356,7 +384,7 @@ const SoftwarePractice = (() => {
     // Fidelity of each program to itself after the reading, with the outcome forgotten.
     const retainedBoth=final.map((v,k)=>full?dists[k].reduce((s,p)=>s+p*p,0):rates[k]**2+(1-rates[k])**2);
     const decoded=stat?null:initialStates.map(v=>snapshot(sim.evolve(n,blocks[0].ops,v),n,wire));
-    const readoutGap=joint?exactGap:stat?Math.abs(rates[1]-rates[0]):rates[1];
+    const readoutGap=joint?exactGap:stat?probabilityGap(rates[1],rates[0]):rates[1];
     const visible=readoutGap>epsilon;
     const {f,traceDistance,differs}=comparePureStates(...initialStates,readoutGap);
     const bounds=stat?gapBounds(...(joint?dists:rates.map(p=>[1-p,p])),observedGap):null;
@@ -992,6 +1020,7 @@ const SoftwarePractice = (() => {
   function outcomeChart(r){
     const stat=r.method==="statistical",full=r.joint||(r.method==="projection"&&r.property==="target");
     const chart=el("div",undefined,"sp-outcome-chart"),t=el("table"),head=el("thead"),tr=el("tr"),body=el("tbody");
+    chart.setAttribute("aria-label",checks[r.method].name+": measured outcomes");
     chart.append(t);t.append(el("caption","Measured outcomes · "+plural(r.shots,"fresh preparation")+" per circuit"),head,body);
     for(const label of [r.joint?"Recorded word":full?"Decoded word":r.method==="ancilla"?"Flag bit":"Measured bit","Reference","Candidate"]){
       const th=el("th",label);th.scope="col";tr.append(th);
@@ -1176,7 +1205,7 @@ const SoftwarePractice = (() => {
     // Verdict against ground truth.
     const truth=el("details",undefined,"sp-truth"),grid=el("table");truth.dataset.outcome=r.outcome;
     const belowCutoff=r.outcome==="detected"&&!r.differs;
-    truth.append(el("summary","Was the check result correct?"),el("p","The simulator compares complete states independently of the sampled assertion. Trace distance: "+fmt(r.traceDistance)+". Numerical tolerance: "+epsilon+". This run: "+
+    truth.append(el("summary","Was the check result correct?"),el("p","The simulator compares complete states independently of the sampled assertion. Trace distance is the largest difference in the probability of an event over all possible measurements of the two states. Trace distance: "+fmt(r.traceDistance)+". Numerical tolerance: "+epsilon+". This run: "+
       (r.differs?"the states differ. "+(r.flagged?"The check raised an alarm.":"The check did not raise an alarm, so it missed the difference."):
         belowCutoff?"the state difference is within tolerance, but a decoded failure is impossible for the ideal reference. The check detected a small difference.":
         "the states agree within tolerance for this input. "+(r.flagged?"The check raised a false alarm.":"The check correctly raised no alarm."))));
@@ -1250,16 +1279,25 @@ const SoftwarePractice = (() => {
     const d=el("details",undefined,"sp-inspect");d.open=!!memory?.open;d.append(el("summary",title));
     if(memory)d.ontoggle=()=>{memory.open=d.open;};fill(d);host.append(d);return d;
   }
-  function vectorPair(host,vectors,n,basis="Z"){
+  function vectorPair(host,row,basis){
+    const {vectors,n}=row;
     const cards=el("div",undefined,"sp-state-pair");
     vectors.forEach((v,k)=>{const c=el("section");c.append(el("h4",k?"Actual: candidate":"Expected: reference"),StateLessons.stateDisplay(v,n));cards.append(c);});host.append(cards);
-    const p=vectors.map(v=>basisProb(n,v,basis));
-    host.append(table(["Outcome (q0 first)","Expected probability","Actual probability","Absolute difference"],p[0].map((x,i)=>probabilityRow(sim.display.bits(i,n),x,p[1][i])),
+    host.append(table(["Outcome (q0 first)","Expected probability","Actual probability","Absolute difference"],probabilityRows(row),
       "Exact "+basis+"-basis probabilities, not sampled frequencies. TVD is half the sum in the last column."));
   }
-  function probabilityRow(label,a,b){
-    const left=fmt(a),right=fmt(b),gap=probabilityGap(a,b);
-    return left===right&&gap>epsilon?[label,String(a),String(b),fmt(gap)]:[label,left,right,fmt(gap)];
+  function probabilityRows({n,probabilities,gaps}){
+    return gaps.map((gap,i)=>{
+      const values=probabilities.map(p=>{
+        if(p[i]>.9999){
+          const tail=p.reduce((s,x,j)=>i===j?s:s+x,0);
+          if(tail>0)return "1 - "+fmt(tail);
+        }
+        return fmt(p[i]);
+      });
+      const showRaw=values[0]===values[1]&&gap>epsilon;
+      return [sim.display.bits(i,n),...(showRaw?probabilities.map(p=>String(p[i])):values),fmt(gap)];
+    });
   }
   function debugView(out,r,a,b,wire,basis,repair){
     const first=i=>i===null?"None":"Gate "+i;
@@ -1285,11 +1323,11 @@ const SoftwarePractice = (() => {
       const local=el("section");local.dataset.debugWire=wire;
       local.append(el("h4","Inspect q"+wire+" at step "+j),
         table(["Program","Bloch X","Bloch Y","Bloch Z","P(1) in "+basis],row.states.map((s,i)=>{
-          const v=row.vectors[i],read=basis==="X"?sim.evolve(r.n,[h(wire)],v):v;
-          return [i?"Candidate":"Reference",...s.bloch.map(fmt),fmt(one(read,wire,0))];
+          const one=row.probabilities[i].reduce((sum,p,j)=>sum+((j>>wire)&1?p:0),0);
+          return [i?"Candidate":"Reference",...s.bloch.map(fmt),fmt(one)];
         }),"Local state of q"+wire+" before measurement. Matching individual wires need not imply matching correlations. The two first-difference tests use the full register."));
       v.append(local);
-      vectorPair(v,row.vectors,a.n,basis);
+      vectorPair(v,row,basis);
     });
     out.append(el("h4","Inspect the step before, at, and after the mismatch"),walk);
     const history=table(["Step","Reference instruction","Candidate instruction","State fidelity","Trace distance","State comparison",basis+" TVD"],r.rows.map(row=>[row.stop,row.stop?gateText(a.ops[row.stop-1]):"Input",row.stop?gateText(b.ops[row.stop-1]):"Input",stateFidelity(row),fmt(row.traceDistance),row.differs?"Different":"Within tolerance",fmt(row.tv)]),"Execution trace. Select a step to show its complete states above.");
@@ -1315,23 +1353,24 @@ const SoftwarePractice = (() => {
         ["Compare "+(state?"the final quantum states":"the final "+basis+" distributions"),
           (bad?"FAILED: ":"PASSED: ")+(state?"1 - fidelity = ":"TVD = ")+fmt(verdict.errors[i])+(bad?" > ":" ≤ ")+"\\(10^{-9}\\)."]]));
       if(state){
-        vectorPair(v,row.vectors,row.n,basis);
+        vectorPair(v,row,basis);
         v.append(el("p","The probability table is supplementary; only state fidelity determines this run's verdict.","sp-note"));
       }else{
-        const p=row.vectors.map(x=>basisProb(row.n,x,basis));
-        const distribution=table(["Final outcome (q0 first)","Reference probability","Candidate probability","Absolute difference"],p[0].map((x,j)=>probabilityRow(sim.display.bits(j,row.n),x,p[1][j])),"Final "+basis+" distribution. Blue: reference. Red: candidate. No shots were sampled.");
+        const p=row.probabilities;
+        const distribution=table(["Final outcome (q0 first)","Reference probability","Candidate probability","Absolute difference"],probabilityRows(row),"Final "+basis+" distribution. Blue: reference. Red: candidate. No shots were sampled.");
+        distribution.setAttribute("aria-label","Final "+basis+" measurement distribution");
         distribution.classList.add("sp-outcome-chart");distribution.dataset.finalDistribution="";
         distribution.querySelectorAll("tbody tr").forEach((tr,j)=>[0,1].forEach(k=>{const bar=el("span",undefined,"sp-shot-bar"),fill=el("i");bar.setAttribute("aria-hidden","true");fill.style.width=(100*p[k][j])+"%";if(k)fill.style.background="var(--sp-red)";bar.append(fill);tr.cells[k+1].append(bar);}));
         v.append(distribution);
         if(basis==="X")v.append(el("p","X readout: 0 means the + outcome and 1 means the - outcome. It is implemented by an H on every wire immediately before Z measurement, on a freshly prepared output.","sp-note"));
         inspect(v,"Optional: inspect the final statevectors (not used for this verdict)",d=>{
-          vectorPair(d,row.vectors,row.n,basis);d.append(el("p","Full-state fidelity = "+stateFidelity(row)+"; 1 - fidelity = "+fmt(row.traceDistance**2)+". This diagnostic does not change the selected distribution-test verdict."));
+          vectorPair(d,row,basis);d.append(el("p","Full-state fidelity = "+stateFidelity(row)+"; 1 - fidelity = "+fmt(row.traceDistance**2)+". This diagnostic does not change the selected distribution-test verdict."));
         });
       }
     });
     const results=table(["Test input",state?"1 - final-state fidelity":"Final "+basis+" TVD","Selected test"],rows.map((r,i)=>[r.input,fmt(verdict.errors[i]),verdict.failed[i]?"FAIL":"PASS"]),"One pass/fail rule per run. Select an input to inspect its final output.");
     results.querySelectorAll("tbody tr").forEach((tr,i)=>tr.cells[0].replaceChildren(action(rows[i].input,()=>walk.setStep(i))));out.append(results,walk,
-      el("p","Exact probabilities describe an ideal infinite-shot distribution. To test finite-shot counts with a statistical tolerance, use Statistical assertions. To locate an intermediate deviation, use Debugging.","sp-note"));
+      el("p","Exact probabilities describe an ideal infinite-shot distribution. To test finite-shot counts with a statistical tolerance, use Quantum assertions. To locate an intermediate deviation, use Quantum debugging.","sp-note"));
   }
   function performanceView(out,r){
     metrics(out,...r.sides.map((s,k)=>signal(k?"Candidate":"Reference",s.ms?timeText(s.ms,r.step/r.batch)+" ms":"Below timer resolution","Warmed median per simulated execution")),
@@ -1604,6 +1643,52 @@ const SoftwarePractice = (() => {
     for(const [key,title,question,body] of roles){const card=el("section",undefined,"sp-diagnosis"),link=el("a",title);link.href="#lab="+key;card.append(link,el("h4",question),el("p",body));cards.append(card);}
     intro.append(cards,el("p","These are related activities, not competing names for mutation testing. This exercise tests one mutant at a time; it does not report a mutation score for a campaign or automatically prove that a surviving mutant is equivalent.","sp-note"));return intro;
   }
+  function programLines(programs){
+    return programs.map((p,i)=>(i?"Candidate":"Reference")+": "+plural(p.n,"qubit")+"; "+
+      (p.ops.map(prettyOp).join("; ")||"no gates"));
+  }
+  function experimentNotes(key,programs,s,r,status,step){
+    const lines=programLines(programs);
+    if(key==="mutation"){
+      const metric=s.criterion==="state"?"1 - fidelity":s.basis+" TVD";
+      lines.push("Inputs: "+s.words.join(", ")+". Final "+metric+" must be <= "+epsilon+".");
+      if(r){
+        const verdict=testVerdict(r,s.criterion);
+        lines.push("Mutant "+(verdict.detected?"killed":"survived")+": "+verdict.count+" / "+r.length+" tests failed.",
+          ...r.map((row,i)=>row.input+": "+(verdict.failed[i]?"FAILED":"PASSED")+", "+metric+" = "+fmt(verdict.errors[i])));
+      }
+    }else{
+      lines.push("Input (q0 first): "+(s.input||"0".repeat(s.n))+". Inspect q"+s.wire+".");
+      if(key==="debugging"){
+        lines.push("Readout: all wires in "+s.basis+". Difference threshold: "+epsilon+".");
+        if(r){
+          const at=k=>k===null?"none":"gate "+k;
+          const report=row=>"Step "+row.stop+": fidelity = "+stateFidelity(row)+", trace distance = "+fmt(row.traceDistance)+", "+s.basis+" TVD = "+fmt(row.tv)+".";
+          lines.push("First state difference: "+at(r.firstState)+". First histogram difference: "+at(r.firstDist)+".");
+          if(r.rows[step]&&step!==r.rows.length-1)lines.push(report(r.rows[step]));
+          lines.push("Final "+(r.rows.at(-1).differs?"mismatch":"match within tolerance")+". "+report(r.rows.at(-1)));
+        }
+      }else{
+        const stat=s.method==="statistical",all=stat?s.scope==="register":s.property==="target";
+        const scope=all?"whole register":(stat?"":"decoded ")+"q"+s.wire;
+        const stop=s.stop??s.steps,checkpoint=stop?"after gate "+stop:"prepared input (step 0)";
+        lines.push(checks[s.method].name+": "+scope+(stat?" in "+s.basis:"")+", "+checkpoint+", "+
+          (s.shots==null?"shots not set":plural(s.shots,"shot")+" per side")+".");
+        if(r){
+          const num=closeThreshold(r)?String:fmt;
+          lines.push((r.flagged?"Flagged":"Not flagged")+". "+verdictTitle(r)+".",
+            ...["Reference","Candidate"].map((label,i)=>label+" counts: "+pyCounts(r.outcomes.map(o=>[o.label,o.counts[i]]),32)),
+            ...(stat&&!r.joint?["Sampler P(1): reference "+num(r.rates[0])+", candidate "+num(r.rates[1])+"."]:[]),
+            stat?"Observed "+(r.joint?"TVD":"gap")+" = "+num(r.observedGap)+", tolerance = "+num(r.radius)+", predicted gap = "+fmt(r.readoutGap)+".":
+              "Candidate failures: "+r.counts[1]+" / "+r.shots+". Failure probability = "+fmt(r.rates[1])+". One failure flags the run.",
+            "State fidelity = "+stateFidelity(r)+". Trace distance = "+fmt(r.traceDistance)+".");
+        }
+      }
+    }
+    if(!r)lines.push("No current result. "+status);
+    return lines.join("\n");
+  }
+  function evidence(root){return pads.get(root)?.evidence?.()??"";}
   function render(root,key){
     if(!Object.hasOwn(pages,key))throw Error("Unknown software practice lesson.");
     if(typeof CircuitWorkbench==="undefined")throw Error("Load CircuitWorkbench before opening a software practice lesson.");
@@ -1660,7 +1745,7 @@ const SoftwarePractice = (() => {
     else {top.append(jump);method.append(guide,form);page.append(top,build,method,evidence);}
     page.append(sources(key));root.replaceChildren(page);
     const controls={};
-    let paired,editors=[],disposed=false,guessed="";
+    let paired,editors=[],disposed=false,guessed="",lastResult=null;
     const invalidate=()=>{
       out.replaceChildren();refreshCode(null);status.textContent=asserting?"No result yet for these circuits and settings. Press “Run the check” in step 3.":"Ready to run with the current circuits and settings.";
       if(asserting){comparisonResults.replaceChildren(el("p","Run a check in step 3 to compare the methods on these same two programs and settings."));refreshRules();}
@@ -1708,7 +1793,7 @@ const SoftwarePractice = (() => {
         el("p","Select a palette gate or a placed gate to open its purpose and matrix in the circuit workbench. For a rotation, change the angle to preview the new matrix; Apply changes updates a placed gate. Then run these circuits on the same inputs. A gate's effect depends on the input state and the later gates, so inspect the resulting distributions rather than assuming a fixed example."),
         el("h4","Optional, different check: full quantum state"),
         prose(String.raw`Select "Full final state (simulator only)" to compare \(F=|\langle\psi_{\rm ref}|\psi_{\rm candidate}\rangle|^2\) instead. It passes when \(1-F\leq10^{-9}\). This uses the complete simulated amplitudes and relative phases; it is NOT calculated from one measurement distribution.`),
-        mathParagraph(String.raw`No shots are sampled on this page. The \(10^{-9}\) allowance is for numerical roundoff, not statistical uncertainty. Statistical assertions is the separate lesson for tests on finite-shot counts.`,"sp-note"));
+        mathParagraph(String.raw`No shots are sampled on this page. The \(10^{-9}\) allowance is for numerical roundoff, not statistical uncertainty. For tests on finite-shot counts, choose the statistical method in Quantum assertions.`,"sp-note"));
       if(mutating)method.before(lesson);else build.before(lesson);
       twins.before(el("p","These are your programs, not a fixed state-preparation example. Choose 1–5 qubits and drag supported gates onto either circuit; structural edits are shared. Input preparations in step 2 are applied before these gates. For entangled inputs, prepend preparation gates once to add them to both programs, then leave those gates unchanged when mutating the candidate.","sp-note"));
       if(mutating){
@@ -1829,12 +1914,20 @@ const SoftwarePractice = (() => {
       return n;
     }
     const suiteBasis=()=>controls.criterion.value==="state"?"Z":controls.readout.value;
-    // The code panel always shows the current settings; its outcome lines exist only after a run.
-    function refreshCode(result){
-      const programs=editors.length===2?current():record.programs,n=programs[0].n,value=name=>controls[name]?.value??"";
-      const s={n,input:value("input").trim(),wire:whole(value("wire"))??0,shots:whole(value("shots")),basis:suiteLesson?suiteBasis():(value("basis")||"Z"),criterion:value("criterion"),
+    function currentSettings(programs){
+      const n=programs[0].n,value=name=>controls[name]?.value??"";
+      return {n,input:value("input").trim(),wire:whole(value("wire"))??0,shots:whole(value("shots")),basis:suiteLesson?suiteBasis():(value("basis")||"Z"),criterion:value("criterion"),
         method:value("method"),scope:value("scope"),property:value("property"),stop:whole(value("stop")),
         steps:Math.max(...programs.map(p=>p.ops.length)),words:suiteLesson?suiteWords(value("suite"),n,value("words")):[]};
+    }
+    function snapshotNotes(){
+      const programs=current(),step=out.querySelector('.sp-nav input[aria-label="Gate"]')?.valueAsNumber;
+      return experimentNotes(key,programs,currentSettings(programs),lastResult,status.textContent,step);
+    }
+    // The code and the notes share the same result and invalidation path.
+    function refreshCode(result){
+      lastResult=result;
+      const s=currentSettings(editors.length===2?current():record.programs);
       code.show(checkCode(key,s,result),!!result,result);
     }
     function run(){
@@ -1881,7 +1974,7 @@ const SoftwarePractice = (() => {
       paired=CircuitWorkbench.mountPair(hosts,{programs:record.programs.map(copyProgram),titles:["Reference circuit","Candidate circuit"],maxQubits,maxOps,onChange:save});
       editors=paired.editors;
     }catch(err){destroy();throw err;}
-    pads.set(root,{destroy});
+    pads.set(root,{destroy,evidence:mutating||asserting||key==="debugging"?snapshotNotes:null});
     if(typeof MutationObserver!=="undefined"){
       observer=new MutationObserver(()=>{if(page.parentElement!==root)destroy();});observer.observe(root,{childList:true});
     }
@@ -1893,7 +1986,7 @@ const SoftwarePractice = (() => {
       page.append(main,advanced);fidelityWorkshop=FidelityLesson.mount(main,root);
     }
   }
-  return {render,circuit,debug,suite,assertion,costs,workload,benchmark,
+  return {render,evidence,roundoffBound,circuit,debug,suite,assertion,costs,workload,benchmark,
     inverse,checkPrograms,checkerWalkthrough,compareChecks,tracePrograms,repairGate,testPrograms,testVerdict,measurePrograms,fidelityReport,timeBatches,timerStep,timeText,injectChange,mutateProgram,testingPairs,workedPair,checkCode,suiteWords,scenarios,codeLabel,testMeaning,starter};
 })();
 if(typeof module!=="undefined" && module.exports)module.exports=SoftwarePractice;

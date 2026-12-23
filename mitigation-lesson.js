@@ -1,8 +1,8 @@
 "use strict";
 const MitigationLesson=(()=>{
   const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
-  const fmt=n=>Number((Math.abs(n)<1e-12?0:n).toPrecision(6)).toString();
-  const equation=tex=>{const e=el("div",null,"qm-equation");e.append(QuantumMath.tex(tex,tex,true));return e;};
+  const fmt=n=>Number(n.toPrecision(6)).toString();
+  const equation=tex=>{const e=el("div",null,"qm-equation");e.append(QuantumMath.tex(tex,tex,true));return Foundation.watchMath(e);};
   function table(headers,rows){
     const box=el("div",null,"ml-table"),t=el("table"),head=el("thead"),h=el("tr"),body=el("tbody");
     headers.forEach(x=>h.append(el("th",x)));head.append(h);rows.forEach(row=>{const tr=el("tr");row.forEach(x=>tr.append(el("td",x)));body.append(tr);});t.append(head,body);box.append(t);return box;
@@ -20,19 +20,23 @@ const MitigationLesson=(()=>{
       equation(String.raw`\mathbf w=A(A^{\mathsf T}A)^{-1}\mathbf e_0`));
     const largest=Math.max(...scales);
     const checks=scales.map((s,i)=>[weights[i],...Array.from({length:degree},(_,k)=>weights[i]*(s/largest)**(k+1))]);
-    const sums=checks[0].map((_,j)=>checks.reduce((total,row)=>total+row[j],0));
+    const sums=checks[0].map((_,j)=>{
+      const total=checks.reduce((s,row)=>s+row[j],0);
+      const bound=8*checks.length*Number.EPSILON*checks.reduce((s,row)=>s+Math.abs(row[j]),0);
+      return j&&Math.abs(total)<=bound?0:total;
+    });
     root.append(el("p","To check cancellation without squaring huge scales, use uᵢ = sᵢ / max(s). Dividing each moment by the same positive scale factor preserves its zero target."),
       table(["Scale sᵢ","Weight wᵢ",...Array.from({length:degree},(_,k)=>"wᵢ uᵢ^"+(k+1))],
         [...checks.map((row,i)=>[String(scales[i]),...row.map(fmt)]),["Sum",...sums.map(fmt)]]),
       el("p","Worked checks: linear interpolation at scales 1 and 3 gives (3/2, −1/2). Linear least squares at 1, 2, 3 gives (4/3, 1/3, −2/3); quadratic interpolation at those same scales gives (3, −3, 1). Changing the fit changes the weights."));
-    if(report?.zne?.supported){
-      const i=report.idealProbabilities.indexOf(Math.max(...report.idealProbabilities)),z=report.zne;
-      const word=i.toString(2).padStart(report.n,"0").split("").reverse().join("");
-      root.append(el("h4","Substitute your run: outcome "+word),
-        table(["Scale","Count / shots","Frequency","Weight × frequency"],z.points.map((p,k)=>[p.scale,p.counts[i]+" / "+p.shots,fmt(p.frequencies[i]),fmt(z.weights[k]*p.frequencies[i])])),
-        el("p","Add the last column: raw ZNE = "+fmt(z.quasi[i])+". The displayed probability after whole-distribution projection is "+fmt(z.probabilities[i])+". Projection is a separate step; it can add bias."));
-    }
+    if(report?.zne?.supported)zneExample(root,report);
     root.append(el("p","These weights cancel the fitted terms only. Higher-order noise remains, and signed weights amplify sampling fluctuations. More scales or a higher degree do not guarantee a better result.","ml-caution"));
+  }
+  function zneExample(root,report){
+    const i=report.idealProbabilities.indexOf(Math.max(...report.idealProbabilities)),z=report.zne;
+    root.append(el("h4","Substitute your run: outcome "+Ket.display.bits(i,report.n)),
+      table(["Scale","Count / shots","Frequency","Weight × frequency"],z.points.map((p,k)=>[p.scale,p.counts[i]+" / "+p.shots,fmt(p.frequencies[i]),fmt(z.weights[k]*p.frequencies[i])])),
+      el("p","Add the last column: raw ZNE = "+fmt(z.quasi[i])+". The displayed probability after whole-distribution projection is "+fmt(z.probabilities[i])+". Projection is a separate step; it can add bias."));
   }
   function pec(root,{program,noise},report,example=root){
     const w=NoiseEngine.pecWeights(program,noise);
@@ -67,9 +71,9 @@ const MitigationLesson=(()=>{
     try{
       if(key==="pec"){
         pec(root,settings,report,example);
-        if(baseline)zne(baseline,settings,report);
+        if(baseline)zne(baseline,settings);
       }else zne(root,settings,report);
     }catch(e){(baseline||root).append(el("p",e.message,"ml-caution"));}
   }
-  return {render};
+  return {render,zneExample};
 })();

@@ -6,7 +6,8 @@ const DistributionView=(()=>{
   const number=v=>Number.isFinite(v)?Number(v.toPrecision(6)).toString():"—";
   const short=v=>Number.isFinite(v)?Number(v.toPrecision(4)).toString():"—";
   // In sentences a negative number takes a true minus sign, as in "3, −3, 1". Tables keep "-" so values paste as numbers.
-  const signed=v=>short(Math.abs(v)<1e-12?0:v).replace(/^-/,"−");
+  const signed=v=>short(v).replace(/^-/,"−");
+  const score=v=>v>0&&v<.00005?short(v):v.toFixed(4);
   const percent=v=>(v>0&&v<5e-6?(100*v).toExponential(5):(100*v).toFixed(3))+"%";
   const plural=(count,word)=>count+" "+word+(count===1?"":"s");
   function table(headers,rows,caption,cls=""){
@@ -43,9 +44,9 @@ const DistributionView=(()=>{
       const label=s("text",{x:center,y:290,"text-anchor":"end",transform:"rotate(-35 "+center+" 290)"},bits);svg.append(label);
     }
     svg.append(s("text",{x:width/2,y:333,"text-anchor":"middle"},"Recorded bitstring · left to right: "+Array.from({length:r.n},(_,q)=>"q"+q).join(", ")));
-    scroll.append(svg);figure.append(legend,scroll);return figure;
+    scroll.append(svg);figure.append(legend,Foundation.watchMath(scroll));return figure;
   }
-  function render(root,r,{includePec=false,baselineResults=null}={}){
+  function render(root,r,{includePec=false,renderZneExample=null}={}){
     const page=el("section",null,"distribution-view"),methods=["ideal","raw","zne","pec"].filter(k=>r[k]?.supported!==false&&r[k]?.probabilities);
     const bits=i=>Ket.display.bits(i,r.n),basis=r.basis==="Z"?"0 means |0⟩; 1 means |1⟩.":r.basis==="X"?"0 means |+⟩; 1 means |−⟩.":"0 means |+i⟩; 1 means |−i⟩.";
     const mitigated=methods.filter(k=>k==="zne"||k==="pec");
@@ -60,15 +61,16 @@ const DistributionView=(()=>{
       el("h3","2 / How far is each result from ideal?"),el("p","Total variation distance (TVD) turns the differences between the bars into one number. Lower is closer: 0 means identical distributions; 1 means no overlap. Hellinger fidelity compares the same distributions on a similarity scale: 1 means identical, 0 means no overlap. It is not quantum state fidelity: measurement probabilities do not reveal every relative phase."));
     const scores=el("div",null,"dv-scores");
     for(const key of methods){const item=r[key],card=el("section",null,"dv-score");card.dataset.method=key;card.style.setProperty("--series",colors[key]);
-      card.append(el("h3",names[key]),el("strong",item.tvd.toFixed(4)),el("span","TVD from exact ideal"),el("span","Hellinger fidelity "+item.hellinger.toFixed(4),"dv-hellinger"),el("small",plural(item.shots,"shot")+(key==="zne"||key==="pec"?" · projected estimate":" · empirical frequency")));(key==="zne"&&baselineResults?baselineResults:scores).append(card);}
+      card.append(el("h3",names[key]),el("strong",score(item.tvd)),el("span","TVD from exact ideal"),el("span","Hellinger fidelity "+score(item.hellinger),"dv-hellinger"),el("small",plural(item.shots,"shot")+(key==="zne"||key==="pec"?" · projected estimate":" · empirical frequency")));scores.append(card);}
     page.append(scores,el("p","Every card compares with the exact ideal reference, not with the sampled ideal bars. Even ideal shots can have nonzero TVD, and a Hellinger fidelity below 1, because of sampling variation. Matching one measurement distribution does not prove the quantum states are equal."));
     const tvdDetails=el("details",null,"dv-detail");tvdDetails.append(el("summary","How TVD and Hellinger fidelity are calculated"),el("p","For each bitstring, subtract the ideal probability, take the absolute value, add the differences, then divide by two: TVD(p, ideal) = ½ Σₓ |p(x) − ideal(x)|. Example: [60%, 40%] compared with [50%, 50%] gives (0.1 + 0.1) / 2 = 0.1."),
       el("p","Hellinger fidelity multiplies instead of subtracting: for each bitstring take the square root of p(x) × ideal(x), add them, and square the sum: F(p, ideal) = (Σₓ √(p(x) ideal(x)))². The same example gives (√0.30 + √0.20)² ≈ 0.990."),
       table(["Method","Distribution used for TVD","TVD vs exact ideal","Actual shots","Hellinger fidelity"],methods.map(k=>[names[k],k==="ideal"||k==="raw"?"Counts / shots":"L2-projected estimate",number(r[k].tvd),r[k].shots,number(r[k].hellinger)]),"Equal-budget comparison","dv-tvd"));page.append(tvdDetails);
     page.append(el("p",plural(r.shots,"shot")+" per available method; "+r.totalShots+" physical sampling shots in total."+(r.zne?.supported?" ZNE divides its budget between the requested scales.":"")+" Exact reference calculations do not consume shots.","dv-budget"));
+    const deeper=el("details",null,"dv-detail dv-calculation");deeper.append(el("summary",mitigated.length?"3 / How the mitigation numbers were made":"3 / Inspect the exact model and sampling details"));
     if(r.zne?.supported){
       const z=r.zne;
-      (baselineResults||page).append(callout("How much does the fit amplify shot noise?","Shot noise is the random scatter from using a finite number of shots. ZNE adds the frequencies measured at each scale with the fit weights "+z.weights.map(signed).join(", ")+". Their sizes add up to Σ|w| = "+short(z.weightNorm)+": if every frequency were off by 0.01, a raw ZNE value could be off by up to "+short(0.01*z.weightNorm)+". Each scale also gets only part of the shots. Standard error, the typical scatter between repeated runs (from the exact model): up to "+short(Math.max(...z.se))+" for a raw ZNE value, and up to "+short(Math.max(...r.raw.se))+" for a noisy-shot frequency."));
+      (includePec?deeper:page).append(callout("How much does the fit amplify shot noise?","Shot noise is the random scatter from using a finite number of shots. ZNE adds the frequencies measured at each scale with the fit weights "+z.weights.map(signed).join(", ")+". Their sizes add up to Σ|w| = "+short(z.weightNorm)+": if every frequency were off by 0.01, a raw ZNE value could be off by up to "+short(0.01*z.weightNorm)+". Each scale also gets only part of the shots. Standard error, the typical scatter between repeated runs (from the exact model): up to "+short(Math.max(...z.se))+" for a raw ZNE value, and up to "+short(Math.max(...r.raw.se))+" for a noisy-shot frequency."));
     }
     if(mitigated.length){
       const verdicts=mitigated.map(k=>{
@@ -80,7 +82,6 @@ const DistributionView=(()=>{
       comparison.append(el("p","This is one finite-shot run. Sampling variation can change the result on another run with the same settings. More shots reduce this variation, not a method's systematic error (bias). Larger noise can make the correction less stable."));
       page.append(comparison);
     }
-    const deeper=el("details",null,"dv-detail dv-calculation");deeper.append(el("summary",mitigated.length?"3 / How the mitigation numbers were made":"3 / Inspect the exact model and sampling details"));
     page.append(deeper);
     if(mitigated.length){
       deeper.append(callout("A mitigated estimate is not a new batch of counts","ZNE combines measured frequencies with signed fit weights. PEC combines signed correction-path counts. Either can produce negative entries; finite-shot PEC may not even sum to one. The chart and TVD use the nearest normalized, nonnegative distribution in L2 distance. This projection changes the estimator and can introduce bias. Raw estimates and their diagnostics remain visible below. No counts are invented for mitigation.",true));
@@ -107,7 +108,8 @@ const DistributionView=(()=>{
       const detail=el("details",null,"dv-detail"),chosen=el("select"),host=el("div"),label=el("label","Inspect measured scale ");chosen.dataset.distributionScale="";
       detail.append(el("summary","Where the ZNE estimate came from"),el("p","A separate multinomial experiment is run at each noise scale. The fit is applied to each bitstring frequency, then evaluated at scale zero. No shots are taken at scale zero."),
         table(["Scale","Actual shots","Fit weight"],r.zne.points.map(p=>[p.scale,p.shots,number(p.weight)]),"Noise scaling measurements"));
-      r.zne.points.forEach((p,i)=>chosen.add(new Option("Scale "+p.scale,i)));label.append(chosen);detail.append(label,host);(baselineResults||deeper).append(detail);
+      r.zne.points.forEach((p,i)=>chosen.add(new Option("Scale "+p.scale,i)));label.append(chosen);detail.append(label,host);
+      renderZneExample?.(detail,r);deeper.append(detail);
       const update=()=>{const p=r.zne.points[Number(chosen.value)];host.replaceChildren(table(["Bitstring","Exact model probability","Count","Frequency (count / N)"],p.exact.map((v,i)=>[bits(i),percent(v),p.counts[i],percent(p.frequencies[i])]),"Measured scale "+p.scale+" · "+plural(p.shots,"shot"),"dv-scale-outcomes"));};chosen.onchange=update;update();
     }
     if(includePec&&r.pec){

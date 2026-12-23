@@ -28,7 +28,8 @@ const ExperimentDesign = (() => {
       if(f.type==="number"){
         if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)||!Number.isFinite(+value))fail("enter a finite number.");
         if(f.min!=null&&+value<+f.min)fail("use a value of at least "+f.min+".");
-        if(f.max!=null&&+value>+f.max)fail("use a value no greater than "+f.max+".");
+        const max=f.maxFrom?f.maxFrom.max(values[f.maxFrom.key]):f.max;
+        if(max!=null&&+value>+max)fail(f.maxFrom?f.maxFrom.message(max):"use a value no greater than "+max+".");
         const step=f.step??1,base=f.min??0,units=(+value-Number(base))/Number(step);
         if(step!=="any"&&Math.abs(units-Math.round(units))>1e-9)fail(step===1?"use a whole number.":"use steps of "+step+" starting at "+base+".");
       }
@@ -109,11 +110,12 @@ const ExperimentDesign = (() => {
       field.name=f.key;field.id="design-"+f.key;
       if(f.type==="select"){for(const item of f.options){const opt=typeof item==="object"?item:{value:item,label:item};field.add(new Option(opt.label,opt.value));}}
       else {field.type=f.type;field.spellcheck=false;field.autocomplete="off";for(const k of ["min","max","step","maxLength","placeholder"])if(f[k]!=null)field[k]=f[k];}
+      if(f.maxFrom)resizers.push({key:f.maxFrom.key,apply:n=>{field.max=f.maxFrom.max(n);}});
       field.value=f.value??"";lab.append(caption,field);
       if(f.hint){const hint=node("small");QuantumMath.setText(hint,f.hint);hint.id="hint-"+f.key;field.setAttribute("aria-describedby",hint.id);lab.append(hint);}
       return lab;
     }));
-    // Runs before form.oninput: the table follows the number of input bits.
+    // Update dependent tables and numeric limits before form.oninput validates the draft.
     by("design-fields").oninput=by("design-fields").onchange=e=>{
       for(const r of resizers)if(e.target.name===r.key){
         const n=Number(e.target.value),min=Number(e.target.min)||1,max=Number(e.target.max)||4;

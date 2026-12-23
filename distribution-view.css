@@ -25,6 +25,8 @@
 .dv-table th,.dv-table td {text-align:right;white-space:nowrap;padding:.7rem .9rem;border-bottom:1px solid #dce5f0;}
 .dv-table thead {background:#eaf1fc;}
 .dv-table th:first-child {text-align:left;}
+.dv-outcomes thead th {white-space:normal;vertical-align:bottom;}
+.dv-outcomes :is(th,td) {padding-inline:.55rem;}
 .dv-table caption {text-align:left;padding:.85rem 1rem;font:650 1rem var(--sans);background:white;}
 .dv-table tbody tr:nth-child(even) {background:#f8faff;}
 .dv-table tbody tr:last-child :is(th,td) {border-bottom:0;}

@@ -148,7 +148,7 @@ const LessonFrame = (() => {
       simonAction("101"),
       "The measured strings y and the list of candidate periods under “Inspect one recorded shot”.",
       "Each shot gives an equation y·s = 0 (mod 2) about the period, not the period. Independent equations pin it down.",
-      "Needs several shots and classical post-processing. Width up to 5 bits; the two-to-one promise is assumed.",
+      "Needs several shots and classical post-processing. Input bits can range from 2 to 5. The two-to-one promise is assumed.",
       simonNext("101")),
     "quantum-walk": F(
       "Quantum walks power several search algorithms. They show paths interfering instead of averaging.",
@@ -160,9 +160,9 @@ const LessonFrame = (() => {
     trotter: F(
       "Simulating a Hamiltonian by alternating simple rotations is the workhorse of quantum simulation and the idea behind QAOA layers.",
       builtActions.trotter({slices:4,time:1,z:1,initial:"+"}),
-      "The metric “Absolute P(1) gap to exact” at the final frame.",
+      "At the final readout, look for “Absolute P(1) gap to exact”. It shows how far the circuit's probability of measuring 1 is from the exact value.",
       "More slices eventually shrink the error: the distance to the exact state falls roughly like t²/N for N slices. With few slices it can grow: for |+⟩, z = 2, t = 2 the infidelity (1 − fidelity) is 0.26 with one slice and 0.87 with two.",
-      "First-order formula, one spin, one observable. A small population gap does not prove the whole state is close.",
+      "This comparison checks only the probability of measuring 1 on one spin. Two states can agree on that probability but have different relative phases.",
       "Compare 8 and 16 slices at the same time and predict whether the gap shrinks."),
     qft: F(
       "The Fourier transform is the engine of phase estimation and Shor. It stores its answer in phases.",
@@ -343,9 +343,9 @@ const LessonFrame = (() => {
     "train-qaoa": F(
       "Watch an optimizer change only the angles while the circuit structure stays fixed, and see what extra layers buy.",
       "On the one-edge cut at p = 1, press “Next iteration” once and compare the angles in the gate ledger. Then choose “Cut a square” and compare p = 1 with p = 2.",
-      "Problem → objective function → circuit at the top, the angle count 2 × p, the expected cut against the exact maximum, and the block-by-block change in probability.",
-      "The graph defines the score C and the cost gates; p sets the depth and the number of angles. An update changes γ and β, never the gates. More layers do not guarantee a better result after a few updates.",
-      "Exact noiseless expectation values and a brute-force reference on small instances (at most 6 vertices, p up to 6). Not hardware training; the optimizer can stop at a local optimum."),
+      "Problem → objective function → circuit just above Next iteration, the angle count 2 × p, the expected cut against the exact maximum, and the block-by-block change in probability.",
+      "The problem data define the score C and the cost gates; p sets the depth and the number of angles. An update changes γ and β, never the gates. More layers do not guarantee a better result after a few updates.",
+      "Exact noiseless expectation values and a brute-force reference on small instances (at most 6 variables, p up to 6). Not hardware training; the optimizer can stop at a local optimum."),
     "angle-feature": F(
       "Start with measured parcel mass in kg, not an angle. A chosen encoding makes that raw data affect a quantum state.",
       "Build 2.5 kg and 7.5 kg with Z readout, then compare them with X readout. Keep the same chosen 0-10 kg scale.",
@@ -357,7 +357,7 @@ const LessonFrame = (() => {
       "A kernel compares two encoded parcels. These similarities become the inputs to a later classical model.",
       "Compare a 7.5 kg query with a 2.5 kg reference. Then add 1 kg to each, keeping both inside 0-10 kg.",
       "The final probability of bit 0, or its frequency across shots. Zero means return to the starting state, not light.",
-      "The squared overlap is 0.5 for this pair. It depends only on their mass difference under the same fixed encoding.",
+      "The squared overlap is the probability of measuring 0 after undoing the reference rotation. Identical masses give an overlap of 1.",
       "One qubit, no labels or fitted weights. This is a similarity, not a class probability, and not evidence of quantum advantage.",
       "Compare 8.5 kg with 3.5 kg. Predict the kernel before running the new pair."),
     "variational-classifier": F(
@@ -407,7 +407,7 @@ const LessonFrame = (() => {
     "Bloch sphere":"A picture of one qubit as an arrow in a ball: up is 0, down is 1. A shorter arrow means a less definite (mixed) state.",
     "reduced state":"The description of one wire when all the other wires are ignored.",
     "purity":"A number, Tr(ρ²) for the density matrix ρ, that is 1 for a pure state, smaller for a mixture, and 1/2 for a completely mixed qubit.",
-    "Schmidt amplitude":"A singular value of the amplitude matrix for a chosen split of a pure state; more than one nonzero value means entanglement across that split.",
+    "Schmidt amplitude":"One of two numbers that describe how a wire is linked to the rest of a pure state. If the second is zero, the wire is not entangled with the rest.",
     "purification":"A pure state of a larger system whose part, taken alone, is the given mixed state.",
     "mixed state":"A state that is not a single ket: a random mixture of states, or one part of an entangled whole. Its arrow is shorter than 1.",
     "maximally mixed":"The most uncertain state of a qubit: every measurement axis gives 50/50, and its Bloch arrow has length 0.",
@@ -487,7 +487,7 @@ const LessonFrame = (() => {
     "kernel":"A similarity between two inputs. Here it is their encoded states' squared overlap: 1 for identical states, 0 for orthogonal states. It is not a class probability.",
     "Gram matrix":"The table of kernel similarities between every pair of training parcels. It stays fixed while a classical model learns coefficients on top of it.",
     "Brier loss":"The squared difference between a class-1 probability and a known 0/1 label, averaged over examples. Zero means confident, correct predictions; one measured bit is not a probability.",
-    "held-out data":"Labelled examples kept out of training, also called validation data. Scoring them tests whether the model generalizes."
+    "held-out data":"Labelled examples kept out of training. Scoring them checks how well the model predicts labels for new inputs."
   };
   const uses = {
     qubit:["qubit","amplitude","computational basis","relative phase","global phase","Bloch sphere","ket","statevector","density matrix"],
@@ -498,17 +498,17 @@ const LessonFrame = (() => {
     "controlled-not":["gate","computational basis","entanglement","product state"],
     "local-purity":["decoherence","reduced state","purity","mixed state","purification","density matrix"],
     "bell-fidelity":["fidelity","relative phase","density matrix","noise channel","T1 and T2","depolarization","phase damping","random phase flip","classical readout flip"],
-    "phase-kickback":["phase kickback","eigenstate","eigenvalue","relative phase","global phase"],
+    "phase-kickback":["phase kickback","eigenstate","eigenvalue","relative phase","global phase","oracle","interference"],
     deutsch:["oracle","phase kickback","interference","readout register"],
     "deutsch-jozsa":["oracle","interference","readout register","ancilla"],
-    bv:["oracle","XOR","dot product (mod 2)","phase kickback","readout register"],
-    grover:["oracle","amplitude","relative phase","readout register","ancilla"],
-    simon:["oracle","XOR","dot product (mod 2)","period","readout register","shot","modulo"],
+    bv:["oracle","XOR","dot product (mod 2)","phase kickback","readout register","interference"],
+    grover:["oracle","amplitude","relative phase","readout register","ancilla","interference"],
+    simon:["oracle","XOR","dot product (mod 2)","period","readout register","shot","modulo","interference"],
     "quantum-walk":["interference","superposition","readout register"],
     trotter:["Hamiltonian","eigenvalue","gate","expectation value","fidelity"],
-    qft:["relative phase","amplitude","computational basis"],
-    "phase-estimation":["eigenstate","relative phase","readout register"],
-    shor:["period","order","modulo","gcd","readout register","ancilla","shot"],
+    qft:["relative phase","amplitude","computational basis","interference"],
+    "phase-estimation":["eigenstate","relative phase","readout register","oracle","interference"],
+    shor:["period","order","modulo","gcd","readout register","ancilla","shot","oracle","interference"],
     "noise-compare":["noise channel","shot","TVD","Hellinger fidelity","Bell pair","density matrix","maximally mixed"],
     "noise-channels":["noise channel","T1 and T2","decoherence","Bloch sphere","Markovian","density matrix","maximally mixed"],
     zne:["error mitigation","noise channel","shot","shot noise","bias","TVD","L2 projection","density matrix"],
@@ -525,7 +525,7 @@ const LessonFrame = (() => {
     debugging:["fidelity","TVD","computational basis","Bloch vector","global phase"],
     qmon:["Schmidt amplitude","purity","fidelity","computational basis","p-value","binomial test","significance level","ancilla","Bloch vector"],
     "entanglement-check":["Schmidt amplitude","purity","entanglement","statevector","eigenvalue","singular value","conjugate transpose","orthonormal","GHZ state"],
-    qbridge:["noise channel","shot","TVD","test oracle","bias"],
+    qbridge:["noise channel","shot","TVD","bias"],
     testing:["test oracle","mutation","equivalent transformation","superposition","tolerance"],
     performance:["width and depth","fidelity","shot","statevector","T1 and T2","noise channel","depolarization","phase damping","random phase flip","classical readout flip"],
     "bell-mutation":["mutation","test oracle","global phase","Bell pair","tolerance"],
@@ -535,18 +535,18 @@ const LessonFrame = (() => {
     "qubo-ising":["QUBO","objective","Hamiltonian","Pauli operators","expectation value"],
     "train-vqe":["ansatz","Hamiltonian","eigenvalue","Pauli operators","expectation value","objective","gradient","learning rate","finite differences","backtracking"],
     "train-qaoa":["QUBO","objective","Hamiltonian","expectation value","mixer","NISQ","gradient","learning rate","finite differences","backtracking"],
-    "angle-feature":["encoding","expectation value","Bloch sphere"],
-    "overlap-kernel":["kernel","encoding","fidelity"],
-    "variational-classifier":["encoding","ansatz","objective"],
-    "train-classifier":["objective","encoding","ansatz","Brier loss","held-out data","gradient","learning rate","finite differences","backtracking"],
-    "train-kernel":["kernel","encoding","objective","Gram matrix","held-out data","gradient","learning rate","backtracking"],
+    "angle-feature":["encoding","amplitude","Bloch sphere"],
+    "overlap-kernel":["kernel","encoding","shot"],
+    "variational-classifier":["encoding","gate","shot"],
+    "train-classifier":["objective","encoding","Brier loss","held-out data","gradient","learning rate","finite differences","backtracking"],
+    "train-kernel":["kernel","encoding","objective","Gram matrix","held-out data","gradient","learning rate"],
     builder:["gate","readout register","product state"]
   };
   // The circuit studio shows these words on circuit pages: the joint state and its amplitude bars,
   // the shots, the sphere card, the wire reading, the step note and the density matrix. Circuit pages
   // define them in a second group, below the page's own words (a page word is not repeated).
   const tools = ["ket","statevector","amplitude","relative phase","global phase","computational basis","shot",
-    "Bloch sphere","reduced state","purity","maximally mixed","entanglement","TVD","density matrix","test oracle","tolerance","fidelity","Schmidt amplitude"];
+    "Bloch sphere","reduced state","purity","maximally mixed","entanglement","TVD","density matrix","tolerance","fidelity","Schmidt amplitude"];
   const own = key => uses[key] || uses.builder;
   const terms = key => own(key).map(word => [word,glossary[word]]);
   const toolTerms = key => tools.filter(word => !own(key).includes(word)).map(word => [word,glossary[word]]);
@@ -555,6 +555,7 @@ const LessonFrame = (() => {
   function get(key, lesson) {
     const frame = Object.hasOwn(frames, key) ? frames[key] : imported;
     if (!lesson) return frame;
+    if (key === "overlap-kernel" && lesson.overlapMeaning) return {...frame, means:lesson.overlapMeaning};
     // Use the built circuit, not the unsubmitted values in the designer.
     if (Object.hasOwn(builtActions,key) && lesson.design?.fields) {
       const values = Object.fromEntries(lesson.design.fields.map(f => [f.key,f.value]));

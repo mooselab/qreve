@@ -80,6 +80,14 @@ main { min-width: 0; margin-left: var(--rail-width); }
   color: var(--navy); border-color: #fff;
   font-size: .85rem; font-weight: 650; padding: .45rem .3rem;
 }
+@media (min-width: 801px) {
+  .module-picker:has(option[value="Quantum error correction"]:checked) { margin-inline: -.5rem; }
+  .module-picker select:has(option[value="Quantum error correction"]:checked) {
+    padding-inline: .15rem;
+    font-size: clamp(.75rem, calc(var(--rail-width) * .064), .85rem);
+    letter-spacing: -.01em;
+  }
+}
 .rail-end { margin-top: auto; }
 .rail-group:has(#library) { margin-bottom: 1.25rem; }
 .rail .journal-link {
@@ -109,6 +117,7 @@ main { min-width: 0; margin-left: var(--rail-width); }
   padding-left: 1rem; border-left: 2px solid var(--line);
   color: var(--blue); font-size: clamp(1.45rem, 2.35vw, 2.65rem);
 }
+.page:has(> #unitary-lab:not([hidden])) .formula { flex-shrink: 0; white-space: nowrap; }
 .card, .board, .detail, .guide, .course, #mitigation-panel, .opt-panel {
   border-radius: var(--radius); box-shadow: var(--lift);
 }

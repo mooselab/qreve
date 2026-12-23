@@ -95,28 +95,29 @@ const StateView = (() => {
     // Signed bars with their mean: the picture used for phase inversion and inversion about
     // the mean. Only for small registers whose amplitudes are real up to a global phase.
     function drawBars() {
-      const {v,n}=data, N=1<<n;
+      const {v,n,step}=data, N=1<<n, roundoff=K.display.amplitudeRoundoff(step);
       // Preserve FigureView controls: removing them on input blur shifts buttons
       // further down the page between pointerdown and click.
-      bars.querySelectorAll(':scope > svg, :scope > figcaption').forEach(child=>child.remove());
+      bars.querySelectorAll(':scope > .sv-bars-plot, :scope > figcaption').forEach(child=>child.remove());
       bars.hidden=true;
       if (N>16) return;
       // Fix the unobservable global phase so that the mean amplitude is positive, as in the usual
       // Grover bar diagrams: phase inversion then visibly pushes the marked bar below zero.
-      let sumRe=0, sumIm=0;
-      for (let i=0;i<N;i++) { sumRe+=v[2*i]; sumIm+=v[2*i+1]; }
-      const angle=Math.hypot(sumRe,sumIm)>1e-9 ? Math.atan2(sumIm,sumRe) : Math.atan2(v[2*reference+1],v[2*reference]);
+      // Align to a large coefficient first: the phase of a nearly cancelled sum is unstable.
+      const angle=Math.atan2(v[2*reference+1],v[2*reference]);
       const c=Math.cos(angle), s=Math.sin(angle), real=[];
       for (let i=0;i<N;i++) {
         const re=v[2*i]*c+v[2*i+1]*s, im=v[2*i+1]*c-v[2*i]*s;
-        if (Math.abs(im)>1e-9) return;
-        real.push(Math.abs(re)<1e-12 ? 0 : re);
+        if (Math.abs(im)>roundoff) return;
+        real.push(re);
       }
-      const mean=real.reduce((a,b)=>a+b,0)/N, ns="http://www.w3.org/2000/svg";
+      const signed=real.reduce((a,b)=>a+b,0)/N, ns="http://www.w3.org/2000/svg";
+      if (signed < -roundoff) for(let i=0;i<N;i++) real[i]=-real[i];
+      const mean=Math.abs(signed)<=roundoff ? 0 : Math.abs(signed), meanText=K.format.real(mean);
       const el=(tag,atts,text)=>{const e=document.createElementNS(ns,tag);for(const [k,val] of Object.entries(atts))e.setAttribute(k,val);if(text!==undefined)e.textContent=text;return e;};
       const slot=N>8 ? 34 : 68, left=44, width=left+N*slot+120, zero=78, unit=58, y=a=>zero-unit*a;
       const svg=el("svg",{viewBox:"0 0 "+width+" 164",width,height:164,role:"img",
-        "aria-label":"Signed amplitudes of "+N+" basis states; their mean is "+K.format.real(mean)+". Coefficients are in the table below."});
+        "aria-label":"Signed amplitudes of "+N+" basis states; their mean is "+meanText+". Coefficients are in the table below."});
       for (const tick of [1,0,-1]) svg.append(el("text",{x:left-8,y:y(tick)+3,"text-anchor":"end"},tick>0?"+1":String(tick)));
       svg.append(el("line",{x1:left,x2:left+N*slot,y1:zero,y2:zero,class:"sv-zero"}));
       real.forEach((a,i)=>{
@@ -126,9 +127,15 @@ const StateView = (() => {
         svg.append(el("text",{x:x+slot*.3,y:158,"text-anchor":"middle",class:"sv-bar-ket"},bits(i,n)));
       });
       svg.append(el("line",{x1:left,x2:left+N*slot,y1:y(mean),y2:y(mean),class:"sv-mean"}),
-        el("text",{x:left+N*slot+5,y:y(mean)+3,class:"sv-mean-label"},"mean "+K.format.real(mean)));
+        el("text",{x:left+N*slot+5,y:y(mean)+3,class:"sv-mean-label"},"mean "+meanText));
       bars.dataset.mean=String(mean);
-      bars.append(svg,node("figcaption","","Signed amplitudes, with the global phase chosen so that their mean (dashed line) is not negative. A bar's square is its probability, so flipping a bar below zero (phase inversion) changes no probability; reflecting every bar about the mean does."));
+      const plot=node("div","sv-bars-plot"),caption=node("figcaption");
+      // Keep the caption and full-screen controls stationary when the plot scrolls.
+      if(N>4)svg.style.minWidth=width+"px";
+      plot.append(svg);
+      caption.append(node("strong","sv-mean-value","Mean amplitude: "+meanText+". "),
+        "Signed amplitudes, with the global phase chosen so that their mean (dashed line) is not negative. A bar's square is its probability, so flipping a bar below zero (phase inversion) changes no probability; reflecting every bar about the mean does.");
+      bars.append(Foundation.watchMath(plot),caption);
       bars.hidden=false;
     }
     function drawBasis() {
@@ -170,14 +177,14 @@ const StateView = (() => {
       hist.replaceChildren(table(header,values));
     }
     return input => {
-      const {v,n,step,readout,counts}=input;
+      const {n,step,readout,counts}=input,v=K.display.vector(input.v,step);
       const qs=readout==null ? range(n) : Array.from(readout);
       if (qs.some((q,j)=>!Number.isInteger(q)||q<0||q>=n||(j>0&&qs[j-1]>=q)))
         throw Error("Readout qubits must be distinct, ascending circuit indices.");
       if (counts!=null && counts.length!==(1<<n)) throw Error("Expected full basis counts.");
       if (!data || n!==data.n) { pages.reset(); search.value=""; all.checked=false; }
       if (!selected || selected.join()!==qs.join()) bins.reset();
-      selected=qs; data=input; rows=range(1<<n); support=[]; reference=0;
+      selected=qs; data={...input,v}; rows=range(1<<n); support=[]; reference=0;
       distribution=new Float64Array(1<<qs.length); observed=counts==null ? null : new Float64Array(distribution.length);
       let peak=-1, tiny=0;
       for (const i of rows) {
@@ -189,7 +196,7 @@ const StateView = (() => {
       title.textContent="Logical statevector · step "+step;
       summary.textContent=support.length<=6 ? expression(v,n,support,tiny>0) :
         support.length+" of "+rows.length+" basis amplitudes above 10⁻¹²";
-      note.textContent=entanglement(v,n);
+      note.textContent=entanglement(input.v,n);
       order.hidden=n===1;
       order.textContent="Read each displayed bitstring from left to right: "+range(n).map(q=>"q"+q).join(", ")+". The first bit belongs to the top circuit wire. Internal Qiskit indexing is converted for display; the circuit has not been reversed.";
       guide.textContent="Read each basis label from left to right: q0, q1, ... . Each signed or complex coefficient α gives probability |α|². Phase is relative to "+ket(reference,n)+
@@ -209,12 +216,15 @@ const StateView = (() => {
     const row=axis("Rows"),col=axis("Columns"),controls=toolbar(row.label,col.label);
     root.replaceChildren(caption,controls,result);
     function draw() {
-      const {v,n,imag}=data, size=1<<n, a=Number(row.select.value), b=Number(col.select.value);
+      const {v,n,imag,roundoff}=data, size=1<<n, a=Number(row.select.value), b=Number(col.select.value);
       const width=Math.min(TILE,size), header=["ρ",...range(width).map(j=>ket(b+j,n))];
       const values=range(width).map(i=>{
         const r=v[2*(a+i)],s=v[2*(a+i)+1];
         return [ket(a+i,n),...range(width).map(j=>{
-          const u=v[2*(b+j)],w=v[2*(b+j)+1],f=imag ? s*u-r*w : r*u+s*w;
+          const u=v[2*(b+j)],w=v[2*(b+j)+1],part=imag ? s*u-r*w : r*u+s*w;
+          // An axis-aligned product may have a tiny spurious component. Scale to
+          // the product itself, so a rare diagonal population remains visible.
+          const f=Math.abs(part)<=roundoff*Math.hypot(r,s)*Math.hypot(u,w) ? 0 : part;
           const value=node("span","sv-entry",K.format.real(f)); value.title=String(f);
           value.style.backgroundColor="rgba("+(f<0 ? "218,118,85," : "91,154,133,")+Math.min(.6,Math.abs(f))+")";
           return value;
@@ -222,7 +232,7 @@ const StateView = (() => {
       });
       result.replaceChildren(table(header,values));
     }
-    return (v,n,component)=>{
+    return (v,n,component,step)=>{
       if (!data || n!==data.n) {
         const size=1<<n;
         for (const {select} of [row,col]) {
@@ -234,7 +244,7 @@ const StateView = (() => {
         controls.hidden=size<=TILE;
       }
       const imag=/^imag(?:inary)?$/i.test(component);
-      data={v,n,imag};
+      data={v:K.display.vector(v,step),n,imag,roundoff:K.display.amplitudeRoundoff(step)};
       caption.textContent=(imag ? "Imaginary" : "Real")+" part of ρ[row, column] = α[row] × conjugate(α[column]). Decimal tile indices correspond to the binary basis labels.";
       draw();
     };
@@ -246,12 +256,12 @@ const StateView = (() => {
     if (!views.has(root)) views.set(root,createView(root));
     views.get(root)(input);
   }
-  function matrix(v,n,component="Real") {
+  function matrix(v,n,component="Real",step=0) {
     checkVector(v,n);
     const root=document.getElementById("matrix");
     if (!root) return;
     if (!matrices.has(root)) matrices.set(root,createMatrix(root));
-    matrices.get(root)(v,n,component);
+    matrices.get(root)(v,n,component,step);
   }
   return {render,matrix,linked,arrow,entanglement};
 })();

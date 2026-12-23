@@ -130,7 +130,7 @@ const QaoaMeasurementGuide = (() => {
       math("H_C"), " assigns every basis string exactly its classical score. The coefficients are fixed by your problem, not learned.");
     equation(panel, String.raw`U_C(\gamma_\ell)=e^{-i\gamma_\ell H_C}:\quad h_i Z_i\ \mapsto\ R_{Z_i}(2\gamma_\ell h_i),\quad J_{ij}Z_iZ_j\ \mapsto\ \mathrm{CX}_{i\to j}\;R_{Z_j}(2\gamma_\ell J_{ij})\;\mathrm{CX}_{i\to j}`);
     prose(panel, "The cost block changes relative phases. Its identity offset ", math("c_0I"), " contributes only the global phase ",
-      math(String.raw`e^{-i\gamma_\ell c_0}`), ", so it needs no gate but still counts in the score. The numerical layer table above shows these exact angles.");
+      math(String.raw`e^{-i\gamma_\ell c_0}`), ", so it needs no gate but still counts in the score. The layer table above shows the rotation angles rounded for display.");
     equation(panel, String.raw`H_B=\sum_i X_i,\qquad U_B(\beta_\ell)=e^{-i\beta_\ell H_B}=\prod_i R_{X_i}(2\beta_\ell)`);
     prose(panel, "Start with a Hadamard on every zero-initialized wire. Each cost block is followed by a mixer, which moves amplitude between assignments and lets cost phases affect the probabilities. Repeat all ",
       math("p"), " layers, then measure every wire. The initial Hadamards are preparation, not measurement-basis rotations.");

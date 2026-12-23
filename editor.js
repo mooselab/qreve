@@ -283,7 +283,7 @@
         if (edit) {
           const col = node("div", "ke-gap");
           for (let q = 0; q < n; q++) {
-            const dest = atRow(button("ke-slot", "Place on q" + q + (i ? " after stage " + i : " before all gates")), q);
+            const dest = atRow(button("ke-slot", "Place on q" + q + (i ? " after gate " + i : " before all gates")), q);
             dest.dataset.slot = i;
             dest.dataset.q = q;
             dest.tabIndex = -1;
@@ -318,7 +318,7 @@
         if (!edit) return;
         const col = node("div", "ke-gap"); col.dataset.slot = slot;
         for (let q = 0; q < n; q++) {
-          const cell = atRow(button("ke-slot", "Place on q" + q + (slot ? " after stage " + slot : " before all gates") + " in a new column"), q);
+          const cell = atRow(button("ke-slot", "Place on q" + q + (slot ? " after gate " + slot : " before all gates") + " in a new column"), q);
           cell.dataset.slot = slot; cell.dataset.q = q; cell.tabIndex = -1; col.append(cell);
         }
         contents.push(col);

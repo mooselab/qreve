@@ -48,7 +48,7 @@ const SimulatorModel = (() => {
 
   // Compare squared amplitudes before summing over unmeasured wires. Never clip the sampler.
   function displayMarginal(full,wires,gateCount) {
-    const roundoff = (8 * (gateCount + 1) * Number.EPSILON) ** 2;
+    const roundoff = engine.display.amplitudeRoundoff(gateCount) ** 2;
     return marginal(full.map(p => p <= roundoff ? 0 : p),wires);
   }
 

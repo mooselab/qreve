@@ -16,9 +16,8 @@ const NoiseStudio=(()=>{
     readout:["The state is fine; the label is wrong","The detector flips each recorded bit with probability p. The state before measurement, its density matrix and its Bloch vector do not change.","Applied once at the final detector, after the chosen basis rotation; not after every gate. One symmetric flip rate is used here; real devices report separate rates for reading |0⟩ and |1⟩."]
   };
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-  // Rounding residues such as 2.2e-16 are shown as 0.
-  const fmt=v=>Number.isFinite(v)?Number((Math.abs(v)<1e-12?0:v).toPrecision(5)).toString():"—";
-  const probability=v=>Number(v.toPrecision(5)).toString();
+  const fmt=v=>Number.isFinite(v)?Number(v.toPrecision(5)).toString():"—";
+  const displayArrow=(v,step,ideal=v)=>v.map((x,i)=>Math.max(Math.abs(x),Math.abs(ideal[i]))<=NoiseEngine.amplitudeRoundoff(step)?0:x);
   const marginal=(ps,q,bit)=>ps.reduce((s,p,i)=>s+(((i>>q)&1)===bit?p:0),0);
   // In sentences a negative number takes a true minus sign, as in "3, −3, 1".
   const signed=v=>fmt(v).replace(/^-/,"−");
@@ -113,7 +112,7 @@ const NoiseStudio=(()=>{
     runField("basis","Readout basis (all wires)",cfg.basis,"select",[["Z","Z · computational"],["X","X · plus / minus"],["Y","Y · +i / −i"]]);
     const fitLine=mitigation?el("p",null,"ns-fit"):null,weightsLesson=mitigation?el("div"):null;
     const baseline=key==="pec"?el("details",null,"ns-zne"):null;
-    const baselineLesson=baseline?el("div"):null,baselineResults=baseline?el("div"):null;
+    const baselineLesson=baseline?el("div"):null;
     const pecExample=baseline?el("div"):null;
     if(mitigation){
       runField("scales","Noise scales (comma separated)",cfg.scales.join(", "),"text");
@@ -124,9 +123,9 @@ const NoiseStudio=(()=>{
         pecLesson.append(weightsLesson,execForm,pecExample);execution.append(pecLesson);
         const fields=el("fieldset",null,"ns-baseline");
         fields.append(el("legend","ZNE comparison only · not PEC parameters"),inputs.scales.parentElement,inputs.degree.parentElement);
-        baseline.append(el("summary","Optional: ZNE comparison settings and results"),
+        baseline.append(el("summary","Optional: ZNE comparison settings"),
           el("p","The same button runs a separate ZNE baseline. Its scales and fit do not change the PEC coefficients."),
-          fields,fitLine,scaleNote,baselineLesson,baselineResults);
+          fields,fitLine,scaleNote,baselineLesson);
         execForm.append(baseline);
         inputs.scales.oninvalid=()=>{baseline.open=true;};
       }else execution.append(scaleNote);
@@ -168,7 +167,7 @@ const NoiseStudio=(()=>{
     function wireOptions(){
       const q=Number(qubit.value)||cfg.wire;qubit.replaceChildren(...Array.from({length:cfg.program.n},(_,i)=>new Option("q"+i,i)));qubit.value=Math.min(q,cfg.program.n-1);
     }
-    function invalidate(){++runId;lastRun=null;run.disabled=dirty;results.replaceChildren();baselineResults?.replaceChildren();runStatus.textContent="Settings changed. Run again to collect new results.";if(compareBox){SimulatorPanel.close(compareBox);compareBox.remove();compareBox=null;}}
+    function invalidate(){++runId;lastRun=null;run.disabled=dirty;results.replaceChildren();pecExample?.replaceChildren();runStatus.textContent="Settings changed. Run again to collect new results.";if(compareBox){SimulatorPanel.close(compareBox);compareBox.remove();compareBox=null;}}
     function commit(change){cfg=state.update(key,change);provenance();invalidate();explainWeights();}
     function readNoise(){
       const v={...cfg.noise,kind:inputs.kind.value};
@@ -180,7 +179,10 @@ const NoiseStudio=(()=>{
     function showLineup(program,noise,q,step,data){
       const wire="q"+q,p1=ps=>marginal(ps,q,1),ideal=data.idealBloch[q],idealP1=p1(data.idealProbabilities);
       const groups={z:[],xy:[],linkZ:[],linkOther:[],record:[],none:[]},rows=[];
-      const cells=(v,purity,read)=>["("+v.map(fmt).join(", ")+")",fmt(Math.hypot(...v)),fmt(purity),probability(read)];
+      const cells=(v,purity,read)=>{
+        const arrow=displayArrow(v,step,ideal);
+        return ["("+arrow.map(fmt).join(", ")+")",fmt(Math.hypot(...arrow)),fmt(purity),fmt(read)];
+      };
       rows.push([["No noise (ideal)","—",...cells(ideal,1,idealP1)],false]);
       for(const [k,name] of Object.entries(names)){
         const setting=k==="t1"||k==="t2"?"wait "+noise.time+" µs, T1 = "+noise.t1+" µs"+(k==="t2"?", T2 = "+noise.t2+" µs":""):(k==="dephase"?"d = ":"p = ")+noise.p;
@@ -220,23 +222,23 @@ const NoiseStudio=(()=>{
       try{
         const noise=readNoise(),program={...cfg.program,ops:cfg.program.ops.slice(0,step)},data=NoiseEngine.evaluate(program,noise),q=Number(qubit.value);
         previewStatus.textContent="After gate "+step+" / "+cfg.program.ops.length+" · exact state, not sampled. Final execution below always runs the complete circuit.";
-        const pair=el("div",null,"ns-pair");
-        for(const [name,v,ps] of [["Ideal",data.idealBloch[q],data.idealProbabilities],["Configured noise",data.bloch[q],data.stateProbabilities]]){
+        const pair=el("div",null,"ns-pair"),iv=displayArrow(data.idealBloch[q],step),nv=displayArrow(data.bloch[q],step,iv);
+        for(const [name,v,ps] of [["Ideal",iv,data.idealProbabilities],["Configured noise",nv,data.stateProbabilities]]){
           const figure=el("figure"),host=el("div"),[x,y]=v;
           // Sum premeasurement populations directly: a rounded Z of 1 can hide a tiny P(1).
           const real=fmt(x/2),imag=fmt(Math.abs(y/2));
           const entry=positive=>imag==="0"?real:real+(positive?" + ":" − ")+imag+"i";
-          const rho="[ "+probability(marginal(ps,q,0))+" , "+entry(y<0)+" ]\n"+
-            "[ "+entry(y>0)+" , "+probability(marginal(ps,q,1))+" ]";
+          const rho="[ "+fmt(marginal(ps,q,0))+" , "+entry(y<0)+" ]\n"+
+            "[ "+entry(y>0)+" , "+fmt(marginal(ps,q,1))+" ]";
           figure.append(el("figcaption",name),host,el("p","(X, Y, Z) = ("+v.map(fmt).join(", ")+")","ns-mono"),
             el("pre","Local density matrix\n"+rho,"ns-mono"));pair.append(figure);BlochPlot.draw(host,{vector:v,label:name+" q"+q});
         }
         // A short arrow has two possible causes. Say which one applies at this checkpoint.
-        const iv=data.idealBloch[q],nv=data.bloch[q],ideal=Math.hypot(...iv),noisy=Math.hypot(...nv),wire="q"+q;
+        const ideal=Math.hypot(...iv),noisy=Math.hypot(...nv),wire="q"+q;
         const moved=Math.hypot(...nv.map((v,i)=>v-iv[i]))>1e-9,relax=noise.kind==="t1"||noise.kind==="t2";
         // One tolerance (1e-9) decides "length 1", "same length", "shorter" and "longer", and the lengths are
         // printed with enough digits to show the difference the sentence names (0.999992 and 0.999993, not 0.99999 twice).
-        const same=Math.abs(noisy-ideal)<1e-9,linked=ideal<1-1e-9,digits=k=>v=>Number((Math.abs(v)<1e-12?0:v).toPrecision(k)).toString();
+        const same=Math.abs(noisy-ideal)<1e-9,linked=ideal<1-1e-9,digits=k=>v=>Number(v.toPrecision(k)).toString();
         let precision=5;
         while(precision<12&&((linked&&digits(precision)(ideal)==="1")||(!same&&digits(precision)(noisy)===digits(precision)(ideal))))precision++;
         const lengthText=digits(precision);
@@ -252,7 +254,7 @@ const NoiseStudio=(()=>{
            noisy<ideal?"The noisy arrow is shorter ("+lengthText(noisy)+"): that extra loss is what the noise channel did.":longer)+
           (cfg.program.n>1?" One wire never shows the whole register: use the purity and fidelity below.":""),"ns-reading");
         reading.dataset.reading="";
-        previewResults.append(pair,reading,el("p","Register purity: "+fmt(data.purity)+" · fidelity to ideal state: "+probability(data.fidelity),"ns-result-line"));
+        previewResults.append(pair,reading,el("p","Register purity: "+fmt(data.purity)+" · fidelity to ideal state: "+fmt(data.fidelity),"ns-result-line"));
         if(noise.kind==="readout")previewResults.append(note("Readout is not state evolution","The two Bloch views coincide. Only the recorded bit frequencies below can differ.","red"));
         if(lineup)showLineup(program,noise,q,step,data);
         checkpoint={purity:data.purity,fidelity:data.fidelity};
@@ -266,13 +268,12 @@ const NoiseStudio=(()=>{
       try{const noise=readNoise();dirty=false;commit({noise});showState();run.disabled=false;}
       catch(e){dirty=true;run.disabled=true;showState();explainWeights();}
     };
-    execForm.oninput=e=>{
-      if(baselineResults?.contains(e.target))return;
+    execForm.oninput=()=>{
       invalidate();fitWeights();explainWeights();
     };fitWeights();explainWeights();
     execForm.onsubmit=async e=>{
       e.preventDefault();if(dirty)return;
-      const id=++runId;lastRun=null;results.replaceChildren();baselineResults?.replaceChildren();run.disabled=true;runStatus.textContent="Executing the configured circuit…";
+      const id=++runId;lastRun=null;results.replaceChildren();explainWeights();run.disabled=true;runStatus.textContent="Executing the configured circuit…";
       try{
         const shots=Number(inputs.shots.value),wire=Number(qubit.value),basis=inputs.basis.value;
         const scales=mitigation?readScales():cfg.scales,degree=mitigation?Number(inputs.degree.value):cfg.degree;
@@ -282,7 +283,7 @@ const NoiseStudio=(()=>{
         cfg=state.update(key,{noise,shots,wire,basis,scales,degree});provenance();
         await new Promise(r=>setTimeout(r,25));if(id!==runId||!root.contains(page))return;
         const report=NoiseEngine.runDistribution(cfg.program,noise,{shots,wire,basis,scales,degree,zne:mitigation,pec:key==="pec"});
-        DistributionView.render(results,report,{includePec:key==="pec",baselineResults});
+        DistributionView.render(results,report,{includePec:key==="pec",renderZneExample:baseline?MitigationLesson.zneExample:null});
         lastRun=report;
         explainWeights(report);
         runStatus.textContent="Completed. "+plural(shots,"shot")+" per available method; "+report.totalShots+" total. Full-register counts, frequencies and TVD are shown below.";
@@ -300,7 +301,7 @@ const NoiseStudio=(()=>{
           "Circuit ("+plural(n,"qubit")+"): "+(gates.join("; ")||"no gates"),
           "Noise: "+names[kind]+"; "+settings.join(", "),
           "Checkpoint: after gate "+workbench.getStep()+" / "+ops.length+", inspecting q"+qubit.value+" before the detector.",
-          checkpoint?"Register purity: "+fmt(checkpoint.purity)+"; fidelity to ideal state: "+probability(checkpoint.fidelity):
+          checkpoint?"Register purity: "+fmt(checkpoint.purity)+"; fidelity to ideal state: "+fmt(checkpoint.fidelity):
             "Invalid noise settings: "+previewStatus.textContent,
           "Full circuit: basis "+inputs.basis.value+"; shots per method: "+(inputs.shots.value||"(missing)")
         ];

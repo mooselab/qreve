@@ -10,6 +10,24 @@ const NoiseEngine = (() => {
   const kinds=Object.keys(names);
   const prob = x => Math.max(0,Math.min(1,x));
   const signed = x => Math.max(-1,Math.min(1,x));
+  const sum=a=>a.reduce((s,x)=>s+x,0);
+  const amplitudeRoundoff = gates => 8*(gates+1)*Number.EPSILON;
+  // Like displayMarginal, square the amplitude error bound for Born probabilities.
+  // Do this before adding physical noise: even much smaller decay tails can be real.
+  function referenceProbabilities(v,gates) {
+    const floor=amplitudeRoundoff(gates)**2;
+    const ps=ket.probabilities(v).map(p=>p<=floor?0:p), mass=sum(ps);
+    return ps.map(p=>p/mass);
+  }
+  function densityProbabilities(r,ideal,ch,gates) {
+    const eps=amplitudeRoundoff(gates);
+    return ideal.map((reference,i)=>{
+      const p=prob(r[2*i*(ideal.length+1)]);
+      if(ch.up||ch.down)return p; // Population transfer, including arbitrarily small tails.
+      if(ch.coherence===1&&Math.abs(p-reference)<=eps)return reference;
+      return !reference&&p<=eps**2?0:p;
+    });
+  }
   function requireThat(ok, message) { if (!ok) throw new RangeError(message); }
   function integer(x, lo, hi) { return Number.isSafeInteger(x) && x >= lo && x <= hi; }
   function validateNoise(input) {
@@ -65,9 +83,16 @@ const NoiseEngine = (() => {
       Q[j]=col.map(v=>v/R[j][j]);
     }
     function weightsAt(x) {
+      // At exactly d+1 scales the interpolation formula in the lesson avoids
+      // subtracting nearly equal QR terms for a genuinely tiny fit weight.
+      if(x===0&&s.length===degree+1)
+        return s.map((si,i)=>s.reduce((w,sj,j)=>i===j?w:w*(sj/(sj-si)),1));
       const at=normalize(x), coeff=[];
       for (let j=0;j<=degree;j++) coeff[j]=(at**j-coeff.reduce((z,c,k)=>z+c*R[k][j],0))/R[j][j];
-      return s.map((_,i)=>coeff.reduce((z,c,k)=>z+c*Q[k][i],0));
+      return s.map((_,i)=>{
+        const terms=coeff.map((c,k)=>c*Q[k][i]),weight=sum(terms);
+        return Math.abs(weight)<=terms.length*Number.EPSILON*sum(terms.map(Math.abs))?0:weight;
+      });
     }
     const weights=weightsAt(0);
     requireThat(weights.reduce((z,w)=>z+Math.abs(w),0)<=1000, "Ill-conditioned zero-noise extrapolation: choose wider or lower scales.");
@@ -99,7 +124,7 @@ const NoiseEngine = (() => {
       return {q:q.slice(),pairs,m,conj:m.map((v,i)=>i%2?-v:v)};
     });
     const psi=ket.evolve(n,ops);
-    return {n,d,gates,psi,idealProbabilities:ket.probabilities(psi),
+    return {n,d,gates,psi,idealProbabilities:referenceProbabilities(psi,gates.length),
       idealBloch:Array.from({length:n},(_,q)=>ket.bloch(psi,q))};
   }
 
@@ -169,7 +194,7 @@ const NoiseEngine = (() => {
   // detector flips. density is the row-major premeasurement matrix, interleaved Re/Im.
   function evaluate(program,noise,scale=1) {
     const ch=channel(validateNoise(noise),scale), plan=compile(program), {d,n,psi}=plan, r=propagate(plan,ch);
-    const stateProbabilities=Array.from({length:d},(_,i)=>prob(r[2*i*(d+1)]));
+    const stateProbabilities=densityProbabilities(r,plan.idealProbabilities,ch,plan.gates.length);
     let purity=0,fidelity=0;
     for (let i=0;i<d;i++) for (let j=0;j<d;j++) {
       const k=2*(i*d+j), a=r[k],b=r[k+1],x=psi[2*j],y=psi[2*j+1];
@@ -345,8 +370,19 @@ const NoiseEngine = (() => {
     const corrected=wantPec?pec(plan,noise,wire,axis,idealMean,shots,draw,maxGamma,maxPecWork):noPec("PEC not requested.",idealMean);
     return {wire,basis,shots,idealMean,ideal,raw,zne,points,weights,pec:corrected,totalShots:ideal.shots+raw.shots+zne.shots+corrected.shots};
   }
-  const sum=a=>a.reduce((s,x)=>s+x,0);
-  const halfL1=(a,b)=>a.reduce((s,x,i)=>s+Math.abs(x-b[i]),0)/2;
+  function halfL1(a,b,unitMass) {
+    // Only discard relative roundoff if the entire distribution agrees.
+    // In particular, any nonzero tail against a zero reference survives.
+    if(unitMass&&a.every((x,i)=>Math.abs(x-b[i])<=2*Number.EPSILON*Math.max(x,b[i])))return 0;
+    // For equal masses, recover the dominant bin's difference from the rest.
+    // Subtracting two numbers near 1 loses the other half of a tiny rotation's TVD.
+    const pivot=unitMass?a.findIndex((x,i)=>x>.5&&b[i]>.5):-1;
+    let total=0,delta=0;
+    for(let i=0;i<a.length;i++)if(i!==pivot){
+      const d=a[i]-b[i];total+=Math.abs(d);delta+=d;
+    }
+    return (total+(pivot>=0?Math.abs(delta):0))/2;
+  }
   function finiteVector(a) {
     requireThat((Array.isArray(a) || ArrayBuffer.isView(a)) && a.length>0, "Expected a nonempty numeric vector.");
     const v=Array.from(a);
@@ -358,7 +394,7 @@ const NoiseEngine = (() => {
     requireThat(a.length===b.length, "Probability vectors must have equal lengths.");
     for (const v of [a,b]) requireThat(v.every(x=>x>=0 && x<=1) && Math.abs(sum(v)-1)<=1e-10,
       "TVD requires normalized nonnegative probability vectors.");
-    return Math.min(1,halfL1(a,b));
+    return Math.min(1,halfL1(a,b,true));
   }
   // Classical (Hellinger) fidelity between two distributions: (sum of sqrt(p q))^2.
   // The circuit-level "fidelity" of application benchmarks; 1 only for identical distributions.
@@ -399,14 +435,14 @@ const NoiseEngine = (() => {
     }
     const v=plan.psi.slice();
     for (const r of rotations) applyVector(v,r);
-    return {rotations,idealProbabilities:ket.probabilities(v).map(prob)};
+    return {rotations,idealProbabilities:referenceProbabilities(v,plan.gates.length+rotations.length)};
   }
   function noisyDistribution(plan,measurement,noise,scale) {
     const ch=channel(noise,scale);
     if (noise.kind==="readout") return ket.readout(measurement.idealProbabilities,plan.n,ch.detector,ch.detector);
     const r=propagate(plan,ch);
     for (const rotation of measurement.rotations) unitary(r,plan.d,rotation);
-    return Array.from({length:plan.d},(_,i)=>prob(r[2*i*(plan.d+1)]));
+    return densityProbabilities(r,measurement.idealProbabilities,ch,plan.gates.length+measurement.rotations.length);
   }
   function distribution(program,input,basis="Z",scale=1) {
     const noise=validateNoise(input), plan=compile(program), measurement=measurementPlan(plan,basis);
@@ -435,14 +471,14 @@ const NoiseEngine = (() => {
     return {supported:false,reason,shots:0,counts:null,frequencies:null,exact:null,quasi:null,
       probabilities:null,tvd:null,hellinger:null,rawHalfL1:null,rawMass:null,negativeMass:null,projectionDistance:null};
   }
-  function distributionResult(stats,ideal,quasi=stats.frequencies,mitigated=false) {
+  function distributionResult(stats,ideal,quasi=stats.frequencies,method="shots") {
     const rawMass=sum(quasi);
     // Avoid a subtract-and-add round trip on an already valid estimate. Even a
     // tiny negative entry still needs projection; only the sum has roundoff slack.
     const valid=quasi.every(x=>x>=0)&&Math.abs(rawMass-1)<=8*quasi.length*Number.EPSILON;
-    const probabilities=!mitigated?quasi:valid?quasi.map(prob):projectDistribution(quasi);
+    const probabilities=method==="shots"?quasi:valid?quasi.map(prob):projectDistribution(quasi);
     return {...stats,supported:true,reason:null,quasi,probabilities,tvd:tvd(probabilities,ideal),hellinger:hellingerFidelity(probabilities,ideal),
-      rawHalfL1:halfL1(quasi,ideal),rawMass,negativeMass:sum(quasi.map(x=>Math.max(0,-x))),
+      rawHalfL1:halfL1(quasi,ideal,method!=="pec"||rawMass===1),rawMass,negativeMass:sum(quasi.map(x=>Math.max(0,-x))),
       projectionDistance:valid?0:Math.hypot(...quasi.map((x,i)=>x-probabilities[i]))};
   }
   function pecDistribution(plan,measurement,noise,shots,draw,maxGamma,maxWork) {
@@ -470,7 +506,7 @@ const NoiseEngine = (() => {
     }
     const counts=positiveCounts.map((c,i)=>c+negativeCounts[i]);
     const quasi=positiveCounts.map((c,i)=>gamma*(c-negativeCounts[i])/shots);
-    return {...distributionResult({shots,counts,frequencies:counts.map(x=>x/shots),exact:ideal},ideal,quasi,true),
+    return {...distributionResult({shots,counts,frequencies:counts.map(x=>x/shots),exact:ideal},ideal,quasi,"pec"),
       gamma,negativeSigns:sum(negativeCounts),positiveCounts,negativeCounts,plusCounts:positiveCounts,minusCounts:negativeCounts};
   }
   function noDistributionPec(reason,gamma=null) {
@@ -502,17 +538,23 @@ const NoiseEngine = (() => {
     } else {
       const k=fit.scales.length, weights=fit.weights;
       const points=fit.scales.map((scale,i)=>({...histogram(exact(scale),Math.floor(shots/k)+Number(i<shots%k),draw),scale,weight:weights[i]}));
-      const combine=field=>idealProbabilities.map((_,i)=>points.reduce((s,pt)=>s+pt.weight*pt[field][i],0));
+      // The fit reproduces constants (sum of weights = 1). Center on the
+      // strongest sample so a constant bin is exact even for a high-gain fit.
+      const anchor=points.reduce((a,b)=>Math.abs(a.weight)>=Math.abs(b.weight)?a:b);
+      const combine=field=>idealProbabilities.map((_,i)=>{
+        const base=anchor[field][i];
+        return base+points.reduce((s,pt)=>s+pt.weight*(pt[field][i]-base),0);
+      });
       // Independent batches: the variance of a raw ZNE value is sum of w^2 p(1-p)/N over the scales.
       // sum|w| bounds how far equal per-scale errors can move it.
       const se=idealProbabilities.map((_,i)=>Math.sqrt(points.reduce((s,pt)=>s+pt.weight**2*pt.se[i]**2,0)));
       // Different noisy scales do not form a single mitigated counting experiment.
-      zne={...distributionResult({shots,counts:null,frequencies:null,exact:combine("exact")},idealProbabilities,combine("frequencies"),true),
+      zne={...distributionResult({shots,counts:null,frequencies:null,exact:combine("exact")},idealProbabilities,combine("frequencies"),"zne"),
         points,weights,degree,weightNorm:sum(weights.map(Math.abs)),se};
     }
     const pec=wantPec?pecDistribution(plan,measurement,noise,shots,draw,maxGamma,maxPecWork):noDistributionPec("PEC not requested.");
     return {n:plan.n,basis,wire,shots,idealProbabilities,ideal,raw,zne,pec,totalShots:ideal.shots+raw.shots+zne.shots+pec.shots};
   }
-  return {evaluate,gateCalculation,run,distribution,runDistribution,tvd,hellingerFidelity,projectDistribution,validateNoise,inputRanges,experimentNoise,validateScales,describe,pecWeights,limits,names,strength,fields};
+  return {evaluate,gateCalculation,run,distribution,runDistribution,tvd,hellingerFidelity,projectDistribution,validateNoise,inputRanges,experimentNoise,validateScales,describe,pecWeights,amplitudeRoundoff,limits,names,strength,fields};
 })();
 if (typeof module!=="undefined" && module.exports) module.exports=NoiseEngine;

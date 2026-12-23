@@ -2,6 +2,7 @@
 const QMonLesson=(()=>{
   const K=typeof module!=="undefined"&&module.exports?require("./engine.js"):Ket;
   const S=typeof module!=="undefined"&&module.exports?require("./schmidt.js"):Schmidt;
+  const checks=typeof module!=="undefined"&&module.exports?require("./software-practice.js"):SoftwarePractice;
   const tol=1e-9,copy=p=>({n:p.n,ops:p.ops.map(o=>({...o,q:[...o.q]}))});
   const clamp=x=>Math.max(0,Math.min(1,x));
   const purity=v=>(1+v.reduce((s,x)=>s+x*x,0))/2;
@@ -173,6 +174,10 @@ const QMonLesson=(()=>{
     const rounded=Number(x.toPrecision(7));
     return String(rounded===alpha||rounded===1&&x<1?x:rounded);
   }
+  // Display only: never round incoming probabilities before sampling or testing.
+  function displayBound(reference,candidate,stop,tail=false){
+    return checks.roundoffBound([...reference.ops.slice(0,stop),...(tail?candidate.ops:candidate.ops.slice(0,stop))]);
+  }
   function formatLogPValue(logP){
     if(logP===-Infinity)return "0";
     if(logP===logAlpha)return String(alpha);
@@ -191,7 +196,6 @@ const QMonLesson=(()=>{
     return {shots,counts,first,second,pvalue:Math.exp(logPValue),logPValue,firstFlag:logPValue<logAlpha,secondFlag:second>0};
   }
   function compareAssertions(reference,candidate,settings,shots,random=Math.random){
-    const checks=typeof module!=="undefined"&&module.exports?require("./software-practice.js"):SoftwarePractice;
     return ["statistical","projection","ancilla"].map(method=>({
       ...checks.checkPrograms(reference,candidate,
         {...settings,input:"",method,property:"target",scope:method==="statistical"?"wire":"register",basis:"Z",shots},random),
@@ -289,7 +293,7 @@ const QMonLesson=(()=>{
     function scan(){
       scanner?.destroy();scanner=SchmidtView.scanner(scanBox,get()[0],{onSelect:select,actions,continuation});
     }
-    const phaseHint=el("p","At G2 q0, after RZ, the two states have the same Z probabilities. At G3 the final H turns the phase error into a bit flip, so Z counts catch it there. Select G2 q0 to see why the second read matters.","sp-note");
+    const phaseHint=el("p","At G2 q0, after RZ, the two states have the same Z probabilities. Read 2 checks the phase difference that read 1 misses. At G3 the final H turns the phase error into a bit flip, so Z counts catch it there.","sp-note");
     phaseHint.hidden=true;
     pair=CircuitWorkbench.mountPair(hosts,{programs:record.programs,titles:["Reference (expected)","Candidate (CUT)"],maxQubits:4,maxOps:64,onChange:(programs,change)=>{
       phaseHint.hidden=true;
@@ -333,6 +337,7 @@ const QMonLesson=(()=>{
         if(!planReady)throw Error("Select an eligible checkpoint and click Reconstruct candidate first.");
         const [a,b]=get(),r=simulate(a,b,read()),s=sample(r,Number(fields.shots.value));out.replaceChildren();
         const pValueText=formatLogPValue(s.logPValue);
+        const bound=displayBound(a,b,r.plan.stop);
         const referenceP=r.expectedFirst===1&&r.expectedZero>0?"1 - "+fmt(r.expectedZero):fmt(r.expectedFirst);
         const details=el("details",null,"qmon-details");details.dataset.qmonResultDetails="";details.append(el("summary","Read counts, replay walkthrough and method details"));
         details.append(el("p","Each of the "+s.shots+" shots runs: original prefix, read 1, reset, replay 1, basis rotation, read 2, reset target and ancillas, replay 2, original tail. These are not independent Z/X experiments."),
@@ -340,17 +345,18 @@ const QMonLesson=(()=>{
             ["1: incoming Z",referenceP,fmt(r.firstP),s.first+" / "+s.shots,s.firstFlag?"FLAG: binomial p-value < 0.05":"Not flagged by read 1"],
             ["2: expected-state basis",0,fmt(r.secondP),s.second+" / "+s.shots,s.secondFlag?"FLAG: at least one 1":"Not flagged by read 2"]]),
           el("p","Read 1 exact two-sided binomial p-value = "+pValueText+". Read 2 no-failure bound after "+s.shots+" clean shots: failure probability <= "+fmt(1-Math.pow(.05,1/s.shots))+" at one-sided 95% confidence (only applicable when no failure is observed)."),
-          table(["Read 1, read 2","Exact joint probability","Count","Frequency"],r.joint.map((p,i)=>[Math.floor(i/2)+", "+i%2,fmt(p),s.counts[i],fmt(s.counts[i]/s.shots)])));
+          table(["Read 1, read 2","Exact joint probability","Count","Frequency"],r.joint.map((p,i)=>[Math.floor(i/2)+", "+i%2,fmt(!s.counts[i]&&p<=bound**2?0:p),s.counts[i],fmt(s.counts[i]/s.shots)])));
         if(r.joint.some(p=>p>0&&p<=(64*Number.EPSILON)**2)){
-          details.append(el("p","A very small joint probability can come from floating-point roundoff, for example when two paths should cancel exactly. We keep the incoming Z probabilities because a small rotation can also produce a genuinely rare outcome.","sp-note"));
+          details.append(el("p","A very small joint probability can come from floating-point roundoff, for example when two paths should cancel exactly. Only known cancellations are displayed as zero. Read 1 keeps the incoming Z probabilities because a small rotation can produce a genuinely rare outcome.","sp-note"));
         }
         const preservation=el("div",null,"sp-diagnosis");preservation.dataset.qmonPreservation="";
         preservation.append(el("h3","Did monitoring change the program?"),el("p","Candidate target purity before reading: "+fmt(r.candidatePurity)+". Full original-register fidelity after replay 2, compared with the unmonitored candidate checkpoint: "+fmt(r.restored)+". After the remaining program: "+fmt(r.finalFidelity)+"."),
           el("p",r.candidateCertificate.eligible?"The candidate target is numerically separable here. The reported fidelity measures reconstruction in this simulation; exact separability and matched replay are the ideal preservation conditions. A detected bug remains a bug: replay rebuilds the candidate, not the reference.":"The candidate target is entangled. The reference plan was valid, but the faulty candidate violates the preservation condition. Measurement destroys correlations; resetting and replaying only the target cannot restore those correlations with the original partners."));out.append(preservation);
         const buttons=el("div",null,"sp-actions"),stage=el("div",null,"sp-diagnosis");details.append(el("h3","Step through the two reads and replays"),buttons,stage);
         const show=i=>{
-          const t=r.stages[i];stage.replaceChildren(el("h4",(i+1)+". "+t.title),el("p",t.explanation),
-            el("p","Monitored q"+r.plan.wire+" ensemble Bloch vector: ("+t.bloch.map(fmt).join(", ")+"); local purity = "+fmt(t.purity)+". This averages over measurement records, not a single collapsed shot."));
+          const t=r.stages[i],noise=i===8?displayBound(a,b,r.plan.stop,true):bound;
+          stage.replaceChildren(el("h4",(i+1)+". "+t.title),el("p",t.explanation),
+            el("p","Monitored q"+r.plan.wire+" ensemble Bloch vector: ("+t.bloch.map(x=>fmt(Math.abs(x)<=noise?0:x)).join(", ")+"); local purity = "+fmt(t.purity)+". This averages over measurement records, not a single collapsed shot."));
           if(i===4){const m=r.plan.basis.matrix;stage.append(math(String.raw`U_q^\dagger=\begin{pmatrix}`+[0,4].map(row=>[0,2].map(col=>QuantumMath.toLatex(QuantumMath.scalar(K.format.complex(m[row+col],m[row+col+1])))).join(" & ")).join(String.raw`\\`)+String.raw`\end{pmatrix}`));}
           if(t.ops.length){const board=el("div",null,"qmon-replay-board board");board.setAttribute("aria-label",t.title);stage.append(board);CircuitEditor.mount({root:board,palette:null,n:r.plan.width,ops:t.ops,step:t.ops.length,edit:false,onStep:()=>{}});}
           else if(i===1||i===5){const dial=el("div",null,"qm-read-dial");dial.innerHTML='<svg viewBox="0 0 64 48" role="img" aria-label="Z measurement"><path d="M8 38a24 24 0 0 1 48 0M32 38l16-23" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="32" cy="38" r="3" fill="currentColor"/></svg>';stage.append(dial,el("p","Measure the original target q"+r.plan.wire+" in Z and store this read's bit."));}
@@ -405,6 +411,6 @@ const QMonLesson=(()=>{
     const observer=new MutationObserver(()=>{if(page.parentElement!==root&&!disposed){disposed=true;scanner?.destroy();pair.destroy();observer.disconnect();}});observer.observe(root,{childList:true});
     return {candidate:()=>get()[1],evidence};
   }
-  return {cone,pathTrace,instrument,expectedBasis,applyMatrix,plan,simulate,sample,compareAssertions,binomialPValue,examples,render};
+  return {cone,pathTrace,instrument,expectedBasis,applyMatrix,plan,simulate,sample,compareAssertions,binomialPValue,examples,displayBound,render};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=QMonLesson;

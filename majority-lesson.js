@@ -2,23 +2,25 @@
 
 const MajorityLesson = (() => {
   const teaching=typeof QecTeaching!=="undefined"?QecTeaching:require("./qec-teaching.js");
+  function scientific(x){
+    const [coefficient,exponent]=x.toExponential(2).split("e");
+    return coefficient+" × 10"+exponent.replace(/[-0-9]/g,c=>c==="-"?"⁻":"⁰¹²³⁴⁵⁶⁷⁸⁹"[c]);
+  }
   const pct=p=>{
     const x=p*100,rounded=Number(x.toFixed(2));
     if(rounded===100&&p<1)return ">99.99%";
-    if(x>0&&rounded===0){
-      const [coefficient,exponent]=x.toExponential(2).split("e");
-      return coefficient+" × 10"+exponent.replace(/[-0-9]/g,c=>c==="-"?"⁻":"⁰¹²³⁴⁵⁶⁷⁸⁹"[c])+"%";
-    }
+    if(x>0&&rounded===0)return scientific(x)+"%";
     return (x!==rounded&&rounded===50?Number(x.toPrecision(9)):x.toFixed(2))+"%";
   };
   function changeText(p){
     // Factor the difference instead of subtracting nearly equal error rates.
     const delta=100*p*(1-p)*(2*p-1),size=Math.abs(delta);
     if(!size)return "No change";
-    return (size<0.01?Number(size.toPrecision(4)):size.toFixed(2))+" pp "+(delta<0?"lower":"higher");
+    const value=size<1e-6?scientific(size):size<0.01?Number(size.toPrecision(4)):size.toFixed(2);
+    return value+" pp "+(delta<0?"lower":"higher");
   }
   const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;};
-  const math=(tex,label)=>QuantumMath.tex(tex,label,true);
+  const math=(tex,label)=>Foundation.watchMath(QuantumMath.tex(tex,label,true));
   const link=(text,key)=>{const a=node("a",text);a.href="#lab="+key;return a;};
   function probabilities(p){
     const logical=teaching.majorityFailure(p);
@@ -79,7 +81,7 @@ const MajorityLesson = (() => {
       const row=node("tr"),title=node("th",String(k)),expression=node("td"),value=node("td");title.scope="row";
       expression.append(math(expressions[k],"Probability of "+k+" faults"));row.dataset.failure=String(k>=2);row.append(title,expression,value,node("td",k<2?"Correct label":"Wrong logical label"));body.append(row);cells.push(value);
     }
-    table.append(head,body);const tableWrap=node("div",null,"qec-table");tableWrap.append(table);
+    table.append(head,body);const tableWrap=Foundation.watchMath(node("div",null,"qec-table"));tableWrap.append(table);
     derivation.append(node("summary","Where does the red curve come from?"),node("p","The vote fails only when two or three labels are wrong. Exactly two faults have three possible locations: q0+q1, q0+q2 or q1+q2. Each pattern has probability p²(1−p). All three faults have probability p³."),math("P_{\\mathrm{logical}}=\\underbrace{\\binom{3}{2}p^2(1-p)}_{\\text{exactly two faults}}+\\underbrace{p^3}_{\\text{three faults}}=3p^2-2p^3","Logical error probability is the probability of at least two independent faults"),tableWrap);
     function update(p,keepDraft=false){
       const data=probabilities(p);range.value=String(p);if(!keepDraft)number.value=String(p);number.removeAttribute("aria-invalid");error.hidden=true;

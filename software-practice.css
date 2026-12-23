@@ -57,9 +57,9 @@
 .sp-actions label,.sp-form label {display:grid; gap:.15rem; min-width:0; max-width:100%; color:var(--sp-dim); font-weight:650; font-size:.88rem}
 .sp-actions :is(input,select),.sp-form :is(input,select) {display:block; min-width:0; max-width:100%; margin:0; padding:.4rem .5rem; min-height:39px; border:1px solid #98afc4; border-radius:4px; background:white; color:var(--sp-ink); font:inherit}
 .sp-actions input[type=number],.sp-form input[type=number] {width:7rem}
-.sp-actions button,.sp-form button,.sp-nav button {min-height:39px; padding:.4rem .7rem; color:var(--sp-blue); font-weight:650; border:1px solid #9bb1c4; border-radius:4px; background:#fff; cursor:pointer}
+.sp-actions button,.sp-form button,.sp-nav button,.sp-diagnosis > button,.sp-lab [data-evidence] .practice-table th > button {min-height:39px; padding:.4rem .7rem; color:var(--sp-blue); font-weight:650; border:1px solid #9bb1c4; border-radius:4px; background:#fff; cursor:pointer}
 .sp-lab .sp-run {color:white; background:var(--sp-blue); border-color:var(--sp-blue)}
-.sp-actions button:hover,.sp-form button:hover,.sp-nav button:hover {border-color:var(--sp-blue)}
+.sp-actions button:hover,.sp-form button:hover,.sp-nav button:hover,.sp-diagnosis > button:hover,.sp-lab [data-evidence] .practice-table th > button:hover {border-color:var(--sp-blue)}
 .sp-lab :is(button,select,input,summary):focus-visible {outline:3px solid #b74658; outline-offset:2px}
 .sp-lab button:disabled {opacity:.55; cursor:not-allowed}
 .sp-results h4 {margin:.95rem 0 .3rem; color:var(--sp-blue); font:650 1.12rem/1.35 var(--sans,sans-serif)}

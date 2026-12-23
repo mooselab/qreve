@@ -52,6 +52,14 @@ const VqeMeasurementCircuits = (() => {
     return {...result, probabilities, outcomes, parity, expectation, contribution: coefficient * expectation};
   }
 
+  // An odd-Y Pauli is imaginary and antisymmetric, so its mean on a real
+  // preparation is exactly zero. Do not threshold small means from complex states.
+  function displayTerm(program, term) {
+    return (term.pauli.match(/Y/g) || []).length % 2 &&
+      program.ops.every(op => op.g === "ry" || op.g === "cx" || (op.g === "rz" && op.a === 0))
+      ? {...term, expectation: 0, contribution: 0} : term;
+  }
+
   function el(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -104,7 +112,7 @@ const VqeMeasurementCircuits = (() => {
       if (!current) return null;
       const index = hamiltonian.terms.findIndex(([pauli]) => pauli === select.value);
       const [pauli, coefficient] = hamiltonian.terms[index];
-      const model = build(current.program, pauli, coefficient), iteration = current.row?.iteration ?? 0;
+      const model = displayTerm(current.program, build(current.program, pauli, coefficient)), iteration = current.row?.iteration ?? 0;
       const operator = pauliMath(pauli);
       description.replaceChildren();
       const heading = el("h4", "Term " + (index + 1) + ": ");
@@ -189,6 +197,6 @@ const VqeMeasurementCircuits = (() => {
     select.onchange = render;
     return {panel, show, selectTerm};
   }
-  return {create, build, pauliMath};
+  return {create, build, displayTerm, pauliMath};
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = VqeMeasurementCircuits;

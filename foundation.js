@@ -324,10 +324,10 @@ const Foundation = (() => {
   });
   function watchMath(box){mathResize?.observe(box);return box;}
   function equation(content,label){
-    const box=el("div","qm-equation");box.append(QuantumMath.math(content,label,true));return box;
+    const box=el("div","qm-equation");box.append(QuantumMath.math(content,label,true));return watchMath(box);
   }
   function workedEquation(source,label){
-    const box=el("div","qm-equation qm-worked-equation");box.append(QuantumMath.tex(source,label,true));return box;
+    const box=el("div","qm-equation qm-worked-equation");box.append(QuantumMath.tex(source,label,true));return watchMath(box);
   }
   function stateFormula(v,n){
     const M=QuantumMath,terms=[];
@@ -355,7 +355,8 @@ const Foundation = (() => {
   function registerEvidence(page,read){summaries.set(page,read);}
   function evidence(root){return summaries.get(root.firstElementChild)?.()??"";}
   function circuitSummary(n,sequence){
-    const gates=sequence.map(op=>(op.name??op.g)+(op.a==null?"":"("+op.a+")")+" "+op.q.map(q=>"q"+q).join(","));
+    const editor=typeof module!=="undefined"&&module.exports?require("./editor.js"):CircuitEditor;
+    const gates=sequence.map(op=>(op.name??op.g).toUpperCase()+(op.a==null?"":"("+editor.angleText(op.a,6).replace(/ rad$/,"")+")")+" "+op.q.map(q=>"q"+q).join(","));
     return "Circuit ("+n+(n===1?" qubit":" qubits")+"): "+(gates.join("; ")||"no gates");
   }
   function qubitPage(ui) {
@@ -621,7 +622,7 @@ const Foundation = (() => {
       const entries=Array.from({length:m.size},(_,r)=>m.u.slice(r*m.size,(r+1)*m.size).map(complex));
       const box=equation(M.matrix(entries),g.name.toUpperCase()+" matrix, rows "+entries.map(r=>r.join(", ")).join("; "));
       if(size===1&&parameterized(g.name)&&m.u.some(([re,im])=>re&&im))box.className+=" fd-complex-matrix";
-      numeric.replaceChildren(el("h4","",parameterized(g.name)?"Matrix at this angle":"Gate matrix"),watchMath(box));
+      numeric.replaceChildren(el("h4","",parameterized(g.name)?"Matrix at this angle":"Gate matrix"),box);
       numeric.dataset.gateMatrix=JSON.stringify(m.u);numeric.dataset.gateAngle=String(g.a??"");numeric.dataset.gateName=g.name;
       matrixChecks.textContent="";QuantumMath.setText(matrixChecks,"Unitary: U†U = I "+(m.unitary?"✓":"✗")+" · Hermitian: U† = U "+(m.hermitian?"yes":"no"));
       const axes="Rows and columns: "+outcomeLabels("Z",size).join(", ");

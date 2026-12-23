@@ -160,7 +160,8 @@
 .oc-view .oc-ledger { min-width: 0; border-top: 1px solid var(--oc-line); }
 .oc-view .oc-ledger summary { padding: .62rem 1rem; color: var(--oc-blue); cursor: pointer; font-weight: 650; }
 .oc-view .oc-ledger table { width: 100%; border-collapse: collapse; color: var(--oc-ink); font: .83rem/1.45 var(--sans, sans-serif); }
-.oc-view .oc-ledger caption { padding: .25rem 1rem .55rem; text-align: left; color: var(--oc-muted); font-size: .8rem; }
+.oc-view .oc-table-scroll { container-type: inline-size; }
+.oc-view .oc-ledger caption { position: sticky; left: 0; max-width: 100cqi; white-space: normal; padding: .25rem 1rem .55rem; text-align: left; color: var(--oc-muted); font-size: .8rem; }
 .oc-view .oc-ledger :is(th, td) { padding: .4rem .65rem; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--oc-line); }
 .oc-view .oc-ledger thead { background: #edf2f9; }
 .oc-view .oc-ledger tbody tr { background: white; }

@@ -76,7 +76,7 @@ const Optimization = (() => {
       description:"The quantum feature map stays fixed. Classical coefficients weight similarities to the four training examples. The resulting scores are not probabilities; classify at score >= 0.5.",
       procedure:["Compute each Gram entry exactly as P(0) after RY(x) then RY(-x_ref). Replay shows training examples Ex1 and Ex2, independent of the coefficients.",
         "Compute each score as the dot product of its kernel row and alpha; compare the score to its 0/1 label.",
-        "Descend the training mean squared error. Use held-out-to-training overlaps, never held-out labels, to score validation examples."],
+        "Descend the training mean squared error. Use held-out-to-training overlaps, never held-out labels, to score held-out examples."],
       dataset:training, validationDataset:validation
     }
   };
@@ -311,7 +311,7 @@ const Optimization = (() => {
       s.rate=0.5; s.iterations=32;
     }
     const count=layered?n*config.layers:textbookCount;
-    s.parameterSummary=layered?plural(n,"wire")+" × "+plural(config.layers,"layer")+" = "+plural(count,"angle"):"Textbook circuit: "+plural(count,"angle");
+    s.parameterSummary=layered?plural(n,"wire")+" × "+plural(config.layers,"layer")+" = "+plural(count,"angle"):"Basic circuit: "+plural(count,"angle");
     const shape=n===1?"applies one rotation, alternating RY and RZ from layer to layer":"applies RY to every wire, then CX between neighbouring wires";
     if (layered) s.procedure=["Prepare the layered trial state: "+plural(config.layers,"layer")+"; each layer "+shape+". Replay shows this trial state before measurement.",...s.procedure.slice(1)];
     const terms=h.terms.map(([p,c])=>measurement(p,c)).filter(t=>t.read.length);
@@ -326,7 +326,7 @@ const Optimization = (() => {
     // RY and CX keep every amplitude real. Only the one-wire layers from L = 2 add an RZ, which can make them complex.
     const realOnly=!(layered && n===1 && config.layers>=2);
     s.limit="More angles let the circuit reach more states, but they do not guarantee a lower energy. Too few cannot reach the ground state (the spin pair needs an entangling CX), and the optimizer can stop in a poor local minimum."+
-      (realOnly && h.terms.some(([p])=>(p.match(/Y/g)||[]).length%2)?" This trial circuit makes only real amplitudes ("+(n>1?"it uses only RY and CX":"only RY: choose L = 2 or more to add an RZ")+
+      (realOnly && h.terms.some(([p])=>(p.match(/Y/g)||[]).length%2)?" This trial circuit makes only real amplitudes ("+(n>1?"it uses only RY and CX":"only RY: choose Repeated layers: 2 total or more to add an RZ")+
         "), so a term with an odd number of Y letters always averages 0 on it.":"");
     return s;
   }
@@ -355,7 +355,7 @@ const Optimization = (() => {
     const out={example};
     if(["kernel","classifier"].includes(key)&&config.data){
       const valid=(a,min)=>Array.isArray(a)&&a.length>=min&&a.length<=8&&a.every(r=>r&&Number.isFinite(r.x)&&Math.abs(r.x)<=100&&(r.label===0||r.label===1));
-      if(!valid(config.data.train,2)||!valid(config.data.held,1))throw Error("Use 2–8 training points and 1–8 validation points, with angles within ±100 radians and binary labels.");
+      if(!valid(config.data.train,2)||!valid(config.data.held,1))throw Error("Use 2–8 training points and 1–8 held-out points, with angles within ±100 radians and binary labels.");
       if(config.data.domain==="parcel-mass-kg"){
         const checked=parcelData(config.data);
         for(const split of ["train","held"])checked[split].forEach((r,i)=>{

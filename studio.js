@@ -201,6 +201,8 @@ function selectLesson(l){
   QecTeaching.references($("qec-references"),teaching);
   const runCard=document.querySelector(".run-card");
   if(teaching)$("analysis").after(runCard);else $("explain-card").before(runCard);
+  elText("whole-shot-location",teaching?"above":"below");
+  elText("step-shot-location",teaching?"below":"above");
   buildInput();if(moduleOf(l)==="Open circuits")mountOpenWorkbench();
   refreshCircuit();classroom.newCircuit(l);connectEncodingPreview(l);
 }
@@ -264,12 +266,22 @@ function buildQuickIndex(){
   }
 }
 buildQuickIndex();
+function revealCurrentActivity(){
+  const list=$("library"),active=list.querySelector('[aria-current="true"]');
+  if(!active||list.scrollWidth<=list.clientWidth)return;
+  // Only scroll the strip. scrollIntoView would also move the lesson itself.
+  const box=list.getBoundingClientRect(),button=active.getBoundingClientRect();
+  if(button.left<box.left||button.right>box.right)
+    list.scrollLeft+=(button.left+button.right-box.left-box.right)/2;
+}
+window.addEventListener("resize",revealCurrentActivity);
 function paintLibrary(){
   $("lab-module").replaceChildren(...options(libraryModules));$("lab-module").value=moduleOf(lesson);
   $("library").replaceChildren(...library.filter(item=>moduleOf(item)===moduleOf(lesson)).map(item=>{
     const b=document.createElement("button");b.textContent=item.short||item.title;
     b.onclick=()=>visit(item);b.setAttribute("aria-current",item.key===lesson.key);return b;
   }));
+  revealCurrentActivity();
 }
 $("lab-module").onchange=()=>visit(library.find(item=>moduleOf(item)===$("lab-module").value));
 // Rail links scroll to a part of the page; the address keeps naming the experiment (#lab=…),
@@ -289,7 +301,12 @@ homeLink.onclick=e=>{
   if(location.href!==homeLink.href)history.pushState(null,"",homeLink.href);
   openLabLink();markNav();window.scrollTo(0,0);
 };
-$("back-to-trace").onclick=()=>{selectLesson(lesson.parentLab);$("optimizer-panel").scrollIntoView({block:"start"})};
+$("back-to-trace").onclick=()=>{
+  selectLesson(lesson.parentLab);
+  const round=$("optimizer-panel").querySelector('[data-opt-history] tr[aria-current="step"] th button');
+  round.focus({preventScroll:true});
+  round.scrollIntoView({block:"center",inline:"center",behavior:"instant"});
+};
 function buildInput(){
   elText("input-error","");const input=lesson.input;if(!input)return;
   const field=document.createElement(input.kind==="select"?"select":"input");
@@ -369,7 +386,9 @@ function paint(){
   $("import-notes").hidden=modified||!lesson.notes;   // they describe the file, not an edited circuit
   elText("formula",lesson.formula||({grover:"D O |ψ⟩",simon:"y · s = 0",bv:"s · x",deutsch:"Uƒ","deutsch-jozsa":"H⊗n","phase-kickback":"|+⟩ → |−⟩"}[lesson.key])||"|ψ⟩");
   const guided=!!lesson.question&&!modified;
-  $("solution").hidden=!guided||!lesson.answer;if(guided)elText("answer",lesson.answer||"");
+  $("solution").hidden=!guided||!lesson.answer;
+  elText("discussion-question",guided?lesson.question:"");
+  elText("answer",guided?lesson.answer||"":"");
   $("checkpoint").hidden=!guided||lesson.at==null;if(!$("checkpoint").hidden)elText("checkpoint","Inspect step "+lesson.at);
   $("parameter-panel").hidden=!lesson.parameter||modified||!!lesson.design;
   if(!$("parameter-panel").hidden){
@@ -507,14 +526,14 @@ function drawHistory(){
   $("history-rows").innerHTML=`<table><thead><tr><th>Step</th><th>Gate</th><th>Qubits</th><th>One peak (ideal)</th><th>Purity q${inspected}</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
 function drawMatrix(){
-  if($("density").open)StateView.matrix(frames[step],n,$("component").value);
+  if($("density").open)StateView.matrix(frames[step],n,$("component").value,step);
 }
 const entry = Ket.format.complex;
 function drawUnitary(){
   if(!$("unitary").open)return;
   const host=$("unitary-view"),note=document.createElement("p");note.className="sv-note";
   if(n>3){note.textContent="The matrix of "+n+" qubits has "+(1<<n)+" × "+(1<<n)+" entries. It is shown for circuits of at most 3 qubits; inspect the joint state instead.";host.replaceChildren(note);return;}
-  const N=1<<n,columns=indices(N).map(j=>{const v=new Float64Array(2*N);v[2*j]=1;return Ket.evolve(n,ops.slice(0,step),v)});
+  const N=1<<n,columns=indices(N).map(j=>{const v=new Float64Array(2*N);v[2*j]=1;return Ket.display.vector(Ket.evolve(n,ops.slice(0,step),v),step)});
   note.textContent=(step?"U is the product of gates 1 to "+step+", the last gate leftmost.":"No gate applied yet: U is the identity.")+
     " Each column is the output for one basis input; read labels left to right as q0"+(n>1?", q1, and so on":"")+". Use the printed row and column labels, not an assumed numeric order. Common entries use fractions or radicals; ≈ marks rounded decimals.";
   const t=document.createElement("table"),head=t.createTHead().insertRow(),body=t.createTBody();
@@ -559,14 +578,20 @@ function outcomeMeaning(bits){
   if(modified||typeof lesson.meaning!=="function"||readoutWires().join()!==(lesson.readout||[]).join())return "";
   return lesson.meaning(bits)||"";
 }
+function idealPeaks(p,gateCount){
+  const max=Math.max(...p);
+  // Ignore accumulated floating-point roundoff, not differences hidden by the printed precision.
+  const roundoff=8*(gateCount+1)*Number.EPSILON;
+  return {max,winners:indices(p.length).filter(i=>max-p[i]<=roundoff)};
+}
 function paintExplain(){
   const r=journey.result,frame=LessonFrame.get(lesson.key,lesson),verdict=$("explain-verdict");
   if(!r){
     verdict.dataset.state="waiting";
     verdict.textContent="Run the circuit above to compare its exact probabilities with recorded counts.";
   }else{
-    const w=r.readout.length,bits=i=>Ket.display.bits(i,w),max=Math.max(...r.p);
-    const winners=indices(r.p.length).filter(i=>r.p[i]>=max-1e-9),most=Math.max(...r.counts);
+    const w=r.readout.length,bits=i=>Ket.display.bits(i,w),{max,winners}=idealPeaks(r.p,ops.length);
+    const most=Math.max(...r.counts);
     const leaders=indices(r.counts.length).filter(i=>r.counts[i]===most);
     const means=winners.length===1?outcomeMeaning(winners[0].toString(2).padStart(w,"0")):"";
     const exact=winners.length===1?"In the exact distribution, "+bits(winners[0])+" is the single most likely readout ("+percent(max)+")"+(means?": "+means+".":"."):
@@ -862,12 +887,38 @@ async function connect(){
   }catch{ /* The file preview runs the course experiments entirely in the browser. */ }
   finally{connecting=false}
 }
+function runSummary(root){
+  const heading=root.querySelector('[role="status"]')?.textContent;
+  const table=root.querySelector("table");
+  if(!table)return root.innerText;
+  const rows=Array.from(table.rows,row=>Array.from(row.cells,cell=>cell.textContent.trim()).join(" | "));
+  const total=journey.result?.counts.length;
+  if(total>rows.length-1)rows.push("Showing "+(rows.length-1)+" of "+total+" outcomes.");
+  return [heading,...rows].join("\n");
+}
+function peakEvidence(){
+  const wires=readoutWires(),p=marginal(Ket.probabilities(frames[step]),wires);
+  const {max,winners}=idealPeaks(p,step),probability=Number(max.toPrecision(6));
+  const label=i=>ket(i,wires.length);
+  if(winners.length===1){
+    const peak=winners[0];
+    return "Ideal peak: "+label(peak)+" with P="+probability+(displayedCounts?"; "+plural(displayedCounts[peak],"recorded shot")+" at that outcome (shots at this step).":".");
+  }
+  const shown=winners.slice(0,8);
+  return winners.length+" ideal readouts tie for first at P="+probability+" each. "+
+    (shown.length<winners.length?"First "+shown.length+": ":"")+
+    shown.map(i=>label(i)+(displayedCounts?" ("+plural(displayedCounts[i],"recorded shot")+")":"")).join(", ")+".";
+}
 function evidence(){
   const title=lesson.title;
   if(lesson.course){
     if(qmonSession)return {context:moduleOf(lesson)+" / "+title,observation:qmonSession.evidence()};
     const root=$("course-panel");
-    if(lesson.module==="Foundations"){
+    if(["mutation","assertions","debugging"].includes(lesson.key)){
+      const result=SoftwarePractice.evidence(root);
+      return {context:moduleOf(lesson)+" / "+title,observation:result||"No experiment yet. Choose an aligned pair of circuits first."};
+    }
+    if(lesson.module==="Foundations"||lesson.key==="qbridge"){
       const result=Foundation.evidence(root);
       if(result)return {context:moduleOf(lesson)+" / "+title,observation:result};
     }
@@ -894,12 +945,11 @@ function evidence(){
     const form=root.querySelector("form"),settings=form?Object.entries(Object.fromEntries(new FormData(form))).map(([k,v])=>k+"="+v).join(", "):"";
     return {context:title,observation:settings+"\n"+(results&&!results.hidden?results.innerText:"No estimate yet; run the experiment to collect shots.")};
   }
-  const p=marginal(Ket.probabilities(frames[step]),readoutWires()),peak=p.indexOf(Math.max(...p)),bits=ket(peak,readoutWires().length);
   const design=ExperimentDesign.recipe(lesson);
   const details=[design&&!modified?"Built instance: "+design.fields.map(f=>f.label+"="+f.value).join("; "):lesson.input&&!modified?lesson.input.label+": "+lesson.input.value:null,$("chart-foot").innerText,
-    "One ideal peak: "+bits+" with P="+Number(p[peak].toPrecision(6))+(displayedCounts?"; "+plural(displayedCounts[peak],"recorded shot")+" at that outcome (shots at this step).":"."),
+    peakEvidence(),
     $("state-view").querySelector(".sv-ket")?.innerText,!$("metric").hidden?$("metric").innerText:null,$("shot-text").innerText,
-    !$("algorithm-results").hidden?"Whole-circuit run (separate from the shots at this step): "+$("algorithm-results").innerText:null,
+    !$("algorithm-results").hidden?"Whole-circuit run (separate from the shots at this step): "+runSummary($("algorithm-results")):null,
     journey.result?"Result evidence: "+$("explain-verdict").innerText:null];
   return {context:title+" · step "+step+"/"+ops.length,circuit:true,observation:details.filter(Boolean).join("\n")};
 }

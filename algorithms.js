@@ -71,7 +71,7 @@ const AlgorithmLessons = (() => {
       fixed:"For one marked string among N, a rough guide is about (π/4)·√N rounds. To stop near the first success-probability peak, Auto chooses the integer nearest π/(4θ) − 1/2, where sin θ = √(M/N) for M marked strings. A later peak can be higher: for one target among 8, Auto gives about 94.53% after 2 rounds, versus 99.98% after 6. Above three input bits, each additional bit needs one clean work wire."},
     simon:{
       intro:"A label printer gives each label to two addresses. Every pair differs by the same hidden XOR mask. Instead of measuring a pair, the circuit samples linear clues about that mask.",
-      task:"Choose a nonzero period that fits the input width. Collect independent rows y and solve their binary parity equations for the period.",
+      task:"Set Input bits, then enter a nonzero period with that many bits. Collect independent rows y and solve their binary parity equations for the period.",
       read:"A result y obeys y dot s = 0 modulo two; y is not generally s. A zero row or a dependent row adds no information.",
       fixed:"The inputs start uniformly and the separate label register starts at zero."},
     "quantum-walk":{
@@ -81,7 +81,7 @@ const AlgorithmLessons = (() => {
     trotter:{
       intro:"Two fields try to turn a spin about different axes at the same time. A gate circuit takes turns instead. The order matters, even without noise.",
       task:"Pick a starting spin, Z-field strength, duration and number of slices. Hold everything but the slice count fixed when comparing accuracy.",
-      read:"At the last frame compare P(1) with the exact final population. A small population error is not a guarantee that the full state is close.",
+      read:"At the final readout, compare P(1), the probability of measuring 1, with its exact value at the same time. A close match does not guarantee that the whole state is close.",
       fixed:"One spin requires one qubit. The X-field strength is 1 and each slice applies X rotation first, Z rotation second."}
   };
   function designed(lesson,fields,rebuild) {
@@ -247,7 +247,7 @@ const AlgorithmLessons = (() => {
     return designed({
       key:"deutsch-jozsa", module:moduleName, title:"Deutsch-Jozsa: test a promise", short:"Deutsch-Jozsa",
       n:n+1+Number(terms.some(t => t.length===3)), ops, stages, readout, at:ops.length,
-      question:`Must a balanced function give one specific nonzero string, or is it enough to rule out ${zero}?`,
+      question:`For this table, is ${zero} certain or impossible at the final readout? How do the signs explain it?`,
       answer:balanced ? `${zero} is impossible: half the paths cancel the other half. Any nonzero result certifies balance under the promise.`
         : `${zero} is certain because all signs agree. A global sign cannot distinguish the two constant functions.`,
       source:`LOG 8490 Lecture 3, ${deutschDeck}: problem statement, circuit and examples; ${notes}, sec. 2.4.1, pp. 18-19 (PDF 30-31).`,
@@ -392,12 +392,16 @@ const AlgorithmLessons = (() => {
       answer:period==="101" ? "The row 010 says the middle bit of the hidden string is 0. The row 101 says its two outer bits are equal. The only nonzero solution is 101. The row 111 is the XOR of the other two and adds no constraint; 000 adds none either. Check the candidate: 000 and 101 both give oracle label 00." :
         `Each observed y supplies y dot s = 0 modulo two. With ${amount(width-1,"independent row")}, the only solutions are the zero string and ${period}; the promise excludes zero.`,
       source:`LOG 8490 Lecture 5, Simon and Shor, with the two decks on classical post-processing for Simon; ${notes}, secs. 3.1-3.2, pp. 23-24 (PDF 35-36).`
-    }, [widthField(width,2,5),textField("period","Hidden XOR period",period,"A nonzero bit string of the chosen width. The oracle uses width - 1 label wires.")],
+    }, [widthField(width,2,5),textField("period","Hidden XOR period",period,"Enter one digit per input bit, including leading zeros. At least one digit must be 1. The oracle uses one fewer label wire than input bits.")],
     v => simon(exactWord(v.period,bounded(v.width,2,5),"Period")));
   }
   function cycleWalk(value) {
     return walkDesign(2,0,"0",Number(choice(value,["2","4","8"])));
   }
+  const siteLimit = {
+    key:"width", max:bits => 2**bits-1,
+    message:max => `choose a site from 0 to ${max} (the ring has ${max+1} sites).`
+  };
   function walkDesign(width,start,coin,steps) {
     const readout = wires(width), N = 2**width, address = word(start,width);
     const legacy = width===2 && start===0 && coin==="0";
@@ -432,18 +436,19 @@ const AlgorithmLessons = (() => {
     return designed({
       key:"quantum-walk", module:moduleName, title:`A coined quantum walk on ${N===4 ? "a four" : N===8 ? "an eight" : "a sixteen"}-site cycle`, short:"Cycle walk",
       n:width+1+Number(width===4), ops, stages, readout, at:ops.length,
-      question:`After ${amount(steps,"step")}, how likely is a return to ${address}? Would tossing a fresh classical coin give the same result?`,
+      question:`After ${amount(steps,"step")}, how likely is a return to ${address}? ` +
+        (legacy && forecast[steps] ? "Would tossing a fresh classical coin give the same result?" : "Why does it matter whether the number of steps is odd or even?"),
       answer:legacy && forecast[steps] ? `The quantum return probability is ${forecast[steps]}. For a fair classical walk on this cycle it is 1/2 after every positive even number of steps: from either odd site, one of two moves reaches 00. Try 2, 4 and 8 steps to see when the coherent walk departs from that prediction.` :
         `Read the probability at ${address}, summing both coin outcomes. The walk changes position parity every step, so a return after an odd step is impossible. At even steps, relative signs affect how much comes back.`,
       source:`${notes}, Quantum Walk Algorithms, secs. 8.1-8.2, pp. 63-66 (PDF 75-78). This original coined-cycle experiment illustrates unitary walk dynamics; it is not the chapter's two-reflection search algorithm.`,
       input:{kind:"select", label:"Walk steps", value:String(steps), options:["2","4","8"], hint:"Legacy preset: start at site 00 with coin 0."},
       configure:cycleWalk, metric:probability(width,start,"P(return to "+address+")")
     }, [number("width","Position bits",width,2,4,1,"With \\(n\\) position bits, the ring has \\(2^n\\) sites."),
-      number("start","Starting site",start,0,15,1,"Choose a site from 0 through \\(2^n-1\\), where \\(n\\) is the number of position bits."),
+      {...number("start","Starting site",start,0,N-1,1,"Choose a site from 0 through \\(2^n-1\\), where \\(n\\) is the number of position bits."),maxFrom:siteLimit},
       select("coin","Initial coin state",coin,spinStates,"Choose the state before the first Hadamard."),
       number("steps","Walk steps",steps,1,8)], v => {
       const w = bounded(v.width,2,4);
-      if (Number(v.start) >= 2**w) throw Error(`Starting site: choose a site from 0 to ${2**w-1} (the ring has ${2**w} sites).`);
+      if (Number(v.start) >= 2**w) throw Error("Starting site: "+siteLimit.message(siteLimit.max(w)));
       return walkDesign(w,bounded(v.start,0,2**w-1),choice(v.coin,spinStates),bounded(v.steps,1,8));
     });
   }
@@ -462,17 +467,18 @@ const AlgorithmLessons = (() => {
     stage("Initial spin", `Start in ${ket(initial)}. Evolve for time ${time} under X + (${z}) Z.`);
     for (let i = 1; i <= slices; i++) {
       ops.push({g:"rx", q:[0], a:2*time/slices}, {g:"rz", q:[0], a:2*z*time/slices});
-      stage(`Time slice ${i} of ${slices}`, `Apply RX(2 t / slices), then RZ(2 z t / slices). Elapsed time: ${time*i/slices}. Compare the last frame, not an intermediate frame, to the exact final population.`);
+      const elapsed = Number((time*i/slices).toPrecision(6));
+      stage(`Time slice ${i} of ${slices}`, `Apply RX(2 t / slices), then RZ(2 z t / slices). Elapsed time: ${elapsed}. Compare P(1) with the exact value only after the last slice.`);
     }
     // Counterexample checked in the unit tests: |+>, z = 2, t = 2 has P(1) gaps 0.377 (one
     // slice) and 0.721 (two), and state infidelities 0.258 and 0.870.
-    const converge = "Once the slices are short enough, the error of this first-order formula (one RX and one RZ per slice) shrinks roughly like t²/N for N slices.";
+    const converge = "With one RX and one RZ per slice, the error shrinks roughly like t²/N once the N slices are short enough.";
     return designed({
       key:"trotter", module:moduleName, title:"Trotter simulation of a spin in two fields", short:"Trotter simulation",
       n:1, ops, stages, readout:[0], at:ops.length,
-      question:"At the final frame, does dividing the same evolution time into more slices always bring P(1) closer to its exact value?",
-      answer:legacy ? `Exact evolution exp(−i(X + Z)) gives P(1) = cos²(√2)/2, about ${exactOne.toFixed(5)}. One slice gives 0.5; eight give about 0.03005. Here more slices help, but not always: for |+⟩ with z = 2 and t = 2, one slice misses the exact P(1) by 0.377 and two slices by 0.721, and the whole state is farther off too. ${converge} The metric compares one population to the final target, not the entire unitary.` :
-        `The exact final P(1) is ${exactOne.toFixed(5)}. Compare the measured population with that target as you vary the slice count. More slices are not always better: while the slices are long, adding one can move P(1) and the whole state farther from the exact result (for |+⟩ with z = 2 and t = 2, two slices do worse than one). ${converge}`,
+      question:"For the same total time, do more slices always bring the final probability P(1) closer to its exact value?",
+      answer:legacy ? `Exact evolution exp(−i(X + Z)) gives P(1) = cos²(√2)/2, about ${exactOne.toFixed(5)}. One slice gives 0.5; eight give about 0.03005. Here more slices help, but not always: for |+⟩ with z = 2 and t = 2, one slice misses the exact P(1) by 0.377 and two slices by 0.721, and the whole state is farther off too. ${converge} The metric checks only P(1), not the whole state.` :
+        `The exact final P(1) is ${exactOne.toFixed(5)}. Compare the circuit's final P(1) with that target as you vary the slice count. More slices are not always better: while the slices are long, adding one can move P(1) and the whole state farther from the exact result (for |+⟩ with z = 2 and t = 2, two slices do worse than one). ${converge}`,
       source:`${notes}, Hamiltonian Simulation, sec. 9.2, pp. 72-73 (PDF 84-85), eq. 9.2. Original one-spin example using the physical exp(-iHt) sign convention.`,
       input:{kind:"select", label:"Time slices", value:String(slices), options:["1","2","4","8"], hint:"Legacy preset: compare time slices at t = 1."},
       configure:trotter, metric:p => ({label:"Absolute P(1) gap to exact at time "+time, value:Math.abs(p[1] - exactOne)})

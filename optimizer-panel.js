@@ -7,6 +7,7 @@ const OptimizationPanel = (() => {
     if (x === 0) return "0";
     return Math.abs(x) < 0.0001 ? x.toExponential(3) : String(+x.toFixed(5));
   };
+  const angleText = x => Math.abs(x) >= 1e5 ? String(x) : fmt(x);
   const count = (k, word) => k + " " + word + (k === 1 ? "" : "s");
   const labeledInputs=(points,mass)=>points.map(p=>(mass?p.z:p.x)+" "+p.label).join(", ");
   function el(tag, text, cls) {
@@ -81,10 +82,12 @@ function blockLab(host,c,row){
   select.selectedIndex=Math.min(1,boundaries.length-1);label.append(select);details.append(summary,label,body);host.replaceChildren(details);
   function compare(){
     const b=boundaries[select.selectedIndex],before=Ket.evolve(c.n,c.ops.slice(0,b.start)),after=Ket.evolve(c.n,c.ops.slice(0,b.end));
-    const p=Ket.probabilities(before),q=Ket.probabilities(after);
+    // A complete cost block restores every basis label and changes only phases.
+    // Use that invariant, not a tolerance that could erase a small mixer effect.
+    const cost=b.name==="Cost",p=Ket.probabilities(before),q=cost?p:Ket.probabilities(after);
     const delta=p.reduce((s,x,i)=>s+Math.abs(q[i]-x)/2,0);
     const score=probs=>row.distribution.reduce((s,r)=>s+probs[parseInt(r.bits,2)]*r.score,0);
-    const intro=el("p",b.name.toLowerCase().includes("cost")?"The cost block writes relative phase. Its complete parity gadgets uncompute their work: the probabilities at its two boundaries agree.":
+    const intro=el("p",cost?"The cost block writes relative phase. Its complete parity gadgets uncompute their work: the probabilities at its two boundaries agree.":
       b.name.toLowerCase().includes("mix")?"The mixer rotates every wire about X. Previously accumulated phases can now reinforce or cancel amplitudes.":"Hadamards prepare an equal superposition of the candidate assignments.");
     const count=1<<c.n,choices=Array.from({length:count},(_,i)=>i);
     const spin=(v,i)=>signedMath([[Number(fmt(v[2*i])),""],[Number(fmt(v[2*i+1])),"\\mathrm{i}"]]);
@@ -350,7 +353,9 @@ function layerDerivation(key,spec,onAssembled){
     const layer=+picker.select.value,entries=program.ops.flatMap((op,i)=>program.annotations[i].layer===layer?[{op,a:program.annotations[i],i}]:[]);
     explanation?.show({program,row,layer});
     status.replaceChildren(key==="vqe"?"Iteration "+row.iteration+". "+(basic?"Previewing the whole basic circuit":"Previewing layer "+layer+" of "+layers.length+" total layers")+" on "+count(program.n,"qubit")+". ":"Iteration "+row.iteration+", layer "+layer+" of "+layers.length+" on "+count(program.n,"qubit")+". ");
-    if(key==="qaoa")status.append(inlineMath("\\gamma_{"+layer+"}="+mathNumber(row.params[2*(layer-1)])+",\\quad\\beta_{"+layer+"}="+mathNumber(row.params[2*(layer-1)+1])+String.raw`\ \mathrm{rad}`),". ");
+    const angleMath=x=>mathNumber(Number(angleText(x)));
+    const showAngle=x=>(Number(angleText(x))===x?"=":"\\approx ")+angleMath(x);
+    if(key==="qaoa")status.append(inlineMath("\\gamma_{"+layer+"}"+showAngle(row.params[2*(layer-1)])+",\\quad\\beta_{"+layer+"}"+showAngle(row.params[2*(layer-1)+1])+String.raw`\ \mathrm{rad}`),". ");
     status.append(key==="vqe"?(basic?"No repeated layers have been selected.":"In the full circuit, this layer receives the state produced by the preceding layers; it does not start again from zero."):"This is a slice of the full circuit, not a fresh zero-state preparation.");
     if(key==="vqe"){
       layerMap.replaceChildren(...layers.map(l=>{
@@ -372,24 +377,24 @@ function layerDerivation(key,spec,onAssembled){
       if(op.a!==undefined){
         const parameter=row.params[a.parameter],factor=a.factor;
         if(key==="qaoa"){
-          const num=mathNumber,angle=num(op.a),parameterValue=num(parameter);
+          const num=mathNumber,angle=angleMath(op.a),parameterValue=angleMath(parameter);
           const cost=a.block==="Cost",pair=cost&&program.ops[i-1]?.g==="cx",wires=pair?program.ops[i-1].q:op.q;
           label=el("span",pair?"G"+i+"–G"+(i+2)+": ":"G"+(i+1)+": ");
           if(cost){
             const coefficient=(pair?"J":"h")+"_{"+wires.join(",")+"}";
             label.append(inlineMath(wires.map(q=>"Z_{"+q+"}").join(" "))," cost term, ",inlineMath(coefficient+"="+num(factor/2)));
-            substitution=inlineMath("\\alpha=2\\gamma_{"+layer+"}"+coefficient+"\\approx 2("+parameterValue+")("+num(factor/2)+")="+angle);
+            substitution=inlineMath("\\alpha=2\\gamma_{"+layer+"}"+coefficient+"\\approx 2("+parameterValue+")("+num(factor/2)+")\\approx "+angle);
             const rotate="R_{Z,"+op.q[0]+"}("+angle+")";
             const cx=String.raw`\mathrm{CX}_{`+wires[0]+String.raw`\to `+wires[1]+"}";
             gates=inlineMath(pair?cx+String.raw`\;\to\;`+rotate+String.raw`\;\to\;`+cx:rotate);
           }else{
             label.append("Mixer on ",inlineMath("q_{"+op.q[0]+"}"));
-            substitution=inlineMath("\\alpha=2\\beta_{"+layer+"}\\approx 2("+parameterValue+")="+angle);
+            substitution=inlineMath("\\alpha=2\\beta_{"+layer+"}\\approx 2("+parameterValue+")\\approx "+angle);
             gates=inlineMath("R_{X,"+op.q[0]+"}("+angle+")");
           }
         }else if(key==="vqe"){
-          substitution=inlineMath("\\theta_{"+(a.parameter+1)+"}\\approx "+mathNumber(op.a)+String.raw`\,\mathrm{rad}`);
-          gates=inlineMath("R_{"+op.g.slice(1).toUpperCase()+","+op.q[0]+"}("+mathNumber(op.a)+")");
+          substitution=inlineMath("\\theta_{"+(a.parameter+1)+"}\\approx "+angleMath(op.a)+String.raw`\,\mathrm{rad}`);
+          gates=inlineMath("R_{"+op.g.slice(1).toUpperCase()+","+op.q[0]+"}("+angleMath(op.a)+")");
         }else{
           substitution=(key==="qaoa"?"2 * beta = ":a.expression+" = ")+fmt(factor)+" * ("+fmt(parameter)+") = "+fmt(op.a);
           gates=op.g.toUpperCase()+"("+fmt(op.a)+") on q"+op.q[0];
@@ -458,16 +463,16 @@ function problemPicture(key,spec){
   function show(row){
     if(row)latest=row;
     if(key==="vqe"){
-      const h=spec.hamiltonian,terms=h.terms.filter(([,c])=>c),height=Math.max(250,terms.length*51+50),g=svg("svg",{viewBox:`0 0 620 ${height}`,role:"img","aria-label":"Spin and Hamiltonian term graph. Each term lists the Pauli operator on its connected spins."});
+      const h=spec.hamiltonian,terms=h.terms.filter(([,c])=>c),height=Math.max(250,terms.length*51+50),g=svg("svg",{viewBox:`0 0 320 ${height}`,role:"img","aria-label":"Spin and Hamiltonian term graph. Each term lists the Pauli operator on its connected spins."});
       const spinY=q=>50+(height-100)*(q+0.5)/h.n;
       terms.forEach(([pauli,c],i)=>{
         const y=32+i*51,active=[...pauli].flatMap((p,j)=>p==="I"?[]:[[h.n-1-j,p]]);
-        for(const [q] of active)line(g,114,spinY(q),320,y);
-        g.append(svg("rect",{x:320,y:y-21,width:280,height:42,rx:5,fill:c<0?"#fcecf0":"#e9f1ff",stroke:c<0?"#ae2944":"#1e4f9c"}));
-        label(g,460,y-2,fmt(c)+" × "+pauli);
-        label(g,460,y+14,active.length?active.map(([q,p])=>"q"+q+":"+p).join(" · "):"constant energy offset",{"font-size":11});
+        for(const [q] of active)line(g,56,spinY(q),118,y);
+        g.append(svg("rect",{x:118,y:y-21,width:198,height:42,rx:5,fill:c<0?"#fcecf0":"#e9f1ff",stroke:c<0?"#ae2944":"#1e4f9c"}));
+        label(g,217,y-2,fmt(c)+" × "+pauli);
+        label(g,217,y+14,active.length?active.map(([q,p])=>"q"+q+":"+p).join(" · "):"constant energy offset");
       });
-      for(let q=0;q<h.n;q++)node(g,90,spinY(q),"q"+q,0);
+      for(let q=0;q<h.n;q++)node(g,32,spinY(q),"q"+q,0);
       canvas.replaceChildren(g);readout.textContent=count(h.n,"spin")+" · "+count(terms.length,"nonzero term")+" · exact ground energy "+fmt(spec.reference);
       note.textContent="Circles are spins, not classical bit choices. A box is one weighted Pauli term: links show which spins it acts on. A one-spin term is a local field; a multi-spin term is an interaction. I leaves a spin untouched. The state may be entangled, so these circles do not claim a definite 0 or 1.";
       return;
@@ -477,9 +482,9 @@ function problemPicture(key,spec){
     const likely=distribution.reduce((a,b)=>b.probability>a.probability?b:a),bits=choice.value==="likely"?likely.bits:choice.value==="optimal"?spec.optima[0]:choice.value;
     const selected=distribution.find(r=>r.bits===bits),x=Array.from({length:n},(_,q)=>Number(bits[n-1-q]));
     const displayedBits=bits.split("").reverse().join("");
-    const g=svg("svg",{viewBox:"0 0 620 360",role:"img","aria-label":p.family+" problem, assignment "+displayedBits+", objective "+selected.score});
+    const g=svg("svg",{viewBox:"0 0 360 360",role:"img","aria-label":p.family+" problem, assignment "+displayedBits+", objective "+selected.score});
     if(p.family==="maxcut"||p.family==="vertex-cover"){
-      const points=Array.from({length:n},(_,q)=>[310+138*Math.cos(-Math.PI/2+2*Math.PI*q/n),175+128*Math.sin(-Math.PI/2+2*Math.PI*q/n)]),cover=p.family==="vertex-cover";
+      const points=Array.from({length:n},(_,q)=>[180+138*Math.cos(-Math.PI/2+2*Math.PI*q/n),175+128*Math.sin(-Math.PI/2+2*Math.PI*q/n)]),cover=p.family==="vertex-cover";
       p.edges.forEach(({u,v,weight})=>{
         const [a,b]=[points[u],points[v]],active=cover?!(x[u]||x[v]):x[u]!==x[v];
         const edge=svg("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:active?"#ae2944":"#9badc8","stroke-width":active?4:2});
@@ -493,32 +498,35 @@ function problemPicture(key,spec){
           label(g,cx,cy+4,link.weight,{"data-cut-weight":link.u+"-"+link.v});
         }
       }
-      points.forEach(([cx,cy],q)=>{node(g,cx,cy,"q"+q,x[q]);label(g,cx,cy+43,cover?"cost "+(p.costs?.[q]??1):"bit "+x[q],{"font-size":12});});
+      points.forEach(([cx,cy],q)=>{node(g,cx,cy,"q"+q,x[q]);label(g,cx,cy+(cy<175?-33:44),cover?"cost "+(p.costs?.[q]??1):"bit "+x[q]);});
       note.textContent=cover?"Blue = no monitor (0); red = selected monitor (1). Red edges are uncovered and incur a penalty. Score includes monitor costs plus penalties.":"Blue = group 0; red = group 1. Red links cross the cut and add their weights. Grey links stay inside a group and score zero. Node indices match circuit wires.";
     }else if(p.family==="partition"){
       for(let group=0;group<2;group++){
-        const left=15+group*305,items=p.weights.map((w,q)=>({w,q})).filter(({q})=>x[q]===group),total=items.reduce((s,{w})=>s+w,0);
-        g.append(svg("rect",{x:left,y:35,width:285,height:275,rx:12,fill:group?"#fff0f3":"#eef4ff",stroke:group?"#ae2944":"#1e4f9c"}));
-        label(g,left+142,65,(group?"Right":"Left")+" · bit "+group,{"font-weight":"bold"});
-        items.forEach(({w,q},j)=>{const cx=left+50+(j%3)*90,cy=115+Math.floor(j/3)*90;node(g,cx,cy,String(w),group);label(g,cx,cy+42,"q"+q,{"font-size":12});});
-        label(g,left+142,290,"Total weight = "+total,{"font-weight":"bold"});
+        const left=4+group*180,items=p.weights.map((w,q)=>({w,q})).filter(({q})=>x[q]===group),total=items.reduce((s,{w})=>s+w,0);
+        g.append(svg("rect",{x:left,y:7,width:172,height:346,rx:12,fill:group?"#fff0f3":"#eef4ff",stroke:group?"#ae2944":"#1e4f9c"}));
+        label(g,left+86,32,(group?"Right":"Left")+" · bit "+group,{"font-weight":"bold"});
+        items.forEach(({w,q},j)=>{const cx=left+46+(j%2)*80,cy=75+Math.floor(j/2)*90;node(g,cx,cy,String(w),group);label(g,cx,cy+42,"q"+q);});
+        label(g,left+86,334,"Total weight = "+total,{"font-weight":"bold"});
       }
       note.textContent="Each numbered disk is one load; its q label identifies the decision variable. Minimize (left total − right total)². Inspect a different bit string to move the loads between trays.";
     }else{
-      const resources=[...new Set(p.sets.flat())],height=Math.max(360,50+Math.max(n,resources.length)*48);g.setAttribute("viewBox",`0 0 620 ${height}`);
+      const resources=[...new Set(p.sets.flat())],height=Math.max(360,50+Math.max(n,resources.length)*48);g.setAttribute("viewBox",`0 0 360 ${height}`);
       const qY=q=>40+q*(height-70)/Math.max(1,n-1),rY=j=>40+j*(height-70)/Math.max(1,resources.length-1);
       resources.forEach((resource,j)=>{
         const users=p.sets.flatMap((s,q)=>s.includes(resource)&&x[q]?[q]:[]),y=rY(j);
-        p.sets.forEach((s,q)=>{if(s.includes(resource))line(g,150,qY(q),435,y,!!x[q]);});
-        g.append(svg("rect",{x:435,y:y-17,width:155,height:34,rx:5,fill:users.length>1?"#fce5eb":"#f0f4fa",stroke:users.length>1?"#ae2944":"#9badc8"}));label(g,512,y+5,resource+(users.length>1?" · conflict":""));
+        p.sets.forEach((s,q)=>{if(s.includes(resource))line(g,90,qY(q),190,y,!!x[q]);});
+        const conflict=users.length>1;
+        g.append(svg("rect",{x:190,y:y-19,width:166,height:38,rx:5,fill:conflict?"#fce5eb":"#f0f4fa",stroke:conflict?"#ae2944":"#9badc8"}));
+        label(g,273,y+(conflict?-2:5),resource);
+        if(conflict)label(g,273,y+13,"conflict",{fill:"#ae2944"});
       });
-      p.sets.forEach((_,q)=>{node(g,125,qY(q),"q"+q,x[q]);label(g,55,qY(q)+5,"+"+p.weights[q]);});
+      p.sets.forEach((_,q)=>{node(g,65,qY(q),"q"+q,x[q]);label(g,18,qY(q)+5,"+"+p.weights[q]);});
       note.textContent="Left: bookings and rewards. Right: resources they need. Red bookings are accepted; a red resource box is shared by accepted bookings. Each conflicting pair incurs one penalty, even if it shares multiple resources.";
     }
     canvas.replaceChildren(g);panel.dataset.assignment=bits;panel.dataset.problemFamily=p.family;
     readout.textContent="Iteration "+latest.iteration+" · bits "+displayedBits+" (q0 first from the left) · assignment score "+selected.score+" · probability "+fmt(selected.probability*100)+"%"+(p.family==="vertex-cover"||p.family==="set-packing"?" · "+(selected.feasible?"Feasible":"Infeasible"):"");
     Object.assign(readout.dataset,{assignmentProbability:String(selected.probability),assignmentScore:String(selected.score),assignmentContribution:String(selected.probability*selected.score),expectedObjective:String(latest.value)});
-    readout.append(el("small","p * C = "+fmt(selected.probability)+" * "+selected.score+" = "+fmt(selected.probability*selected.score)+". Sum all assignments' contributions for the expected objective: "+fmt(latest.value)+". Probability is the Born chance of sampling this assignment, not its score, quality, or probability of being correct. Exact optimum: "+spec.reference+"."),el("small","Displayed bits read q0, q1, ... from left to right. "+decisionMeaning[p.family]));
+    readout.append(el("small","Probability × score ≈ "+fmt(selected.probability)+" × "+selected.score+" ≈ "+fmt(selected.probability*selected.score)+". Sum all assignments' contributions for the expected objective: "+fmt(latest.value)+". Probability is the Born chance of sampling this assignment, not its score, quality, or probability of being correct. Exact optimum: "+spec.reference+"."),el("small","Displayed bits read q0, q1, ... from left to right. "+decisionMeaning[p.family]));
   }
   if(key==="vqe")show();
   return {panel,show};
@@ -547,7 +555,7 @@ function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
   if(key==="qaoa"){
     const p=spec.instance, family=p.family,values=s=>s.trim().split(/[,\s]+/).map(Number);
     const build=problem=>({example:config.example,layers:config.layers||1,problem:{family,...problem}});
-    form.append(el("p","One binary variable becomes one qubit. Define the data below; p only repeats the cost and mixer and never changes the problem size. Build to apply edits and restart at iteration 0.","hw-intro"));
+    form.append(el("p","One binary variable becomes one qubit. Depth p sets the number of cost and mixer pairs, not the problem size. Build to apply edits and restart at iteration 0.","hw-intro"));
     if(family==="maxcut"||family==="vertex-cover"){
       const n=input("vertices","Nodes / qubits (2–6)",p.n),cover=family==="vertex-cover";
       n.type="number";n.min="2";n.max="6";n.step="1";
@@ -617,7 +625,7 @@ function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
       }
       coefficientFields.forEach(({field},i)=>{field.disabled=false;if(document.activeElement!==field)field.value=String(hamiltonian.terms[i][1]);});
     }
-    form.append(el("p","Choose a spin model to generate its terms from J, hx and hz, or write a custom Pauli sum. The spin count defines the physical problem; the total layer count defines the trial-circuit depth. This exact-eigensolver demonstration supports 1–3 spins.","hw-intro"),el("p","Write one letter per spin, highest wire first: in ZI the Z acts on q1 and the I on q0. Join terms with + or -. The same Hamiltonian defines the graph, energy, term measurements and exact ground-energy reference.","hw-intro"));
+    form.append(el("p","Choose a spin model to generate its terms from J, hx and hz, or write a custom Pauli sum. The spin count defines the physical problem; the total layer count defines the trial-circuit depth. This exact-eigensolver demonstration supports 1–3 spins.","hw-intro"),el("p","Write one letter per spin, highest wire first: in ZI the Z acts on q1 and the I on q0. Join terms with + or -. The same Hamiltonian defines the energy, term measurements and exact ground-energy reference.","hw-intro"));
     function spinModel(){
       const custom=generator.select.value==="custom",ringable=Number(spins.value)>=3;
       for(const f of [coupling,xf,zf,boundary.select]){f.disabled=custom;f.parentNode.hidden=custom;}
@@ -663,7 +671,7 @@ function instanceEditor(key,config,spec,{apply,onDraft,rebuild}){
   form.prepend(wrap);form.append(go,button("Restore textbook instance",()=>apply({example:textbook,layers:config.layers||1,...(config.ansatz?{ansatz:config.ansatz}:{})})),status);
   function validate(){
     onDraft();box.dataset.draft="true";
-    try{Optimization.spec(key,read());go.disabled=false;status.textContent="Unbuilt edits. Build my instance to update the graph, objective and circuit together.";status.dataset.invalid="false";}
+    try{Optimization.spec(key,read());go.disabled=false;status.textContent="Unbuilt edits. Choose Build my instance to apply these changes and restart at iteration 0.";status.dataset.invalid="false";}
     catch(err){go.disabled=true;status.textContent=err.message;status.dataset.invalid="true";}
   }
   form.oninput=form.onchange=e=>{onEdit(e);validate()};
@@ -737,7 +745,7 @@ function render(root,key,onInspect,onContext){
       ansatz.select.onchange=()=>{const v=ansatz.select.value;
         binding.config=v==="textbook"?{...config,ansatz:"textbook",layers:1}:{...config,ansatz:"layered",layers:+v};mountExperiment()};
     }
-    if(spec.parameterSummary){const count=el("p",key==="vqe"?spec.parameterSummary.replace("Textbook circuit","Basic circuit"):spec.parameterSummary,"hw-count");count.dataset.hybridCount="";count.setAttribute("aria-live","polite");pickers.append(count);}
+    if(spec.parameterSummary){const count=el("p",spec.parameterSummary,"hw-count");count.dataset.hybridCount="";count.setAttribute("aria-live","polite");pickers.append(count);}
     const brief=el("div",undefined,"hw-brief");
     brief.append(el("p",isML?"Learn from labeled examples":"Experiment setup","op-kicker"),el("h2",spec.title));
     if(!isML)brief.append(el("p",methods[key]));
@@ -916,9 +924,10 @@ function render(root,key,onInspect,onContext){
         (key==="kernel"?"This overlap circuit is fixed; only the classical kernel coefficients are trained.":key==="classifier"?"The drawn circuit uses training example Ex1; the trainable weights are shared across examples.":"Gate labels show the angles currently sent to the circuit.");
       if(key==="vqe")circuitInfo.textContent="State preparation at iteration "+selected+": "+count(program.n,"qubit")+", "+(config.ansatz==="layered"||config.hamiltonian?count(spec.config.layers,"total layer"):"the basic gate sequence")+", "+count(program.ops.length,"gate")+", "+count(r.params.length,"adjustable angle")+". This prepares the trial state; it does not yet measure it. The complete measurement circuits below include these same gates, the selected basis changes, and final meters.";
       if(key!=="qaoa")OptimizerCircuit.render(inline,{circuit:program,previous,spec,iteration:selected,key});
-      derivation?.show(program,r);outcome?.show(program,r);energyGuide?.show(program,r);measurements?.show(program,r,previous);gradientGuide?.show({row:r,previous:prev});
+      const displayRow=key==="vqe"?{...r,terms:r.terms.map(t=>VqeMeasurementCircuits.displayTerm(program,t))}:r;
+      derivation?.show(program,r);outcome?.show(program,r);energyGuide?.show(program,displayRow);measurements?.show(program,r,previous);gradientGuide?.show({row:r,previous:prev});
       if(key==="qaoa")blockLab(block,program,r);
-      OptimizerReadout.render(readout,{key,spec,row:r,config,...(isML?{heldoutRoot:heldoutReadout}:{})});
+      OptimizerReadout.render(readout,{key,spec,row:displayRow,config,...(isML?{heldoutRoot:heldoutReadout}:{})});
       picture?.show(r);
       const gain=prev?r.value-prev.value:0;
       update.replaceChildren(el("p",prev?"Update "+(selected-1)+" → "+selected+": use the gradient at the old point, not the new one. The objective changed by "+fmt(gain)+".":
@@ -957,17 +966,18 @@ function render(root,key,onInspect,onContext){
         const inspect=button("Inspect circuit",()=>{chooseRound(s.iteration);binding.inspect?.(s.params.slice(),s.iteration,{...config})});
         inspect.setAttribute("aria-label","Inspect circuit at iteration "+s.iteration);cell(tr,"td",inspect);return tr;
       }));
-      binding.evidence={context:spec.title+" · iteration "+selected,observation:"Parameters: "+spec.parameters.map((p,i)=>p+"="+r.params[i]).join(", ")+
+      binding.evidence={context:spec.title+" · iteration "+selected,observation:"Parameters: "+spec.parameters.map((p,i)=>p+"="+(key==="vqe"?angleText(r.params[i]):r.params[i])).join(", ")+
         "; "+spec.objective+" = "+r.value+"; gap to reference: "+gapText(r.value)+". "+(key==="qaoa"?"Depth p="+config.layers+". ":"")+(key==="vqe"?"Trial circuit: "+spec.parameterSummary+". "+(config.hamiltonian?"Hamiltonian: "+spec.equation+". ":""):"")+"Gradient: "+r.gradient.map(fmt).join(", ")+". Accepted rate: "+(prev?r.stepSize:"not yet updated")+"."};
       const customProblem=key==="qaoa"&&(config.problem||(config.graph&&{family:"maxcut",...config.graph}));
-      binding.evidence.observation+=(customProblem?" Base example: ":" Instance: ")+config.example+".";
+      const instance=key==="vqe"?(examples.find(e=>e.id===config.example)?.title||"Your designed instance"):config.example;
+      binding.evidence.observation+=(customProblem?" Base example: ":" Instance: ")+instance+".";
       if(isML){
         const mass=spec.inputDomain==="parcel-mass-kg",fields=mass?"kg, label":"radians, label";
         const correct=r.validationPredictions.filter(p=>p.predicted===p.label).length;
         binding.evidence.observation+="\nTraining ("+fields+"): "+labeledInputs(r.predictions,mass)+
           "\nHeld-out ("+fields+"): "+labeledInputs(r.validationPredictions,mass)+
-          "\nValidation loss (MSE): "+r.validationLoss+
-          "\nValidation accuracy: "+correct+"/"+r.validationPredictions.length+" ("+fmt(100*r.validationAccuracy)+"%).";
+          "\nHeld-out loss (MSE): "+r.validationLoss+
+          "\nHeld-out accuracy: "+correct+"/"+r.validationPredictions.length+" ("+fmt(100*r.validationAccuracy)+"%).";
       }
       if(key==="qaoa"||key==="vqe"){
         binding.evidence.observation+="\nInitial angles (rad): "+JSON.stringify(rows[0].params)+". Learning rate: "+initialRate+".";

@@ -3,31 +3,41 @@
 const Classroom = (() => {
   const K=typeof module!=="undefined"&&typeof require==="function"?require("./engine.js"):Ket;
   const tol=1e-8;
-  function distance(a,b){
-    let re=0,im=0,tv=0;
+  function distance(a,b,roundoff){
+    let re=0,im=0,tv=0,gain=0,loss=0;
     for(let i=0;i<a.length;i+=2){
       re+=a[i]*b[i]+a[i+1]*b[i+1];im+=a[i]*b[i+1]-a[i+1]*b[i];
       tv+=Math.abs(a[i]**2+a[i+1]**2-b[i]**2-b[i+1]**2)/2;
+      if(roundoff){
+        const p=a[i]**2+a[i+1]**2,q=b[i]**2+b[i+1]**2,delta=p-q;
+        if(Math.abs(delta)>roundoff*(Math.sqrt(p)+Math.sqrt(q))){
+          if(delta>0)gain+=delta;else loss-=delta;
+        }
+      }
     }
-    return {fidelity:Math.min(1,re*re+im*im),tv};
+    // Either direction totals TVD. A tiny gain can survive when the loss rounds
+    // away at probability one. Keep the unfiltered distance for the verdict.
+    return {fidelity:Math.min(1,re*re+im*im),tv,displayTV:Math.max(gain,loss)};
   }
   function regress(ref,cand,all=false){
     if(ref.n!==cand.n)throw Error("Wire counts differ. Match the register sizes or capture a new reference.");
     const n=ref.n,N=1<<n,probes=all&&n<=4?[...Array(N).keys(),"+"]:[0];
-    let minFidelity=1,maxTV=0;
+    const roundoff=K.display.amplitudeRoundoff(ref.ops.length+cand.ops.length);
+    let minFidelity=1,maxTV=0,displayMaxTV=0;
     for(const input of probes){
       const v=new Float64Array(2*N);
       if(input==="+"){for(let i=0;i<N;i++)v[2*i]=1/Math.sqrt(N)}
       else v[2*input]=1;
-      const d=distance(K.evolve(n,ref.ops,v),K.evolve(n,cand.ops,v));
+      const d=distance(K.evolve(n,ref.ops,v),K.evolve(n,cand.ops,v),roundoff);
       minFidelity=Math.min(minFidelity,d.fidelity);maxTV=Math.max(maxTV,d.tv);
+      displayMaxTV=Math.max(displayMaxTV,d.displayTV);
     }
     const a=K.states(n,ref.ops),b=K.states(n,cand.ops);
     let first=null;
     for(let i=1;i<Math.max(a.length,b.length);i++){
       if(distance(a[Math.min(i,a.length-1)],b[Math.min(i,b.length-1)]).fidelity<1-tol){first=i;break}
     }
-    return {probes:probes.length,tolerance:tol,minFidelity,maxTV,
+    return {probes:probes.length,tolerance:tol,minFidelity,maxTV,displayMaxTV,
       distributionPass:maxTV<=tol,statePass:minFidelity>=1-tol,firstZeroInputDivergence:first};
   }
   const bell=[{g:"h",q:[0]},{g:"cx",q:[0,1]}];
@@ -121,7 +131,7 @@ const Classroom = (() => {
         if(by("probes").value==="all"&&c.n>4)throw Error("Choose the zero-register probe for circuits with more than four wires.");
         result=regress(ref,c,by("probes").value==="all");
         const r=result,first=r.firstZeroInputDivergence;
-        by("test-output").textContent=(r.distributionPass?"PASS":"FAIL")+" · Z-basis distribution: max total variation "+escText(r.maxTV)+
+        by("test-output").textContent=(r.distributionPass?"PASS":"FAIL")+" · Z-basis distribution: max total variation "+escText(r.displayMaxTV)+
           "\n"+(r.statePass?"PASS":"FAIL")+" · Logical state: min fidelity "+escText(r.minFidelity)+
           "\n"+plural(r.probes,"test input")+", tolerance "+tol+". "+(first===null?"No divergent zero-input checkpoint.":"First differing zero-input prefix: "+first+"."+
             (r.statePass?" The final states still agree: the two circuits differ only part of the way through.":""))+

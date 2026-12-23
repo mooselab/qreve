@@ -151,7 +151,7 @@ const OptimizerCircuit = (() => {
     header.append(el("span", "oc-kicker", kicker || "01 / Quantum program · " + (key || "optimizer")), el("h3", "", title),
       el("span", "oc-meta", "Iteration " + iteration + "  \u00b7  " + circuit.n + (circuit.n === 1 ? " wire" : " wires") +
         "  \u00b7  " + gates.length + (gates.length === 1 ? " gate" : " gates") +
-        (readout ? "  |  " + readout.length + " measurements" : "")));
+        (readout ? "  |  " + readout.length + (readout.length === 1 ? " measurement" : " measurements") : "")));
     view.append(header);
     if (key === "kernel") view.append(el("p", "oc-note",
       "The overlap circuit stays fixed. Training changes the classical alpha coefficients, not these gate angles."));

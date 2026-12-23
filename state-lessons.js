@@ -87,6 +87,14 @@ const StateLessons=(()=>{
         conditional:firstOdds[first]===0?null:x/firstOdds[first]};
     });
   }
+  const amplitudeResize=typeof ResizeObserver==="undefined"?null:new ResizeObserver(entries=>{
+    for(const {target} of entries){
+      if(!target.isConnected)continue;
+      const viewport=target.parentElement,overflow=target.scrollHeight>viewport.clientHeight;
+      viewport.previousElementSibling.hidden=!overflow;
+      if(overflow)viewport.tabIndex=0;else viewport.removeAttribute("tabindex");
+    }
+  });
   function stateDisplay(v,n,approximate=false){
     const {branchFloor}=P(),host=document.createElement("div");
     const support=[];
@@ -97,13 +105,17 @@ const StateLessons=(()=>{
     }
     const shown=support.slice(0,32),approx=approximate||omitted>=branchFloor||K().display.state(v,n,shown,support.length>32).includes("≈");
     const perLine=shown.some(i=>v[2*i]&&v[2*i+1])?2:4;
+    const lines=document.createElement("div"),viewport=document.createElement("div"),hint=document.createElement("div");
+    hint.className="sl-amplitude-hint";hint.hidden=true;hint.textContent="Scroll down in the state below to see more amplitudes.";
+    viewport.className="sl-amplitudes";viewport.append(lines);host.append(hint,viewport);
+    amplitudeResize?.observe(lines);
     for(let start=0;start<shown.length;start+=perLine){
       const terms=shown.slice(start,start+perLine).map((i,j)=>{
         let c=K().format.complex(v[2*i],v[2*i+1]).replace(/^≈\s*/,""),negative=c.startsWith("−")&&!c.includes(" + ")&&!c.includes(" − ");if(negative)c=c.slice(1);
         let tex=QuantumMath.toLatex(QuantumMath.scalar(c));if(c.includes(" + ")||c.includes(" − "))tex="\\left("+tex+"\\right)";
         return (negative?"-":j||start?"+":"")+(c==="1"?"":tex)+"|"+K().display.bits(i,n)+"\\rangle";
       }).join(" ");
-      const line=document.createElement("div");line.className="qm-equation";line.append(QuantumMath.tex((start?"":String.raw`|\psi\rangle`+(approx?String.raw`\approx `:"= "))+terms,undefined,true));host.append(Foundation.watchMath(line));
+      const line=document.createElement("div");line.className="qm-equation";line.append(QuantumMath.tex((start?"":String.raw`|\psi\rangle`+(approx?String.raw`\approx `:"= "))+terms,undefined,true));lines.append(Foundation.watchMath(line));
     }
     if(omitted>=branchFloor){const note=document.createElement("p");note.textContent="Terms too small to show individually have a combined probability of "+schmidtNum(omitted)+". The analysis includes them.";host.append(note);}
     if(support.length>32){const note=document.createElement("p");note.textContent="First 32 nonzero amplitudes shown. All amplitudes are used in the analysis.";host.append(note);}return host;

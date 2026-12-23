@@ -89,7 +89,7 @@ const Lessons = (() => {
     fields:[angle("phase","Phase delay",180)]
   }, ({phase}) => ({
     ops:[h(0),rot("rz",0,rad(phase)),h(0)], at:3,
-    question:"Will a "+phase+" degree phase delay show up before or after recombination?",
+    question:"With a phase delay of "+phase+"°, what is P(1) before and after the final H?",
     answer:interferenceAnswer(phase),
     stages:[stage(1,"Split","H prepares two equal amplitudes."),stage(2,"Delay one path","RZ changes their relative phase, not their probabilities."),
       stage(3,"Recombine","H converts interference into a difference between the output probabilities.")]
@@ -287,7 +287,7 @@ const Lessons = (() => {
     const theta=massAngle(feature),xb=basis==="X",ops=[ry(0,theta),...(xb?[h(0)]:[])];
     const signed=xb?Math.sin(theta):Math.cos(theta),one=(1-signed)/2;
     return {ops,at:ops.length,metric:metric(xb?"X feature at final readout: P(0) - P(1)":"Z feature: P(0) - P(1)",p=>p[0]-p[1]),
-      question:"For "+feature+" kg, which detector bit is more likely with "+basis+" readout?",
+      question:"For "+feature+" kg with "+basis+" readout, is 0 more likely, is 1 more likely, or are they equally likely?",
       answer:"For "+feature+" kg, "+encodedMass(feature)+". "+basis+" readout gives \\(P(1)\\approx "+texNumber(one)+"\\) and signed feature \\(P(0)-P(1)="+(xb?"\\sin":"\\cos")+"\\theta\\approx "+texNumber(signed)+"\\). For 2.5 kg versus 7.5 kg, Z separates the masses; X gives the same feature. Neither readout is a trained classifier.",
       stages:[stage(0,"Start from a known state","Prepare bit-state 0 on each fresh shot. The input is a measured mass in kg; scaling it is a classical calculation."),
         stage(1,"Encode the mass",encodedMass(feature)+". RY uses that angle so the amplitudes depend on this parcel's mass."),
@@ -304,8 +304,13 @@ const Lessons = (() => {
     fixed:"Both masses use the same fixed normalization and RY encoder. No labels or learned weights are used in this comparison.",
     fields:[mass("query","Query parcel mass",7.5),mass("reference","Reference parcel mass",2.5)]
   }, ({query,reference}) => {
-    const q=massAngle(query),r=massAngle(reference),overlap=Math.cos((q-r)/2)**2;
+    const q=massAngle(query),r=massAngle(reference),apart=Math.abs(Number(query)-Number(reference));
+    const overlap=apart===10?0:Math.cos((q-r)/2)**2;
     return {ops:[ry(0,q),ry(0,-r)],at:2,metric:metric("Return probability P(0); final value is the kernel",p=>p[0]),
+      overlapMeaning:"For "+query+" kg and "+reference+" kg, the squared overlap is "+
+        (apart===0?"1. The two rotations cancel, so every final measurement returns 0.":
+         apart===10?"0. The two encoded states are orthogonal, so every final measurement returns 1.":
+         "about "+Number(overlap.toPrecision(6))+". This is the probability of measuring 0 at the end. Only the mass difference matters with this encoding."),
       question:"How similar are the encoded query of "+query+" kg and reference of "+reference+" kg?",
       answer:"The masses encode to "+show(q)+" and "+show(r)+" radians: \\(k=P(0)=\\cos^2\\!\\frac{\\theta_q-\\theta_r}{2}\\approx\\cos^2\\!\\frac{"+texNumber(q)+"-"+texNumber(r)+"}{2}\\approx "+texNumber(overlap)+"\\). This is the chance of detector bit 0, not the chance of a light parcel. The kernel is 1 for identical masses and 0 for opposite range endpoints.",
       stages:[stage(0,"Start from a known state","Each shot begins in bit-state 0. Normalize both raw masses with the same chosen 10 kg scale."),

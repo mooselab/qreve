@@ -76,7 +76,7 @@ const QaoaLayerExplanation = (() => {
 
     panel.append(node("h4", "3. Compute parity, phase it, then uncompute"));
     prose(panel, "CX (CNOT) flips its target when its control is 1. The first CX writes ", math(String.raw`x_i\oplus x_j`),
-      " into the target; ", math(String.raw`\oplus`), " means XOR (different bits). The last CX restores that target. This is reversible parity computation, not measurement or copying an unknown quantum state.");
+      " into the target; ", math(String.raw`\oplus`), " means XOR (different bits). To uncompute, the last CX undoes the first CX: it restores the target bit while keeping the phase change. This is reversible parity computation, not measurement or copying an unknown quantum state.");
     panel.append(parityTable());
     equation(panel, String.raw`\underbrace{\mathrm{CX}_{i\to j}\;\longrightarrow\;R_{Z_j}(2\gamma_\ell J_{ij})\;\longrightarrow\;\mathrm{CX}_{i\to j}}_{\text{chronological order: left to right}}`);
     equation(panel, String.raw`\mathrm{CX}_{i\to j}\,R_{Z_j}(2\gamma_\ell J_{ij})\,\mathrm{CX}_{i\to j}=\exp(-i\gamma_\ell J_{ij}Z_iZ_j)`);

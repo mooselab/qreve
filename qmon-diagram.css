@@ -9,6 +9,7 @@
 .qmon-scan-figure > p {color:inherit;font:500 .87rem/1.5 var(--sans,sans-serif);max-width:90ch}
 .qmon-scan-figure > :is(figcaption,p) {margin:.5rem}
 .qmon-complete-diagram svg {display:block;max-width:none;font:600 12px var(--mono,monospace)}
+#workspace .vf-expanded.qmon-complete-diagram {background:#112c53;color:#e5efff}
 .qmon-wire {stroke:#7194bf;stroke-width:1}.qmon-classical {stroke:#b1bed0;stroke-width:1}
 .qmon-wire-label,.qmon-index,.qmon-source {fill:#c8dbf6}.qmon-source {font-size:10px}
 .qmon-separator {stroke:#51709a;stroke-dasharray:3 5}

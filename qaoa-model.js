@@ -277,7 +277,7 @@ const QaoaModel = (() => {
       chain:{problem,
         objective:"The mean of C over all "+2**n+" bit strings, weighted by their exact probabilities; the exact "+best+" is "+reference+".",
         circuit:"H on each of the "+n+" wires, then "+(layers === 1 ? "one cost–mixer layer built from C, with its own gamma and beta" : layers+" cost–mixer layers built from C, each with its own gamma and beta")+": 2 angles per layer × "+count+" to train."},
-      limit:(model.warning?model.warning+" ":"")+"More layers can reach a better mean score, but they do not guarantee one after a fixed number of updates, and the optimizer can stop at a poor local optimum. One layer cannot reach the exact "+best+" on every graph.",
+      limit:(model.warning?model.warning+" ":"")+"More layers can reach a better mean score, but they do not guarantee one after a fixed number of updates, and the optimizer can stop at a poor local optimum. One layer cannot reach the exact "+best+" on every problem instance.",
       ising:"H_C = "+polynomial(spin.offset,"Z",spin.fields,spin.couplings),
       description:"Displayed bit strings read "+order+" from left to right; x0 is the leftmost bit. "+
         (model.instance.penalty ? "Infeasible outcomes keep their penalized score." : "Every assignment is feasible."),

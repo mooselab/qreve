@@ -13,7 +13,8 @@
 .notes-actions { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: end; gap: 1rem; border-top: 1px solid var(--line); padding-top: 1rem; }
 .notes-save-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .notes-save-controls label { display: grid; gap: .3rem; font-size: .8rem; font-weight: 650; }
-.notes-actions button, .notes-actions select { border: 1px solid var(--control); border-radius: 4px; min-height: 2.7rem; padding: .55rem .8rem; background: #fff; color: var(--navy); font: 650 .85rem/1.4 var(--sans); cursor: pointer; }
+.notes-actions button, .notes-actions select, #notes-conflict button { border: 1px solid var(--control); border-radius: 4px; min-height: 2.7rem; padding: .55rem .8rem; background: #fff; color: var(--navy); font: 650 .85rem/1.4 var(--sans); cursor: pointer; }
+#notes-conflict:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .notes-actions button.primary { color: #fff; background: var(--blue); border-color: var(--blue); }
 .notes-actions button:disabled { color: #6b7586; background: #e9edf3; border-color: #c8d2df; cursor: not-allowed; }
 #notes-format-help { margin-block: .7rem; font-size: .8rem; line-height: 1.6; color: var(--muted); }

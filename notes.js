@@ -112,13 +112,13 @@ const Notes = (() => {
     const by = id => root.querySelector("#" + id);
     const title = by("notes-title"), body = by("notes-body"), format = by("notes-format");
     const conflict=by("notes-conflict"), status=by("notes-draft-status");
-    let storage, timer, frame, base=null, dirty=false, storageError=false;
+    let storage, timer, frame, base=null, dirty=false, storageError=false, cleared=false;
     function restore(raw) {
       const saved=raw===null?{version:1,title:"",body:"",format:"md"}:JSON.parse(raw);
       if (saved?.version !== 1 || typeof saved.title !== "string" || typeof saved.body !== "string") throw Error("Invalid draft");
       title.value=saved.title; body.value=saved.body;
       format.value=Object.hasOwn(formats,saved.format)?saved.format:"md";
-      base=raw; dirty=false; storageError=false; conflict.hidden=true;
+      base=raw; dirty=false; storageError=false; cleared=false; conflict.hidden=true;
     }
     try {
       storage = window.localStorage;
@@ -139,12 +139,20 @@ const Notes = (() => {
       conflict.hidden=false;
       status.textContent="Another tab changed the draft. This tab has unsaved edits. Download a copy before choosing which draft to keep.";
     }
+    function storageCleared(){
+      // Keep the visible text, but do not recreate deleted site data on pagehide.
+      clearTimeout(timer);
+      base=null; dirty=false; cleared=true; conflict.hidden=true;
+      by("notes-export-status").textContent="";
+      status.textContent="Browser storage was cleared. This draft is not saved. Download it before leaving, or edit it to save again.";
+    }
     function syncDraft(){
       if(!storage)return;
       try{
         const raw=storage.getItem(STORAGE_KEY);
         if(raw===base)return;
-        if(dirty)return warnConflict();
+        if(raw===null)return storageCleared();
+        if(dirty||cleared)return warnConflict();
         restore(raw);update();
         status.textContent="Draft updated from another tab.";
         by("notes-export-status").textContent="";
@@ -156,10 +164,11 @@ const Notes = (() => {
       try {
         if (!storage) throw Error("Storage unavailable");
         // A storage event may still be queued when the debounce or pagehide fires.
-        if(storage.getItem(STORAGE_KEY)!==base)return warnConflict();
+        const current=storage.getItem(STORAGE_KEY);
+        if(current!==base)return current===null?storageCleared():warnConflict();
         const raw=JSON.stringify({version:1, ...note(), format:format.value});
         storage.setItem(STORAGE_KEY,raw);
-        base=raw; dirty=false; conflict.hidden=true;
+        base=raw; dirty=false; cleared=false; conflict.hidden=true;
         storageError = false; by("notes-draft-status").textContent = "Draft saved in this browser.";
       } catch (_) {
         storageError = true; by("notes-draft-status").textContent = "Browser storage is unavailable or full. Download your notes before leaving this page.";
@@ -175,15 +184,20 @@ const Notes = (() => {
     title.addEventListener("input", changed); body.addEventListener("input", changed); format.addEventListener("change", changed);
     window.addEventListener("pagehide", persist);
     window.addEventListener("pageshow",syncDraft);
+    window.addEventListener("focus",syncDraft);
     window.addEventListener("storage",event=>{
       if(event.storageArea===storage&&(event.key===STORAGE_KEY||event.key===null))syncDraft();
     });
     by("notes-reload").onclick=()=>{
-      try{restore(storage.getItem(STORAGE_KEY));update();by("notes-export-status").textContent="";status.textContent="Saved draft loaded.";}
+      try{
+        const raw=storage.getItem(STORAGE_KEY);
+        if(raw===null)return storageCleared();
+        restore(raw);update();by("notes-export-status").textContent="";status.textContent="Saved draft loaded.";
+      }
       catch(_){status.textContent="Could not load the other draft. Download your notes before leaving.";}
     };
     by("notes-keep").onclick=()=>{
-      try{base=storage.getItem(STORAGE_KEY);persist();}
+      try{base=storage.getItem(STORAGE_KEY);dirty=true;persist();}
       catch(_){status.textContent="Could not save this draft. Download your notes before leaving.";}
     };
     by("notes-insert").onclick = () => {

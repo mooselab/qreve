@@ -3,7 +3,7 @@ const QMonDiagram=(()=>{
   const titles=["Original prefix","Read 1","Reset target","Replay 1","Expected basis","Read 2","Reset for reuse","Replay 2","Original tail"];
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(text,run)=>{const b=el("button",text);b.type="button";b.onclick=run;return b;};
-  const fmt=x=>Number((Math.abs(x)<1e-12?0:x).toPrecision(5)).toString();
+  const fmt=x=>Number(x.toPrecision(5)).toString();
   const gateText=e=>e.op.g.toUpperCase()+"("+e.q.map(q=>"q"+q).join(", ")+(e.op.a===undefined?"":"; "+CircuitEditor.angleText(e.op.a))+ ")";
   function diagram(host,width,events,{names,reads=false,onSelect=()=>{}}={}){
     const ns="http://www.w3.org/2000/svg",svg=(tag,attrs={},text)=>{const e=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));if(text!=null)e.textContent=text;return e;};
@@ -103,8 +103,9 @@ const QMonDiagram=(()=>{
       if(e?.kind==="measure")explanation="Measure q"+p.wire+" in Z and store the outcome in ec["+e.bit+"]. "+(e.bit===0?"This samples the incoming state before reconstruction.":"The previous basis rotation makes 0 the expected-state outcome; a 1 rejects that condition.")+" The state below averages over all recorded outcomes, not one chosen shot.";
       if(e?.kind==="reset")explanation="Reset q"+e.q[0]+" to |0>. "+(e.q[0]===p.wire?"This erases the measured target's current state; replay is still needed to restore its preparation.":"This helper must be reset before reuse in the second replay.")+" The ec[0] and ec[1] records are retained.";
       if(e?.kind==="basis")explanation="Apply Uq dagger derived from the expected reference state. It maps that state to |0>; it does not prepare a replacement state. This changes the basis of the second read, which is not generally X.";
+      const noise=QMonLesson.displayBound(reference,candidate,p.stop,e?.phase===8);
       detail.replaceChildren(el("h4",e?titles[e.phase]+" / "+(e.kind==="gate"?gateText(e):e.kind):"Before the first instruction"),el("p",explanation),
-        el("p","After this instruction, q"+p.wire+" ensemble Bloch vector = ("+state.bloch.map(fmt).join(", ")+"); purity = "+fmt(state.purity)+"."),
+        el("p","After this instruction, q"+p.wire+" ensemble Bloch vector = ("+state.bloch.map(x=>fmt(Math.abs(x)<=noise?0:x)).join(", ")+"); purity = "+fmt(state.purity)+"."),
         el("p",state.reads.map((v,i)=>"ec["+i+"]: "+(v===null?"not yet measured":"P(record = 1) = "+fmt(v))).join("; ")+". Reset does not erase these records."));
       if(e?.kind==="basis"){
         const m=p.basis.matrix,rows=[0,4].map(r=>[0,2].map(c=>QuantumMath.scalar(Ket.format.complex(m[r+c],m[r+c+1]))));

@@ -276,8 +276,18 @@ const Ket = (() => {
     }
     return {real:x=>show(scalar(x)),complex:(r,i)=>show(pair(r,i)),state};
   })();
+  // Compare whole amplitudes before squaring or forming products. Never clip a simulation frame.
+  const amplitudeRoundoff=(gates=0)=>8*(gates+1)*Number.EPSILON;
+  function displayVector(v,gates){
+    const out=v.slice(),floor=amplitudeRoundoff(gates)**2;
+    for(let i=0;i<out.length;i+=2){
+      if(out[i]**2+out[i+1]**2<=floor)out[i]=out[i+1]=0;
+    }
+    return out;
+  }
   // Presentation only: calculations and QASM retain little-endian integer indices.
   const display={
+    amplitudeRoundoff,vector:displayVector,
     bits:(i,n)=>i.toString(2).padStart(n,"0").split("").reverse().join(""),
     index:word=>parseInt(word.split("").reverse().join(""),2),
     state:(v,n,...rest)=>format.state(v,n,...rest).replace(/\|([01]+)⟩/g,(_,word)=>"|"+word.split("").reverse().join("")+"⟩")

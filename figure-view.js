@@ -5,7 +5,7 @@
 const FigureView = (() => {
   const entries=new WeakMap();let active=null,pending=false,serial=0;
   const rules=[
-    [".board,.cwb,.oc-view","circuit","Circuit workspace"],
+    [".board,.cwb,.oc-view,.qmon-complete-diagram","circuit","Circuit workspace"],
     [".sphere-card,.fd-figure,.ns-pair figure,.sl-spheres > section,.sp-sphere","sphere","Bloch sphere"],
     [".mv-reliability","chart","Majority voting error rates"],
     [".hw-problem-picture,.or-work","chart","Problem and selected assignment"],
