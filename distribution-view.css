@@ -43,3 +43,6 @@
 @media(max-width:550px){.dv-scores{gap:.5rem;}.dv-score{padding:.8rem;}.dv-score strong{font-size:2rem;}.dv-callout{padding:.85rem;}.dv-detail{padding:.75rem;}}
 
 .dv-score .dv-hellinger{display:block;margin-top:.2rem;color:var(--navy);font:600 .85rem/1.4 var(--mono);}
+
+.dv-table.fd-scroll-hint::after{bottom:0;width:auto;margin-top:0;padding:.4rem .9rem;background:white}
+@media(max-width:640px){.dv-table{container-type:inline-size;}.dv-table caption{position:sticky;left:0;max-width:100cqi;box-sizing:border-box;white-space:normal;}}

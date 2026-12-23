@@ -26,7 +26,7 @@ const MitigationLesson=(()=>{
       return j&&Math.abs(total)<=bound?0:total;
     });
     root.append(el("p","To check cancellation without squaring huge scales, use uᵢ = sᵢ / max(s). Dividing each moment by the same positive scale factor preserves its zero target."),
-      table(["Scale sᵢ","Weight wᵢ",...Array.from({length:degree},(_,k)=>"wᵢ uᵢ^"+(k+1))],
+      table(["Scale sᵢ","Weight wᵢ",...Array.from({length:degree},(_,k)=>"wᵢ uᵢ"+["¹","²"][k])],
         [...checks.map((row,i)=>[String(scales[i]),...row.map(fmt)]),["Sum",...sums.map(fmt)]]),
       el("p","Worked checks: linear interpolation at scales 1 and 3 gives (3/2, −1/2). Linear least squares at 1, 2, 3 gives (4/3, 1/3, −2/3); quadratic interpolation at those same scales gives (3, −3, 1). Changing the fit changes the weights."));
     if(report?.zne?.supported)zneExample(root,report);

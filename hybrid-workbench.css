@@ -184,3 +184,5 @@
   max-width: 100%;
   overflow-x: auto;
 }
+.hw-panel .or-scroll { container-type: inline-size; }
+.hw-panel .or-scroll caption { position: sticky; left: 0; max-width: 100cqi; white-space: normal; text-align: left; }

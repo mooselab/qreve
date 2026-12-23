@@ -306,7 +306,7 @@ const Lessons = (() => {
   }, ({query,reference}) => {
     const q=massAngle(query),r=massAngle(reference),apart=Math.abs(Number(query)-Number(reference));
     const overlap=apart===10?0:Math.cos((q-r)/2)**2;
-    return {ops:[ry(0,q),ry(0,-r)],at:2,metric:metric("Return probability P(0); final value is the kernel",p=>p[0]),
+    return {ops:[ry(0,q),ry(0,-r)],at:2,metric:metric("Kernel at the final step; return probability P(0) at this step",p=>p[0]),
       overlapMeaning:"For "+query+" kg and "+reference+" kg, the squared overlap is "+
         (apart===0?"1. The two rotations cancel, so every final measurement returns 0.":
          apart===10?"0. The two encoded states are orthogonal, so every final measurement returns 1.":

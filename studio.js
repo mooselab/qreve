@@ -384,11 +384,11 @@ function paint(){
   paintLibrary();controls();guide();elText("experiment-index","QReve  /  "+moduleOf(lesson));
   elText("title",lesson.title);elText("subtitle",(modified?"Edited circuit · ":"")+plural(n,"qubit")+"   /   "+plural(ops.length,"gate")+"   /   computational basis");
   $("import-notes").hidden=modified||!lesson.notes;   // they describe the file, not an edited circuit
-  elText("formula",lesson.formula||({grover:"D O |ψ⟩",simon:"y · s = 0",bv:"s · x",deutsch:"Uƒ","deutsch-jozsa":"H⊗n","phase-kickback":"|+⟩ → |−⟩"}[lesson.key])||"|ψ⟩");
+  elText("formula",lesson.formula||({grover:"D O |ψ⟩",simon:"y · s = 0",bv:"s · x",deutsch:"Uƒ","deutsch-jozsa":"H⊗ⁿ","phase-kickback":"|+⟩ → |−⟩"}[lesson.key])||"|ψ⟩");
   const guided=!!lesson.question&&!modified;
   $("solution").hidden=!guided||!lesson.answer;
   elText("discussion-question",guided?lesson.question:"");
-  elText("answer",guided?lesson.answer||"":"");
+  elText("answer",guided?(lesson.answer||"")+(QecTeaching.supports(lesson.key)?" For the built pattern and input: "+QecTeaching.recoverySummary(Ket.probabilities(frames.at(-1)),ops.length):""):"");
   $("checkpoint").hidden=!guided||lesson.at==null;if(!$("checkpoint").hidden)elText("checkpoint","Inspect step "+lesson.at);
   $("parameter-panel").hidden=!lesson.parameter||modified||!!lesson.design;
   if(!$("parameter-panel").hidden){
@@ -686,9 +686,9 @@ function chart(full,raw,status){
   const ids=indices(p.length);
   if(ids.length>12)ids.sort((a,b)=>Math.max(p[b],counts?counts[b]/shots:0)-Math.max(p[a],counts?counts[a]/shots:0)||a-b).length=12;
   const bar=(v,cls)=>'<i class="'+cls+'" style="height:'+100*v+'%"></i>';
-  $("chart").innerHTML='<div class="chart-scroll"><div style="min-width:'+ids.length*Math.max(48,width*8+12)+'px"><div class="bars">'+ids.map(i=>{
-    const v=p[i],c=counts?counts[i]:0;
-    return '<div class="bar-slot" title="Outcome: '+ket(i,width)+'\nTheoretical probability (ideal simulator): '+Number(v.toPrecision(7))+(counts?'\nRecorded counts at this step: '+c:'')+'">'+bar(v,"exact-key")+(counts?bar(c/shots,"sample-key"):"")+(v>.009?'<span class="bar-label" style="bottom:'+Math.min(88,100*Math.max(v,c/shots))+'%">'+percent(v)+'</span>':'')+'</div>';
+  $("chart").innerHTML='<div class="chart-scroll"><div style="min-width:'+ids.length*Math.max(36,width*8+12)+'px"><div class="bars">'+ids.map(i=>{
+    const v=p[i],c=counts?counts[i]:0,label=v>.009?percent(v):"";
+    return '<div class="bar-slot" title="Outcome: '+ket(i,width)+'\nTheoretical probability (ideal simulator): '+Number(v.toPrecision(7))+(counts?'\nRecorded counts at this step: '+c:'')+'">'+bar(v,"exact-key")+(counts?bar(c/shots,"sample-key"):"")+(label?'<span class="bar-label'+(label.length>6?' bar-long':'')+'" style="bottom:'+Math.min(88,100*Math.max(v,c/shots))+'%">'+label+'</span>':'')+'</div>';
   }).join("")+'</div><div class="x-labels">'+ids.map(i=>"<span>"+ket(i,width)+"</span>").join("")+"</div></div></div>";
   elText("measurement-title",!step?"Prepared register":step===ops.length?"Final readout":"If measured here");
   elText("chart-foot",status+" Readout wires (left to right): "+reg+"."+(ids.length<p.length?" Top 12 of "+p.length+" outcomes by ideal or sampled weight; full table above.":""));
@@ -888,13 +888,14 @@ async function connect(){
   finally{connecting=false}
 }
 function runSummary(root){
-  const heading=root.querySelector('[role="status"]')?.textContent;
+  const heading=(root.querySelector('[role="status"]')||root.querySelector("h3"))?.textContent;
   const table=root.querySelector("table");
   if(!table)return root.innerText;
   const rows=Array.from(table.rows,row=>Array.from(row.cells,cell=>cell.textContent.trim()).join(" | "));
   const total=journey.result?.counts.length;
   if(total>rows.length-1)rows.push("Showing "+(rows.length-1)+" of "+total+" outcomes.");
-  return [heading,...rows].join("\n");
+  const cards=Array.from(root.querySelectorAll(".qec-card"),card=>Array.from(card.children,e=>e.textContent.trim()).join(" "));
+  return [heading,...rows,...cards].filter(Boolean).join("\n");
 }
 function peakEvidence(){
   const wires=readoutWires(),p=marginal(Ket.probabilities(frames[step]),wires);

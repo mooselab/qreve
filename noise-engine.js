@@ -471,11 +471,11 @@ const NoiseEngine = (() => {
     return {supported:false,reason,shots:0,counts:null,frequencies:null,exact:null,quasi:null,
       probabilities:null,tvd:null,hellinger:null,rawHalfL1:null,rawMass:null,negativeMass:null,projectionDistance:null};
   }
-  function distributionResult(stats,ideal,quasi=stats.frequencies,method="shots") {
+  function distributionResult(stats,ideal,quasi=stats.frequencies,method="shots",gain=1) {
     const rawMass=sum(quasi);
     // Avoid a subtract-and-add round trip on an already valid estimate. Even a
     // tiny negative entry still needs projection; only the sum has roundoff slack.
-    const valid=quasi.every(x=>x>=0)&&Math.abs(rawMass-1)<=8*quasi.length*Number.EPSILON;
+    const valid=quasi.every(x=>x>=0)&&Math.abs(rawMass-1)<=8*quasi.length*Number.EPSILON*Math.max(1,gain);
     const probabilities=method==="shots"?quasi:valid?quasi.map(prob):projectDistribution(quasi);
     return {...stats,supported:true,reason:null,quasi,probabilities,tvd:tvd(probabilities,ideal),hellinger:hellingerFidelity(probabilities,ideal),
       rawHalfL1:halfL1(quasi,ideal,method!=="pec"||rawMass===1),rawMass,negativeMass:sum(quasi.map(x=>Math.max(0,-x))),
@@ -543,13 +543,14 @@ const NoiseEngine = (() => {
       const anchor=points.reduce((a,b)=>Math.abs(a.weight)>=Math.abs(b.weight)?a:b);
       const combine=field=>idealProbabilities.map((_,i)=>{
         const base=anchor[field][i];
-        return base+points.reduce((s,pt)=>s+pt.weight*(pt[field][i]-base),0);
+        const total=base+points.reduce((s,pt)=>s+pt.weight*(pt[field][i]-base),0);
+        return Math.abs(total)<=8*points.length*Number.EPSILON*points.reduce((s,pt)=>s+Math.abs(pt.weight*pt[field][i]),0)?0:total;
       });
       // Independent batches: the variance of a raw ZNE value is sum of w^2 p(1-p)/N over the scales.
       // sum|w| bounds how far equal per-scale errors can move it.
       const se=idealProbabilities.map((_,i)=>Math.sqrt(points.reduce((s,pt)=>s+pt.weight**2*pt.se[i]**2,0)));
       // Different noisy scales do not form a single mitigated counting experiment.
-      zne={...distributionResult({shots,counts:null,frequencies:null,exact:combine("exact")},idealProbabilities,combine("frequencies"),"zne"),
+      zne={...distributionResult({shots,counts:null,frequencies:null,exact:combine("exact")},idealProbabilities,combine("frequencies"),"zne",sum(weights.map(Math.abs))),
         points,weights,degree,weightNorm:sum(weights.map(Math.abs)),se};
     }
     const pec=wantPec?pecDistribution(plan,measurement,noise,shots,draw,maxGamma,maxPecWork):noDistributionPec("PEC not requested.");

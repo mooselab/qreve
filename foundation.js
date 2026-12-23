@@ -315,14 +315,27 @@ const Foundation = (() => {
     if (!trail.length || v.some((x,i)=>Math.abs(x-trail.at(-1)[i])>1e-8)) trail.push(v);
     if (trail.length>32) trail.shift();
   }
+  // These boxes scroll sideways when the window is narrow. Each one says so while part of it is hidden.
+  const SCROLL_BOXES=".fd-watch,.qm-equation,.vqe-gradient-math,.qi-math-scroll,.qc-math-scroll,.chart-scroll,.run-table,.dv-table,.ml-table,.ns-table,.sv-scroll,.sl-scroll,.practice-table,.qb-vector-row,.qi-table-scroll,.or-scroll,.op-scroll,.oc-table-scroll,.sp-outcome-chart,.cwb-gate-matrix,#history-rows";
+  const updateHints=boxes=>{
+    const cut=boxes.map(box=>box.scrollWidth>box.clientWidth+1);
+    boxes.forEach((box,i)=>box.classList.toggle("fd-scroll-hint",cut[i]));
+  };
   const mathResize=typeof ResizeObserver==="undefined"?null:new ResizeObserver(entries=>{
     // The hint itself changes the box height. Apply it outside the resize callback.
-    requestAnimationFrame(()=>{
-      for(const {target} of entries)if(target.isConnected)
-        target.classList.toggle("fd-scroll-hint",target.scrollWidth>target.clientWidth);
-    });
+    requestAnimationFrame(()=>updateHints(entries.map(entry=>entry.target).filter(box=>box.isConnected)));
   });
-  function watchMath(box){mathResize?.observe(box);return box;}
+  // Check new boxes before they are painted, so the hint does not blink when a step redraws the page.
+  if(mathResize)new MutationObserver(records=>{
+    const boxes=new Set();
+    for(const {addedNodes} of records)for(const node of addedNodes)if(node.nodeType===1&&node.isConnected){
+      const own=node.closest(SCROLL_BOXES);if(own)boxes.add(own);
+      node.querySelectorAll(SCROLL_BOXES).forEach(box=>boxes.add(box));
+    }
+    boxes.forEach(box=>mathResize.observe(box));
+    if(boxes.size)updateHints([...boxes]);
+  }).observe(document.documentElement,{childList:true,subtree:true});
+  function watchMath(box){if(mathResize){box.classList.add("fd-watch");mathResize.observe(box);}return box;}
   function equation(content,label){
     const box=el("div","qm-equation");box.append(QuantumMath.math(content,label,true));return watchMath(box);
   }
@@ -583,7 +596,7 @@ const Foundation = (() => {
     const presets=group(angleBox,"fd-angle-presets");
     for(const [label,value] of [["−π",-Math.PI],["−π/2",-Math.PI/2],["0",0],["π/4",Math.PI/4],["π/2",Math.PI/2],["π",Math.PI]])button(presets,label,()=>{angleTransaction=false;changeAngle(value);angleTransaction=false;});
     inspector.append(el("p","fd-inspector-kicker","Gate inspector"),matrixTitle,matrixContext,angleBox,angleError,symbolic,numeric,matrixChecks,matrixNote);
-    function inspectedGate(){return inspectorSource==="palette"?{name:selected,q:twoWire(selected)?[1,0]:[0],...(parameterized(selected)?{a:paletteAngles[selected]}:{})}:program[index-1];}
+    function inspectedGate(){return inspectorSource==="palette"?{name:selected,q:twoWire(selected)?[0,1]:[0],...(parameterized(selected)?{a:paletteAngles[selected]}:{})}:program[index-1];}
     // Accept the editor's compact notation without relaxing the QASM grammar.
     const parseEditorAngle=text=>K.angleValue(text.replace(/−/g,"-").replace(/(\d)\s*π/g,"$1*pi").replace(/π/g,"pi"));
     function editableAngle(a){
@@ -609,7 +622,10 @@ const Foundation = (() => {
       const g=inspectedGate();
       if(!g){matrixTitle.textContent="Choose a gate";matrixContext.textContent="Click a palette gate to preview its matrix, or a placed gate to inspect and edit it.";angleBox.hidden=true;symbolic.replaceChildren();numeric.replaceChildren();matrixNote.textContent=matrixChecks.textContent="";return;}
       QuantumMath.setText(matrixTitle,g.name.toUpperCase());
-      matrixContext.textContent=inspectorSource==="palette"?"Palette preview. Changing this angle sets the next gate you drop; the circuit is unchanged.":"Circuit gate "+index+" on "+g.q.map(q=>"q"+q).join(", ")+". In Edit mode, changing its angle updates this gate and clears old shot results.";
+      matrixContext.textContent=inspectorSource==="palette"?
+        "Palette preview. "+(parameterized(g.name)?"Changing this angle sets the next gate you drop; the circuit is unchanged.":"The circuit is unchanged.")+
+        (/^c(x|r[xyz])$/i.test(g.name)?" This matrix has control q0 and target q1. The wire you drop the gate on becomes the target.":""):
+        "Circuit gate "+index+" on "+g.q.map(q=>"q"+q).join(", ")+". In Edit mode, changing its angle updates this gate and clears old shot results.";
       angleBox.hidden=!parameterized(g.name);
       for(const control of angleBox.querySelectorAll("input,button"))control.disabled=!editing;
       if(parameterized(g.name)){

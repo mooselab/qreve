@@ -29,7 +29,7 @@ const VqeGradientGuide = (() => {
       });
       const key = JSON.stringify(rotate);
       if (!groups.has(key)) groups.set(key, ket.probabilities(ket.evolve(n, trial.ops.concat(rotate))));
-      const mean = groups.get(key).reduce((sum, probability, bits) => {
+      const mean = optimization.averagesZero(pauli, trial.ops) ? 0 : groups.get(key).reduce((sum, probability, bits) => {
         const parity = read.reduce((acc, q) => acc ^ ((bits >> q) & 1), 0);
         return sum + (parity ? -probability : probability);
       }, 0);

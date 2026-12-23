@@ -264,7 +264,7 @@ const QecTeaching = (() => {
     root.append(node("div","Follow the implementation","eyebrow"),node("h2","What each part of this circuit does"),node("p","Current experiment: "+m.selected+". Data: q0"+(m.combined?"–q8":m.detector?"–q3":"–q2")+". "+(m.checked?"Check wires: "+m.checked.map(q=>"q"+q).join(", ")+".":m.combined?"After decoding, q0 is the output and q1–q8 retain work/error information.":"q0 is the recovered output; q1 and q2 are working wires."),"qec-selection"));
     const cards=node("div",null,"circuit-story-steps");
     m.steps.forEach((s,i)=>{
-      const c=card((i+1)+". "+s.title,s.text);c.dataset.active=step>s.from&&step<=s.to;
+      const c=card((i+1)+". "+s.title,s.text);c.dataset.active=step>s.from&&step<=s.to;c.dataset.stage=s.kind||"";
       const range=s.to===s.from?"No gate needed":s.to===s.from+1?"Gate "+s.to:"Gates "+(s.from+1)+"–"+s.to;
       const b=node("button","Inspect this stage");b.type="button";b.onclick=()=>onStep(s.to);c.append(node("small",range),b);cards.append(c);
     });root.append(cards);

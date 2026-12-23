@@ -236,7 +236,7 @@ function ansatzIntroduction(){
     value.textContent=angle.value+" degrees = "+fmt(theta)+" rad";
     CircuitEditor.mount({root:diagram,palette:null,n:1,ops,step,edit:false,onStep:draw});
     Object.assign(readout.dataset,{theta:String(theta),amplitude0:String(state[0]),amplitude1:String(state[2]),probability0:String(probabilities[0]),probability1:String(probabilities[1])});
-    readout.textContent=(step?"After RY":"Before RY")+": amplitudes (|0>, |1>) = ("+fmt(state[0])+", "+fmt(state[2])+"); P(0) = "+fmt(probabilities[0])+", P(1) = "+fmt(probabilities[1])+". Exact ideal values, not shots.";
+    readout.textContent=(step?"After RY":"Before RY")+": amplitudes (|0⟩, |1⟩) = ("+fmt(state[0])+", "+fmt(state[2])+"); P(0) = "+fmt(probabilities[0])+", P(1) = "+fmt(probabilities[1])+". Exact ideal values, not shots.";
   }
   angle.oninput=()=>draw();draw();
   const figure=el("figure",undefined,"oc-view");figure.append(el("figcaption","One RY gate, adjustable angle","oc-head"),label,diagram,readout);
@@ -969,7 +969,7 @@ function render(root,key,onInspect,onContext){
       binding.evidence={context:spec.title+" · iteration "+selected,observation:"Parameters: "+spec.parameters.map((p,i)=>p+"="+(key==="vqe"?angleText(r.params[i]):r.params[i])).join(", ")+
         "; "+spec.objective+" = "+r.value+"; gap to reference: "+gapText(r.value)+". "+(key==="qaoa"?"Depth p="+config.layers+". ":"")+(key==="vqe"?"Trial circuit: "+spec.parameterSummary+". "+(config.hamiltonian?"Hamiltonian: "+spec.equation+". ":""):"")+"Gradient: "+r.gradient.map(fmt).join(", ")+". Accepted rate: "+(prev?r.stepSize:"not yet updated")+"."};
       const customProblem=key==="qaoa"&&(config.problem||(config.graph&&{family:"maxcut",...config.graph}));
-      const instance=key==="vqe"?(examples.find(e=>e.id===config.example)?.title||"Your designed instance"):config.example;
+      const instance=(config.data?"":examples.find(e=>e.id===config.example)?.title)||"Your designed instance";
       binding.evidence.observation+=(customProblem?" Base example: ":" Instance: ")+instance+".";
       if(isML){
         const mass=spec.inputDomain==="parcel-mass-kg",fields=mass?"kg, label":"radians, label";

@@ -69,11 +69,9 @@ const SchmidtView=(()=>{
         if(!x.some(Boolean)||!y.some(Boolean))continue;
         terms.push(i===j?String.raw`\left|`+complex(...x)+String.raw`\right|^2`:"("+complex(...x)+")\\overline{("+complex(...y)+")}");
       }
-      const sum=terms.slice(0,4).join("+")+(terms.length>4?String.raw`+\cdots`:"")||"0";
+      const sum=terms.slice(0,4).join("\\\\&{}+")+(terms.length>4?String.raw`+\cdots`:"")||"0";
       const entry="(\\rho_{q_"+s.wire+"})_{"+i+j+"}",value=complex(...s.rho[2*i+j]);
-      reduced.append(eq(s.columns===1?
-        "\\begin{gathered}"+entry+"\\\\\\approx "+sum+"\\\\\\approx "+value+"\\end{gathered}":
-        entry+"\\approx "+sum+"\\approx "+value));
+      reduced.append(eq("\\begin{aligned}&"+entry+"\\\\&\\approx "+sum+"\\\\&\\approx "+value+"\\end{aligned}"));
     }
     reduced.append(el("p","Zero products are omitted. Long sums show the first four nonzero terms; every column is included in the computed result."),
       eq("\\rho_{q_"+s.wire+"}\\approx"+matrixTex([s.rho.slice(0,2),s.rho.slice(2)].map(row=>row.map(z=>complex(...z))))),
@@ -109,8 +107,8 @@ const SchmidtView=(()=>{
   function scanPrinciples(host){
     host.append(el("p","Start from the all-zero register and apply the reference gates in numbered order. After each gate, test EVERY qubit that gate acts on against all remaining qubits. Gates sharing a column are still inspected one numbered gate at a time."));
     const terms=el("details",null,"qmon-details");
-    terms.append(el("summary","Five terms in the Schmidt scan"));
-    for(const word of ["singular value","orthonormal","conjugate transpose","eigenvalue","GHZ state"]){
+    terms.append(el("summary","Seven terms in the Schmidt scan"));
+    for(const word of ["statevector","density matrix","singular value","orthonormal","conjugate transpose","eigenvalue","GHZ state"]){
       const line=el("p");line.append(el("strong",word+": "),LessonFrame.glossary[word]);terms.append(line);
     }
     host.append(terms);
@@ -155,7 +153,7 @@ const SchmidtView=(()=>{
       });
       detail.replaceChildren();const current=scan.records.filter(r=>r.stop===at);
       if(at){detail.append(el("h3","Computed after G"+at+" · "+program.ops[at-1].g.toUpperCase()));stateAt(detail,scan.states[at],program.n,"Apply reference gates G1 through G"+at+" to the all-zero input. Use this same current state for each gate operand tested below; later gates have not run.");current.forEach(r=>scanCalculation(detail,r));}
-      else detail.append(el("p","All qubits are initialized to |0>. No gate has run in this input state."));
+      else detail.append(el("p","All qubits are initialized to |0⟩. No gate has run in this input state."));
       updateSelection(current.find(r=>r.wire===preferredWire)||current[0]);
     }
     function go(value,q){pause();show(value,q);}
@@ -174,7 +172,7 @@ const SchmidtView=(()=>{
       el("p","A pure joint state is separable across \\(q\\mid R\\) if it can be written as one state of \\(q\\) times one state of the rest. Otherwise \\(q\\) is entangled with the rest. A histogram, or a CNOT drawn on the circuit, does not answer that question."),
       eq(String.raw`|\psi\rangle=|u\rangle_q\otimes|v\rangle_R`));
     generalCards(question);
-    const guide=el("ol",null,"schmidt-guide");["Build or edit a circuit. All wires start in |0>; only unitary gates run here.","Choose a qubit and a circuit checkpoint. The rest means every other wire, even if it is far away.","Read the two Schmidt amplitudes, then cross-check the reduced density matrix and purity."].forEach(x=>guide.append(el("li",x)));page.append(guide);
+    const guide=el("ol",null,"schmidt-guide");["Build or edit a circuit. All wires start in |0⟩; only unitary gates run here.","Choose a qubit and a circuit checkpoint. The rest means every other wire, even if it is far away.","Read the two Schmidt amplitudes, then cross-check the reduced density matrix and purity."].forEach(x=>guide.append(el("li",x)));page.append(guide);
     const controls=el("div",null,"sp-actions"),board=el("div"),form=el("label"),wire=el("select"),status=el("p",null,"schmidt-summary"),report=el("section",null,"schmidt-inspection");
     form.append(el("span","Qubit to test"),wire);wire.setAttribute("aria-label","Qubit to test");controls.append(form);page.append(el("p","02 / Build and inspect","sp-kicker"),controls,board,status,report);
     let editor;

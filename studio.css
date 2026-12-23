@@ -18,3 +18,9 @@ dialog{width:min(440px,93vw);border:1px solid var(--line);border-radius:16px;pad
 #metric:not([hidden]) { display:grid; gap:4px; margin:14px 0; }
 #metric .metric-source { color:var(--muted); font:600 12px/1.5 var(--sans); }
 #metric .metric-value { line-height:1.6; overflow-wrap:anywhere; }
+#chart .bar-slot { container-type:inline-size; overflow-x:clip; }
+/* Keep the full digits and the inequality in near-certain outcomes. */
+@container (max-width:48px) {
+  #chart .bar-label { white-space:nowrap; padding-inline:0; letter-spacing:-.35px; }
+  #chart .bar-long { transform:scaleX(.84); }
+}

@@ -495,12 +495,16 @@ const Optimization = (() => {
         "nothing to read: the identity term always averages 1.");
     return {pauli,coefficient,basis,read,rotate,key:rotate.map(([a,q])=>a+q).join(",")};
   }
+  // Real amplitudes only (RY, CX, RZ(0)): a Pauli word with an odd number of Y averages exactly 0.
+  function averagesZero(pauli,ops) {
+    return (pauli.match(/Y/g)||[]).length%2===1&&ops.every(({g,a})=>g==="ry"||g==="cx"||(g==="rz"&&a===0));
+  }
   function spinEnergy(p,config) {
     const trial=spinCircuit(p,config), groups=new Map();
     const terms=hamiltonianOf(config).terms.map(([pauli,coefficient])=>{
       const {basis,read,rotate,key}=measurement(pauli,coefficient);
       if (!groups.has(key)) groups.set(key,probs({n:trial.n,ops:trial.ops.concat(rotate.map(([a,q])=>a==="X"?gate("h",q):rot("rx",pi/2,q)))}));
-      const expectation=groups.get(key).reduce((sum,prob,bits)=>{
+      const expectation=averagesZero(pauli,trial.ops)?0:groups.get(key).reduce((sum,prob,bits)=>{
         const parity=read.reduce((acc,q)=>acc^((bits>>q)&1),0);
         return sum+(parity?-prob:prob);
       },0);
@@ -662,6 +666,6 @@ const Optimization = (() => {
     }
     return rows;
   }
-  return {spec,examples,run,circuit,parcelMassToAngle,parcelData,parseHamiltonian,formatHamiltonian,spinHamiltonian,hamiltonianMatrix,symmetricEigenvalues,hermitianEigenvalues,groundEnergy};
+  return {averagesZero,spec,examples,run,circuit,parcelMassToAngle,parcelData,parseHamiltonian,formatHamiltonian,spinHamiltonian,hamiltonianMatrix,symmetricEigenvalues,hermitianEigenvalues,groundEnergy};
 })();
 if (typeof module!=="undefined" && module.exports) module.exports=Optimization;

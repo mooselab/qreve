@@ -98,15 +98,15 @@ const QMonDiagram=(()=>{
     function show(value,inspect=true){
       if(inspect)inspection.open=true;
       at=Math.max(0,Math.min(walk.events.length,value));slider.value=at;prev.disabled=at===0;next.disabled=at===walk.events.length;caption.textContent="Instruction "+at+" / "+walk.events.length;pic?.mark(at);
-      const e=walk.events[at-1],state=walk.frames[at];let explanation="Every original and helper qubit starts in |0>. Neither extra classical bit has a measurement record yet.";
+      const e=walk.events[at-1],state=walk.frames[at];let explanation="Every original and helper qubit starts in |0⟩. Neither extra classical bit has a measurement record yet.";
       if(e?.kind==="gate")explanation=(e.phase===3||e.phase===7?"Replay source G"+(e.source+1)+" from the CUT on the mapped wires: ":"Execute original CUT G"+(e.source+1)+": ")+gateText(e)+". "+CircuitWorkbench.describeGate(e.op.g,e.op.a).purpose;
       if(e?.kind==="measure")explanation="Measure q"+p.wire+" in Z and store the outcome in ec["+e.bit+"]. "+(e.bit===0?"This samples the incoming state before reconstruction.":"The previous basis rotation makes 0 the expected-state outcome; a 1 rejects that condition.")+" The state below averages over all recorded outcomes, not one chosen shot.";
-      if(e?.kind==="reset")explanation="Reset q"+e.q[0]+" to |0>. "+(e.q[0]===p.wire?"This erases the measured target's current state; replay is still needed to restore its preparation.":"This helper must be reset before reuse in the second replay.")+" The ec[0] and ec[1] records are retained.";
-      if(e?.kind==="basis")explanation="Apply Uq dagger derived from the expected reference state. It maps that state to |0>; it does not prepare a replacement state. This changes the basis of the second read, which is not generally X.";
+      if(e?.kind==="reset")explanation="Reset q"+e.q[0]+" to |0⟩. "+(e.q[0]===p.wire?"This erases the measured target's current state; replay is still needed to restore its preparation.":"This helper must be reset before reuse in the second replay.")+" The ec[0] and ec[1] records are retained.";
+      if(e?.kind==="basis")explanation="Apply Uq dagger derived from the expected reference state. It maps that state to |0⟩; it does not prepare a replacement state. This changes the basis of the second read, which is not generally X.";
       const noise=QMonLesson.displayBound(reference,candidate,p.stop,e?.phase===8);
       detail.replaceChildren(el("h4",e?titles[e.phase]+" / "+(e.kind==="gate"?gateText(e):e.kind):"Before the first instruction"),el("p",explanation),
-        el("p","After this instruction, q"+p.wire+" ensemble Bloch vector = ("+state.bloch.map(x=>fmt(Math.abs(x)<=noise?0:x)).join(", ")+"); purity = "+fmt(state.purity)+"."),
-        el("p",state.reads.map((v,i)=>"ec["+i+"]: "+(v===null?"not yet measured":"P(record = 1) = "+fmt(v))).join("; ")+". Reset does not erase these records."));
+        el("p","After this instruction, q"+p.wire+" ensemble Bloch vector = ("+state.bloch.map(x=>fmt(Math.abs(x)<=noise?0:x)).join(", ")+"); purity = "+QMonLesson.formatRetention(state.purity,noise)+"."),
+        el("p",state.reads.map((v,i)=>"ec["+i+"]: "+(v===null?"not yet measured":"P(record = 1) = "+fmt(v<=noise**2?0:v))).join("; ")+". Reset does not erase these records."));
       if(e?.kind==="basis"){
         const m=p.basis.matrix,rows=[0,4].map(r=>[0,2].map(c=>QuantumMath.scalar(Ket.format.complex(m[r+c],m[r+c+1]))));
         detail.append(QuantumMath.math(QuantumMath.matrix(rows),"Expected-state basis rotation",true));

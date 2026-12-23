@@ -174,6 +174,12 @@ const QMonLesson=(()=>{
     const rounded=Number(x.toPrecision(7));
     return String(rounded===alpha||rounded===1&&x<1?x:rounded);
   }
+  // A fidelity deficit is a probability, not a gate-amplitude error bound.
+  function formatRetention(x,noise){
+    if(x>=1)return "1";
+    if(1-x<=2*Number.EPSILON)return noise===0?"≈1":"1";
+    return fmt(x);
+  }
   // Display only: never round incoming probabilities before sampling or testing.
   function displayBound(reference,candidate,stop,tail=false){
     return checks.roundoffBound([...reference.ops.slice(0,stop),...(tail?candidate.ops:candidate.ops.slice(0,stop))]);
@@ -337,26 +343,30 @@ const QMonLesson=(()=>{
         if(!planReady)throw Error("Select an eligible checkpoint and click Reconstruct candidate first.");
         const [a,b]=get(),r=simulate(a,b,read()),s=sample(r,Number(fields.shots.value));out.replaceChildren();
         const pValueText=formatLogPValue(s.logPValue);
-        const bound=displayBound(a,b,r.plan.stop);
+        const bound=displayBound(a,b,r.plan.stop),wholeBound=displayBound(a,b,r.plan.stop,true),secondP=!s.second&&r.secondP<=bound**2?0:r.secondP;
+        const settled=(x,noise=wholeBound)=>Math.abs(x)<=noise?"0":formatRetention(x,noise);
         const referenceP=r.expectedFirst===1&&r.expectedZero>0?"1 - "+fmt(r.expectedZero):fmt(r.expectedFirst);
         const details=el("details",null,"qmon-details");details.dataset.qmonResultDetails="";details.append(el("summary","Read counts, replay walkthrough and method details"));
         details.append(el("p","Each of the "+s.shots+" shots runs: original prefix, read 1, reset, replay 1, basis rotation, read 2, reset target and ancillas, replay 2, original tail. These are not independent Z/X experiments."),
           table(["Read","Reference P(1)","Candidate exact P(1)","Observed ones / shots","Decision"],[
             ["1: incoming Z",referenceP,fmt(r.firstP),s.first+" / "+s.shots,s.firstFlag?"FLAG: binomial p-value < 0.05":"Not flagged by read 1"],
-            ["2: expected-state basis",0,fmt(r.secondP),s.second+" / "+s.shots,s.secondFlag?"FLAG: at least one 1":"Not flagged by read 2"]]),
+            ["2: expected-state basis",0,fmt(secondP),s.second+" / "+s.shots,s.secondFlag?"FLAG: at least one 1":"Not flagged by read 2"]]),
           el("p","Read 1 exact two-sided binomial p-value = "+pValueText+". Read 2 no-failure bound after "+s.shots+" clean shots: failure probability <= "+fmt(1-Math.pow(.05,1/s.shots))+" at one-sided 95% confidence (only applicable when no failure is observed)."),
           table(["Read 1, read 2","Exact joint probability","Count","Frequency"],r.joint.map((p,i)=>[Math.floor(i/2)+", "+i%2,fmt(!s.counts[i]&&p<=bound**2?0:p),s.counts[i],fmt(s.counts[i]/s.shots)])));
-        if(r.joint.some(p=>p>0&&p<=(64*Number.EPSILON)**2)){
-          details.append(el("p","A very small joint probability can come from floating-point roundoff, for example when two paths should cancel exactly. Only known cancellations are displayed as zero. Read 1 keeps the incoming Z probabilities because a small rotation can produce a genuinely rare outcome.","sp-note"));
+        if(r.joint.some(p=>p>0&&p<=Math.max(bound,64*Number.EPSILON)**2)){
+          const rule=bound===0
+            ?"Here we keep small probabilities because a nearly special angle, a large angle or the combination of several rotations can make a rare outcome real."
+            :"Here we display unobserved joint probabilities at or below "+fmt(bound**2)+" as zero.";
+          details.append(el("p","A very small joint probability can come from floating-point roundoff, for example when two paths should cancel exactly. "+rule+" Read 1 keeps the incoming Z probabilities. Sampling uses the original probabilities.","sp-note"));
         }
         const preservation=el("div",null,"sp-diagnosis");preservation.dataset.qmonPreservation="";
-        preservation.append(el("h3","Did monitoring change the program?"),el("p","Candidate target purity before reading: "+fmt(r.candidatePurity)+". Full original-register fidelity after replay 2, compared with the unmonitored candidate checkpoint: "+fmt(r.restored)+". After the remaining program: "+fmt(r.finalFidelity)+"."),
+        preservation.append(el("h3","Did monitoring change the program?"),el("p","Candidate target purity before reading: "+settled(r.candidatePurity)+". Full original-register fidelity after replay 2, compared with the unmonitored candidate checkpoint: "+settled(r.restored)+". After the remaining program: "+settled(r.finalFidelity)+"."),
           el("p",r.candidateCertificate.eligible?"The candidate target is numerically separable here. The reported fidelity measures reconstruction in this simulation; exact separability and matched replay are the ideal preservation conditions. A detected bug remains a bug: replay rebuilds the candidate, not the reference.":"The candidate target is entangled. The reference plan was valid, but the faulty candidate violates the preservation condition. Measurement destroys correlations; resetting and replaying only the target cannot restore those correlations with the original partners."));out.append(preservation);
         const buttons=el("div",null,"sp-actions"),stage=el("div",null,"sp-diagnosis");details.append(el("h3","Step through the two reads and replays"),buttons,stage);
         const show=i=>{
-          const t=r.stages[i],noise=i===8?displayBound(a,b,r.plan.stop,true):bound;
+          const t=r.stages[i],noise=i===8?wholeBound:bound;
           stage.replaceChildren(el("h4",(i+1)+". "+t.title),el("p",t.explanation),
-            el("p","Monitored q"+r.plan.wire+" ensemble Bloch vector: ("+t.bloch.map(x=>fmt(Math.abs(x)<=noise?0:x)).join(", ")+"); local purity = "+fmt(t.purity)+". This averages over measurement records, not a single collapsed shot."));
+            el("p","Monitored q"+r.plan.wire+" ensemble Bloch vector: ("+t.bloch.map(x=>settled(x,noise)).join(", ")+"); local purity = "+settled(t.purity,noise)+". This averages over measurement records, not a single collapsed shot."));
           if(i===4){const m=r.plan.basis.matrix;stage.append(math(String.raw`U_q^\dagger=\begin{pmatrix}`+[0,4].map(row=>[0,2].map(col=>QuantumMath.toLatex(QuantumMath.scalar(K.format.complex(m[row+col],m[row+col+1])))).join(" & ")).join(String.raw`\\`)+String.raw`\end{pmatrix}`));}
           if(t.ops.length){const board=el("div",null,"qmon-replay-board board");board.setAttribute("aria-label",t.title);stage.append(board);CircuitEditor.mount({root:board,palette:null,n:r.plan.width,ops:t.ops,step:t.ops.length,edit:false,onStep:()=>{}});}
           else if(i===1||i===5){const dial=el("div",null,"qm-read-dial");dial.innerHTML='<svg viewBox="0 0 64 48" role="img" aria-label="Z measurement"><path d="M8 38a24 24 0 0 1 48 0M32 38l16-23" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="32" cy="38" r="3" fill="currentColor"/></svg>';stage.append(dial,el("p","Measure the original target q"+r.plan.wire+" in Z and store this read's bit."));}
@@ -381,8 +391,8 @@ const QMonLesson=(()=>{
         details.append(el("h3","Separate executions, scopes and costs"),el("p","All methods use all-zero input. Assertions run separately from the unchecked candidate checkpoint: they do not reuse QMon's measurement records or its disturbed output. QMon reads q"+r.plan.wire+" twice in one instrumented execution; projection and ancilla assertions check the full reference pure state. Their scopes and costs are different."),
           el("p","Statistical assertion reference P(1) = "+fmt(assertionP)+(cutoffApplied?" after rounding (before cutoff: "+referenceP+")":"")+"; tolerance = "+fmt(checks[0].radius)+"."),
           table(["Method","Inserted unitary gates / extra qubits","Candidate fidelity (outcomes forgotten)"],[
-            ["QMon",(2*r.plan.replay.length+1)+" / "+r.plan.scratch.length+" (also 2 reads and "+(r.plan.scratch.length+2)+" resets)",fmt(r.restored)+" after replay 2"],
-            ...checks.map(c=>[names[c.method],c.gates.length+" / "+(c.width-c.n),fmt(c.retained)+" after readout (basis restored)"])
+            ["QMon",(2*r.plan.replay.length+1)+" / "+r.plan.scratch.length+" (also 2 reads and "+(r.plan.scratch.length+2)+" resets)",settled(r.restored)+" after replay 2"],
+            ...checks.map(c=>[names[c.method],c.gates.length+" / "+(c.width-c.n),settled(c.retained)+" after readout (basis restored)"])
           ]),el("p","Fidelity compares the full candidate register with itself before monitoring, averaging over outcomes; it does not mean the candidate is correct or guarantee preservation on each shot. For projection, the fidelity shown assumes restoring the data basis after measurement; continuing the circuit costs another reference-prefix execution, not included in the inserted gate count."),
           el("p","These counts are not a fair total-cost benchmark: they omit hardware decomposition, preparation, readout and reset costs. Each assertion also draws a separate reference sample, but its decision does not use those sampled reference counts. Equal candidate shots do not mean equal resources or equal properties checked."),
           el("p","A statistical assertion flags when the observed fraction differs from the reference by more than sqrt(ln(40)/(2N)). Projection and ancilla assertions flag any failure. QMon read 1 uses its binomial test instead. These are different decision rules, not a guaranteed ranking of methods. No flag in finitely many shots is not proof of correctness."));
@@ -391,14 +401,14 @@ const QMonLesson=(()=>{
           "Shots per method: "+s.shots+". Replay source gates: "+r.plan.cone.indices.map(i=>"G"+(i+1)).join(", "),
           "Read 1: reference P(1)="+referenceP+", candidate P(1)="+fmt(r.firstP)+", p-value="+pValueText+".",
           ...(cutoffApplied?[precisionNote]:[]),
-          "Read 2: candidate P(1)="+fmt(r.secondP)+". Candidate fidelity after replay 2: "+fmt(r.restored)+".",
+          "Read 2: candidate P(1)="+fmt(secondP)+". Candidate fidelity after replay 2: "+settled(r.restored)+".",
           ...comparisonRows.map(row=>row.join(" | "))
         ].join("\n");
         status.textContent="Completed. Fresh QMon counts and three separately sampled assertion results are shown below.";
       }catch(err){summary="";status.textContent=err.message;out.replaceChildren();}
     };
     function evidence(){
-      const describe=p=>p.n+" qubits; "+(p.ops.map((op,i)=>
+      const describe=p=>p.n+(p.n===1?" qubit; ":" qubits; ")+(p.ops.map((op,i)=>
         "G"+(i+1)+" "+op.g.toUpperCase()+(op.a==null?"":"("+op.a+" rad)")+" "+op.q.map(q=>"q"+q).join(",")
       ).join("; ")||"no gates");
       const [a,b]=get();
@@ -411,6 +421,6 @@ const QMonLesson=(()=>{
     const observer=new MutationObserver(()=>{if(page.parentElement!==root&&!disposed){disposed=true;scanner?.destroy();pair.destroy();observer.disconnect();}});observer.observe(root,{childList:true});
     return {candidate:()=>get()[1],evidence};
   }
-  return {cone,pathTrace,instrument,expectedBasis,applyMatrix,plan,simulate,sample,compareAssertions,binomialPValue,examples,displayBound,render};
+  return {cone,pathTrace,instrument,expectedBasis,applyMatrix,plan,simulate,sample,compareAssertions,binomialPValue,examples,displayBound,formatRetention,render};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=QMonLesson;

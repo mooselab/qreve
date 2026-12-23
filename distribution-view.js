@@ -96,7 +96,7 @@ const DistributionView=(()=>{
         detail.append(el("p","Count is an integer number of recorded outcomes. Frequency = count / "+m.shots+". Exact model probability is a calculation, not a measurement."),
           table(["Bitstring","Exact ideal probability","Exact model probability","Count","Frequency (count / N)"],r.idealProbabilities.map((p,i)=>[bits(i),percent(p),percent(m.exact[i]),m.counts[i],percent(m.frequencies[i])]),names[key]+" · all outcomes","dv-outcomes"));
       }else if(key==="zne"){
-        detail.append(el("p","For each bitstring x: raw ZNE(x) = Σₛ weight(s) × frequencyₛ(x). There is no physical ZNE count. Inspect each measured scale in the ZNE details for the actual integer counts. Standard error = √(Σₛ weight(s)² × pₛ(x)(1 − pₛ(x)) / Nₛ), with pₛ(x) the exact model probability and Nₛ the shots at scale s."),
+        detail.append(el("p","For each bitstring x: raw ZNE(x) = Σₛ weight(s) × frequencyₛ(x). There is no physical ZNE count. For the integer counts at each measured scale, open “Where the ZNE estimate came from” below. Standard error = √(Σₛ weight(s)² × pₛ(x)(1 − pₛ(x)) / Nₛ), with pₛ(x) the exact model probability and Nₛ the shots at scale s."),
           table(["Bitstring","Exact ideal probability","Raw ZNE value","Standard error","Projected probability"],r.idealProbabilities.map((p,i)=>[bits(i),percent(p),number(m.quasi[i]),number(m.se[i]),percent(m.probabilities[i])]),"ZNE · all outcomes","dv-outcomes"));
       }else{
         detail.append(el("p","For each bitstring x: raw PEC(x) = Γ × (positive-path count − negative-path count) / N. Physical path frequency counts both signs. It is not the mitigated probability."),
@@ -119,7 +119,7 @@ const DistributionView=(()=>{
     }
     const observable=el("details",null,"dv-detail");
     observable.append(el("summary","Optional: recover a single-qubit average from the same data"),el("p","Read bit q"+r.wire+" as +1 for 0 and −1 for 1, then sum over the full bitstring distribution. Mitigation averages below use raw signed estimates, not the projected chart. No additional shots are taken."));
-    const mean=ps=>ps.reduce((sum,p,i)=>sum+(((i>>r.wire)&1)?-p:p),0);
+    const mean=ps=>{const total=ps.reduce((sum,p,i)=>sum+(((i>>r.wire)&1)?-p:p),0);return Math.abs(total)<=8*ps.length*Number.EPSILON*ps.reduce((s,p)=>s+Math.abs(p),0)?0:total;};
     observable.append(table(["Method","Average "+r.basis+" on q"+r.wire,"Exact ideal average"],methods.map(k=>[names[k],number(mean(r[k].quasi)),number(mean(r.idealProbabilities))]),"An average is a summary, not the distribution"));deeper.append(observable);
     page.append(callout("Try one change, then explain it","First rerun without changing anything: which counts move, and does the exact ideal reference move? Then increase the shots or change only the noise strength. Predict what should change before running. A single histogram cannot reveal every phase error; compare another readout basis when needed."));root.append(page);
   }

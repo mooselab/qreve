@@ -175,20 +175,28 @@ const SoftwarePractice = (() => {
   }
   function snapshot(v,n,wire){
     const p=sim.probabilities(v), peak=p.indexOf(Math.max(...p));
-    const bloch=sim.bloch(v,wire).map(x=>Math.abs(x)<=amplitudeNoise?0:x);
-    return {one:one(v,wire),bloch,peak:sim.display.bits(peak,n),peakP:p[peak]};
+    const settle=x=>Math.abs(x)<=amplitudeNoise?0:Math.abs(Math.abs(x)-1)<=amplitudeNoise?Math.sign(x):x;
+    const bloch=sim.bloch(v,wire).map(settle);
+    return {one:one(v,wire),bloch,peak:sim.display.bits(peak,n),peakP:settle(p[peak])};
   }
   // Gate parameters identify the instruction; rounding them can hide the edit being diagnosed.
   const prettyOp=op=>op.g.toUpperCase()+(op.a==null?"":"("+op.a+")")+" "+op.q.map(q=>"q"+q).join(", ");
-  // Only Clifford prefixes have a known gap between zero and a nonzero branch.
-  // Never infer a special angle from proximity: a tiny deliberate rotation is data.
+  // Largest amplitude that gate roundoff alone can leave where the exact value is zero.
+  // Don't discard possible outcomes when free rotations can almost cancel or
+  // multiply into a tiny amplitude. Even two order-one angles can do this.
   function roundoffBound(ops){
-    const known=ops.every(({g,a})=>{
-      if(!sim.rotated.includes(g))return g!=="t"&&g!=="ccx";
-      const unit=g==="cp"?Math.PI:Math.PI/2;
-      return Math.abs(a)<=2*Math.PI&&a===Math.round(a/unit)*unit;
-    });
-    return known?8*(ops.length+1)*Number.EPSILON:0;
+    let freeAngles=0;
+    for(const {g,a} of ops){
+      if(!sim.rotated.includes(g))continue;
+      if(Math.abs(a)>8*Math.PI)return 0;
+      const unit=g==="cp"?Math.PI:Math.PI/2,offset=Math.abs(a-Math.round(a/unit)*unit);
+      if(offset===0)continue;
+      // A T gate also provides a fixed pi/4 phase.
+      const quarter=Math.abs(a-Math.round(a/(Math.PI/4))*(Math.PI/4));
+      if(quarter!==0&&quarter<=1e-6)return 0;
+      if(++freeAngles>1)return 0;
+    }
+    return 8*(ops.length+1)*Number.EPSILON;
   }
   function distribution(v,ops){
     const cutoff=roundoffBound(ops)**2;
@@ -618,7 +626,7 @@ const SoftwarePractice = (() => {
       misses:"Any bug that leaves these probabilities unchanged: a sign (phase) error read in the wrong basis, or a lost correlation when one wire is read alone. More shots do not help.",
       cost:"N fresh runs and no extra qubit. A reading in Z needs no extra gate; a reading in X adds one H gate on each read wire just before the measurement.",
       after:"Reading changes nothing only when its outcome is certain (for example a wire that is surely 0). Otherwise the reading changes the state: the check must be the last step of each run, or run on separate copies.",
-      question:"This wire should read 0. Did replacing Z with X flip it?",why:"The reference Z leaves input |0> unchanged. The candidate uses X in the same slot. Count how often each gives 1; a big enough change in the rate is a reason to flag it.",
+      question:"This wire should read 0. Did replacing Z with X flip it?",why:"The reference Z leaves input |0⟩ unchanged. The candidate uses X in the same slot. Count how often each gives 1; a big enough change in the rate is a reason to flag it.",
       rule:"Flag if |observed fraction of ones − expected probability| > tolerance.",
       meaning:"The expectation comes from the exact reference circuit. More fresh shots shrink the tolerance; one shot is not a pass or a failure.",
       example:"Bit flip on q0",steps:[
@@ -1323,7 +1331,7 @@ const SoftwarePractice = (() => {
       const local=el("section");local.dataset.debugWire=wire;
       local.append(el("h4","Inspect q"+wire+" at step "+j),
         table(["Program","Bloch X","Bloch Y","Bloch Z","P(1) in "+basis],row.states.map((s,i)=>{
-          const one=row.probabilities[i].reduce((sum,p,j)=>sum+((j>>wire)&1?p:0),0);
+          const part=bit=>row.probabilities[i].reduce((sum,p,j)=>sum+(((j>>wire)&1)===bit?p:0),0),one=part(0)===0?1:part(1);
           return [i?"Candidate":"Reference",...s.bloch.map(fmt),fmt(one)];
         }),"Local state of q"+wire+" before measurement. Matching individual wires need not imply matching correlations. The two first-difference tests use the full register."));
       v.append(local);
@@ -1783,7 +1791,7 @@ const SoftwarePractice = (() => {
       const prose=text=>{const p=el("p");QuantumMath.setText(p,text);return p;};
       lesson.append(el("h3","What exactly does the final-output test compare?"),
         el("p","By default: the FINAL measurement distribution after executing every gate, for each chosen input. It is not a comparison after every gate, not a Bloch-vector comparison, and not a hidden fidelity test."),
-        stepList([["Choose an input","For example, prepare |+> on q0. Prepare that same input separately for the reference and candidate."],
+        stepList([["Choose an input","For example, prepare |+⟩ on q0. Prepare that same input separately for the reference and candidate."],
           ["Run both circuits to the end","Get the final expected distribution from the reference and the final actual distribution from the candidate, in the same selected measurement basis."],
           ["Compare with TVD","Add the absolute probability difference for every possible output string, then divide by two. A gap above \\(10^{-9}\\) fails this exact-probability test."]]),
         prose(String.raw`\(\operatorname{TVD}(p,q)=\frac12\sum_x|p(x)-q(x)|.\) Zero means identical distributions in this basis; it does not prove that the full quantum states are identical.`),

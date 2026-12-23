@@ -60,7 +60,7 @@
   border: 1px solid var(--line, #d9dcd2); border-radius: 8px;
   background: linear-gradient(180deg, #f6f8f0, #fffcf5);
 }
-.opt-panel .op-plot svg { display: block; width: 100%; height: auto; max-height: 15rem; }
+.opt-panel .op-plot svg { display: block; width: 100%; height: auto; max-height: 15rem; overflow: visible; }
 .opt-panel .op-plot text { fill: #435c51; font: 12px var(--mono, monospace); }
 .opt-panel .op-gridline { stroke: #dbe3d7; }
 .opt-panel .op-axis { stroke: #8da093; }
@@ -87,4 +87,7 @@
   .opt-panel .op-actions { gap: .45rem; }
   .opt-panel :is(button, input) { min-height: 44px; }
   .opt-panel .op-plot text { font-size: 16px; }
+  .opt-panel .op-plot { padding-left: 1.2rem; }
 }
+@media (min-width: 551px) { .opt-panel [data-opt-history] td:is(:nth-child(2), :nth-child(5)) { white-space: normal; } }
+.ml-training-panel [data-opt-history] thead th { white-space: normal; }

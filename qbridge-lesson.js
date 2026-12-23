@@ -67,7 +67,8 @@ const QBridgeLesson=(()=>{
       const angle=op&&sim.rotated.includes(op.g)?op.a:0;
       // Use the same range reduction as the simulated gate, even for very large angles.
       const principal=Math.atan2(Math.sin(angle),Math.cos(angle));
-      const wrapped=principal>=Math.PI-2*Number.EPSILON?-Math.PI:principal;
+      const fullTurn=[2,4].some(k=>Math.abs(angle)===k*Math.PI);
+      const wrapped=fullTurn?0:principal>=Math.PI-2*Number.EPSILON?-Math.PI:principal;
       n.features={type:types.map(t=>+(t===(op?.g||n.kind))),first:slot,second:n.q.length>1?[...slot]:[0,0,0,0],twoQubit:+(n.q.length===2),layer:n.level/Math.max(1,g.depth),index:n.id/Math.max(1,g.nodes.length-1),angles:[wrapped,0,0]};
     }
     for(const e of g.edges){
@@ -80,7 +81,11 @@ const QBridgeLesson=(()=>{
     sim.check(program.n,program.ops);
     if(!Number.isInteger(shots)||shots<1||shots>8192)throw Error("Use 1-8192 whole shots.");
     const probabilities=sim.probabilities(sim.evolve(program.n,program.ops)),counts=sim.sample(probabilities,shots);
-    return {n:program.n,shots,probabilities,counts,features:counts.map(c=>observation(c,shots))};
+    // Only clean the display for exact quarter turns. A nearby rotation can encode a real, rare outcome.
+    const exactTurns=program.ops.every(({g,a})=>a==null||a%(g==="cp"?Math.PI:Math.PI/2)===0);
+    const floor=exactTurns?sim.display.amplitudeRoundoff(program.ops.length)**2:0;
+    const displayProbabilities=probabilities.map(p=>p<=floor?0:p);
+    return {n:program.n,shots,probabilities,displayProbabilities,counts,features:counts.map(c=>observation(c,shots))};
   }
   function graphLayout(g){
     // Reserve a row through every skipped column, just like a node. Wires
@@ -277,10 +282,10 @@ const QBridgeLesson=(()=>{
         legend.append(node("span","Exact ideal probability","qb-key-probability"),node("span","Sampled frequency","qb-key-frequency"));
         histogram.append(node("figcaption","Distribution of measured outcomes"),legend);
         report.counts.forEach((c,i)=>{const row=node("div",null,"qb-hist-row"),bars=node("div",null,"qb-hist-bars"),p=node("span",null,"qb-probability"),f=node("span",null,"qb-frequency");
-          p.style.width=100*Math.min(1,report.probabilities[i])+"%";f.style.width=100*c/report.shots+"%";bars.append(p,f);bars.setAttribute("aria-hidden","true");
+          p.style.width=100*Math.min(1,report.displayProbabilities[i])+"%";f.style.width=100*c/report.shots+"%";bars.append(p,f);bars.setAttribute("aria-hidden","true");
           row.append(node("code",sim.display.bits(i,report.n)),bars,node("span",c+" / "+report.shots));histogram.append(row);
         });
-        distribution.replaceChildren(histogram,table(["Outcome","Ideal p(t)","Count","Frequency"],report.counts.map((c,i)=>[sim.display.bits(i,report.n),fmt(report.probabilities[i]),c,fmt(c/report.shots)]),"Outcome counts and frequencies"));
+        distribution.replaceChildren(histogram,table(["Outcome","Ideal p(t)","Count","Frequency"],report.counts.map((c,i)=>[sim.display.bits(i,report.n),fmt(report.displayProbabilities[i]),c,fmt(c/report.shots)]),"Outcome counts and frequencies"));
         showOutcome();
       }catch(err){clear();status.textContent=err.message;}
     };
@@ -305,7 +310,7 @@ const QBridgeLesson=(()=>{
       else{
         const i=Number(outcome.value),f=report.features[i],bits=j=>sim.display.bits(j,n);
         lines.push("Counts (q0 first): "+report.counts.map((c,j)=>bits(j)+"="+c).join(", "),
-          "Selected outcome "+bits(i)+": "+report.counts[i]+" / "+report.shots+" shots; frequency="+fmt(f.empirical)+"; exact ideal P="+fmt(report.probabilities[i]),
+          "Selected outcome "+bits(i)+": "+report.counts[i]+" / "+report.shots+" shots; frequency="+fmt(f.empirical)+"; exact ideal P="+fmt(report.displayProbabilities[i]),
           "Observation: POS="+fmt(f.pos)+", POF="+fmt(f.pof)+", logit(POS)="+fmt(f.logOdds)+", 1 / sqrt(shots)="+fmt(f.shotScale));
       }
       lines.push("Feature demonstration only. No trained model or denoised prediction runs here.");

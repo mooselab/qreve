@@ -20,3 +20,6 @@
 .bp-svg[data-interaction=state] {cursor:crosshair}
 .bp-state-handle {cursor:move}
 .bp-state-knob {fill:#b12f49;stroke:#fff;stroke-width:2}
+.sphere-card:not(.vf-expanded) #sphere .bp-svg .bp-label { font-size:17px; }
+.sphere-card:not(.vf-expanded) #sphere .bp-svg .bp-meta { font-size:15px; }
+@media(max-width:640px){.sphere-card:not(.vf-expanded) #sphere .bp-svg .bp-label { font-size:20px; }.sphere-card:not(.vf-expanded) #sphere .bp-svg .bp-meta { font-size:18px; }}

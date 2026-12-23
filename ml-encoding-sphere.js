@@ -71,7 +71,7 @@ const MLEncodingSphere = (() => {
     const formulas = el("div", "ml-es-formulas");
     controls.append(labelRow, slider, endpoints, presets, status, hint, formulas);
     layout.append(figure, controls);
-    const meaning = el("p", "ml-es-meaning", "The arrow is the three-component Bloch vector, not the two-entry amplitude column and not a measured single-shot result. Its length stays 1 because RY prepares a pure state. The probabilities below refer to Z readout; optional H changes the readout, not this pre-H encoding preview.");
+    const meaning = el("p", "ml-es-meaning", "The arrow is the three-component Bloch vector, not the two-entry amplitude column and not a measured single-shot result. Its length stays 1 because RY prepares a pure state. The probabilities above refer to Z readout; optional H changes the readout, not this pre-H encoding preview.");
     root.append(header, layout, meaning); host.replaceChildren(root);
     let current = stateForMass(options.mass), appliedMass = options.mass, draft = false, valid = true, circuitEdited = false, destroyed = false;
     const equation = (source, description) => {

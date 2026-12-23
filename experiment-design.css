@@ -55,6 +55,7 @@
 .probe-input label { display: inline-grid; margin-block: .3rem; }
 .probe-input small, #algorithm-results small { display: block; margin-block: .2rem; }
 .run-table { overflow: auto; max-height: 23rem; margin-block: .5rem; }
+.run-table.fd-scroll-hint::after { bottom: 0; width: auto; margin-top: 0; padding: .4rem .6rem; background: white; }
 .run-table table { width: 100%; border-collapse: collapse; font: .85rem var(--mono); }
 .run-table :is(td,th) { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid var(--line); }
 .run-table thead { position: sticky; top: 0; background: #eef4fd; z-index: 1; }
