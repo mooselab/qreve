@@ -14,8 +14,8 @@ const NoiseEngine = (() => {
   const amplitudeRoundoff = gates => 8*(gates+1)*Number.EPSILON;
   // Like displayMarginal, square the amplitude error bound for Born probabilities.
   // Do this before adding physical noise: even much smaller decay tails can be real.
-  function referenceProbabilities(v,gates) {
-    const floor=amplitudeRoundoff(gates)**2;
+  function referenceProbabilities(v,gates,exactTurns) {
+    const floor=exactTurns?amplitudeRoundoff(gates)**2:0;
     const ps=ket.probabilities(v).map(p=>p<=floor?0:p), mass=sum(ps);
     return ps.map(p=>p/mass);
   }
@@ -121,10 +121,17 @@ const NoiseEngine = (() => {
       }
       const left=column(0),right=column(1),m=[];
       for (const i of [a,a+l]) m.push(left[2*i],left[2*i+1],right[2*i],right[2*i+1]);
+      // At exact multiples of pi the sine or cosine of the half-angle
+      // vanishes. Clean the gate, not small populations after interference.
+      if(ket.rotated.includes(op.g)&&op.a%(op.g==="cp"?Math.PI/2:Math.PI)===0){
+        for(let i=0;i<m.length;i++)m[i]=Math.round(m[i])||0;
+      }
       return {q:q.slice(),pairs,m,conj:m.map((v,i)=>i%2?-v:v)};
     });
-    const psi=ket.evolve(n,ops);
-    return {n,d,gates,psi,idealProbabilities:referenceProbabilities(psi,gates.length),
+    const exactTurns=ops.every(({g,a})=>!ket.rotated.includes(g)||a%(g==="cp"?Math.PI:Math.PI/2)===0);
+    const psi=new Float64Array(2*d);psi[0]=1;
+    for(const gate of gates)applyVector(psi,gate);
+    return {n,d,gates,psi,exactTurns,idealProbabilities:referenceProbabilities(psi,gates.length,exactTurns),
       idealBloch:Array.from({length:n},(_,q)=>ket.bloch(psi,q))};
   }
 
@@ -208,20 +215,25 @@ const NoiseEngine = (() => {
   function gateCalculation(beforeProgram,ops,noise) {
     const beforePlan=compile(beforeProgram),selected=compile({n:beforeProgram.n,ops}),ch=channel(validateNoise(noise),1);
     const before=propagate(beforePlan,ch),gateOnly=before.slice(),after=before.slice();
+    const idealBefore=beforePlan.psi,idealAfter=idealBefore.slice(),terms=[];
     for(const gate of selected.gates){
+      applyVector(idealAfter,gate);
       unitary(gateOnly,selected.d,gate);unitary(after,selected.d,gate);
       for(const q of gate.q)localChannel(after,selected.d,q,ch);
     }
-    const idealBefore=beforePlan.psi,idealAfter=ket.evolve(beforeProgram.n,ops,idealBefore),terms=[];
     // Each row contributes conj(psi_i) * (rho psi)_i to the state fidelity.
     for(let i=0;i<selected.d;i++){
       let re=0,im=0;
       for(let j=0;j<selected.d;j++){const at=2*(i*selected.d+j),a=after[at],b=after[at+1],x=idealAfter[2*j],y=idealAfter[2*j+1];re+=a*x-b*y;im+=a*y+b*x;}
       const x=idealAfter[2*i],y=idealAfter[2*i+1];terms.push({i,re:x*re+y*im,im:x*im-y*re,rhoPsi:[re,im]});
     }
-    const columns=Array.from({length:selected.d},(_,j)=>{const basis=new Float64Array(2*selected.d);basis[2*j]=1;return ket.evolve(selected.n,ops,basis);});
+    const columns=Array.from({length:selected.d},(_,j)=>{
+      const basis=new Float64Array(2*selected.d);basis[2*j]=1;
+      for(const gate of selected.gates)applyVector(basis,gate);
+      return basis;
+    });
     return {n:selected.n,d:selected.d,before,gateOnly,after,idealBefore,idealAfter,columns,terms,channel:ch,
-      fidelity:prob(terms.reduce((s,t)=>s+t.re,0))};
+      exactTurns:beforePlan.exactTurns&&selected.exactTurns,fidelity:prob(terms.reduce((s,t)=>s+t.re,0))};
   }
 
   function term(estimate,mean,se,shots,ideal) { return {estimate,mean,se,shots,ideal,bias:mean===null?null:mean-ideal}; }
@@ -407,6 +419,7 @@ const NoiseEngine = (() => {
   }
   function projectDistribution(q) {
     const v=finiteVector(q), max=v.reduce((a,b)=>Math.max(a,b));
+    if(v.every(x=>x>=0)&&sum(v)===1)return v;
     // Projection is invariant to translation. Only entries within one of the
     // maximum can be active; shifting avoids cancellation even at Number.MAX_VALUE.
     const shifted=v.map(x=>x-max), sorted=shifted.filter(x=>x> -1).sort((a,b)=>b-a);
@@ -417,6 +430,8 @@ const NoiseEngine = (() => {
       if (sorted[i]<=next) break;
       theta=next;
     }
+    // At this boundary the largest bin already has the full unit mass.
+    if(theta===-1)return shifted.map(x=>Number(x===0));
     return shifted.map(x=>Math.max(0,x-theta));
   }
 
@@ -435,7 +450,7 @@ const NoiseEngine = (() => {
     }
     const v=plan.psi.slice();
     for (const r of rotations) applyVector(v,r);
-    return {rotations,idealProbabilities:referenceProbabilities(v,plan.gates.length+rotations.length)};
+    return {rotations,idealProbabilities:referenceProbabilities(v,plan.gates.length+rotations.length,plan.exactTurns)};
   }
   function noisyDistribution(plan,measurement,noise,scale) {
     const ch=channel(noise,scale);
@@ -471,12 +486,12 @@ const NoiseEngine = (() => {
     return {supported:false,reason,shots:0,counts:null,frequencies:null,exact:null,quasi:null,
       probabilities:null,tvd:null,hellinger:null,rawHalfL1:null,rawMass:null,negativeMass:null,projectionDistance:null};
   }
-  function distributionResult(stats,ideal,quasi=stats.frequencies,method="shots",gain=1) {
+  function distributionResult(stats,ideal,quasi=stats.frequencies,method="shots",gain=1,projectionInput=quasi) {
     const rawMass=sum(quasi);
     // Avoid a subtract-and-add round trip on an already valid estimate. Even a
     // tiny negative entry still needs projection; only the sum has roundoff slack.
     const valid=quasi.every(x=>x>=0)&&Math.abs(rawMass-1)<=8*quasi.length*Number.EPSILON*Math.max(1,gain);
-    const probabilities=method==="shots"?quasi:valid?quasi.map(prob):projectDistribution(quasi);
+    const probabilities=method==="shots"?quasi:valid?quasi.map(prob):projectDistribution(projectionInput);
     return {...stats,supported:true,reason:null,quasi,probabilities,tvd:tvd(probabilities,ideal),hellinger:hellingerFidelity(probabilities,ideal),
       rawHalfL1:halfL1(quasi,ideal,method!=="pec"||rawMass===1),rawMass,negativeMass:sum(quasi.map(x=>Math.max(0,-x))),
       projectionDistance:valid?0:Math.hypot(...quasi.map((x,i)=>x-probabilities[i]))};
@@ -505,8 +520,12 @@ const NoiseEngine = (() => {
       (sign<0?negativeCounts:positiveCounts)[bin]++;
     }
     const counts=positiveCounts.map((c,i)=>c+negativeCounts[i]);
-    const quasi=positiveCounts.map((c,i)=>gamma*(c-negativeCounts[i])/shots);
-    return {...distributionResult({shots,counts,frequencies:counts.map(x=>x/shots),exact:ideal},ideal,quasi,"pec"),
+    const signedCounts=positiveCounts.map((c,i)=>c-negativeCounts[i]),peak=Math.max(...signedCounts);
+    const quasi=signedCounts.map(c=>gamma*c/shots);
+    // Translate in integer counts before scaling: a unit gap must project
+    // to zero without erasing genuinely positive entries near the boundary.
+    const shifted=signedCounts.map(c=>(c-peak)/shots*gamma);
+    return {...distributionResult({shots,counts,frequencies:counts.map(x=>x/shots),exact:ideal},ideal,quasi,"pec",1,shifted),
       gamma,negativeSigns:sum(negativeCounts),positiveCounts,negativeCounts,plusCounts:positiveCounts,minusCounts:negativeCounts};
   }
   function noDistributionPec(reason,gamma=null) {

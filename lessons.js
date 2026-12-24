@@ -157,7 +157,7 @@ const Lessons = (() => {
     const score = flip?0:(sign?Math.sin(rad(phase)/2):Math.cos(rad(phase)/2))**2;
     const end = 4+errors.length;
     return {ops:[h(0),cx(0,1),...errors,cx(0,1),h(0)],at:end,
-      metric:metric("P(00); final value is the squared overlap with the target",p=>p[0]),
+      metric:metric("P(00) at this step (the final step gives the squared overlap with the target)",p=>p[0]),
       question:"How much of the disturbed state still overlaps the original Bell pair?",
       answer:"P(00) after inverse preparation is "+show(score)+". "+(flip?"The bit flip moves both branches outside the target subspace.":"The relative phase determines how much of the pair returns to 00."),
       stages:[stage(2,"Prepare the reference","H and CNOT produce equal, in-phase 00 and 11 branches."),
@@ -235,7 +235,7 @@ const Lessons = (() => {
     const xb=hamiltonian.endsWith("X"), sign=hamiltonian.startsWith("-")?-1:1;
     const ops=[ry(0,rad(theta)),...(xb?[h(0)]:[])];
     const best=xb?(sign<0?90:-90):(sign<0?0:180);
-    return {ops,at:ops.length,metric:metric(xb?"Signed readout; final value is expected energy":"Expected energy",p=>sign*(p[0]-p[1])),
+    return {ops,at:ops.length,metric:metric(xb?"Signed readout at this step (the final step gives the expected energy)":"Expected energy",p=>sign*(p[0]-p[1])),
       question:"Which rotation minimizes the energy of "+hamiltonian+"?",
       answer:"The energy is "+(sign<0?"-":"")+(xb?"sin(theta)":"cos(theta)")+". A trial angle of "+best+" degrees reaches -1.",
       stages:[stage(0,"Choose a trial state","Prepare a candidate ground state using one Y rotation."),
@@ -306,7 +306,7 @@ const Lessons = (() => {
   }, ({query,reference}) => {
     const q=massAngle(query),r=massAngle(reference),apart=Math.abs(Number(query)-Number(reference));
     const overlap=apart===10?0:Math.cos((q-r)/2)**2;
-    return {ops:[ry(0,q),ry(0,-r)],at:2,metric:metric("Kernel at the final step; return probability P(0) at this step",p=>p[0]),
+    return {ops:[ry(0,q),ry(0,-r)],at:2,metric:metric("P(0) at this step (the final step gives the kernel)",p=>p[0]),
       overlapMeaning:"For "+query+" kg and "+reference+" kg, the squared overlap is "+
         (apart===0?"1. The two rotations cancel, so every final measurement returns 0.":
          apart===10?"0. The two encoded states are orthogonal, so every final measurement returns 1.":

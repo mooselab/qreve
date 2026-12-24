@@ -318,7 +318,11 @@ const Foundation = (() => {
   // These boxes scroll sideways when the window is narrow. Each one says so while part of it is hidden.
   const SCROLL_BOXES=".fd-watch,.qm-equation,.vqe-gradient-math,.qi-math-scroll,.qc-math-scroll,.chart-scroll,.run-table,.dv-table,.ml-table,.ns-table,.sv-scroll,.sl-scroll,.practice-table,.qb-vector-row,.qi-table-scroll,.or-scroll,.op-scroll,.oc-table-scroll,.sp-outcome-chart,.cwb-gate-matrix,#history-rows";
   const updateHints=boxes=>{
-    const cut=boxes.map(box=>box.scrollWidth>box.clientWidth+1);
+    // The blank padding after the last table column is not hidden content.
+    const cut=boxes.map(box=>{
+      const last=box.querySelector("tr>:last-child"),blank=last?parseFloat(getComputedStyle(last).paddingRight):0;
+      return box.scrollWidth>box.clientWidth+Math.max(1,blank);
+    });
     boxes.forEach((box,i)=>box.classList.toggle("fd-scroll-hint",cut[i]));
   };
   const mathResize=typeof ResizeObserver==="undefined"?null:new ResizeObserver(entries=>{
@@ -625,7 +629,7 @@ const Foundation = (() => {
       matrixContext.textContent=inspectorSource==="palette"?
         "Palette preview. "+(parameterized(g.name)?"Changing this angle sets the next gate you drop; the circuit is unchanged.":"The circuit is unchanged.")+
         (/^c(x|r[xyz])$/i.test(g.name)?" This matrix has control q0 and target q1. The wire you drop the gate on becomes the target.":""):
-        "Circuit gate "+index+" on "+g.q.map(q=>"q"+q).join(", ")+". In Edit mode, changing its angle updates this gate and clears old shot results.";
+        "Circuit gate "+index+" on "+g.q.map(q=>"q"+q).join(", ")+"."+(parameterized(g.name)?" In Edit mode, changing its angle updates this gate and clears old shot results.":"");
       angleBox.hidden=!parameterized(g.name);
       for(const control of angleBox.querySelectorAll("input,button"))control.disabled=!editing;
       if(parameterized(g.name)){

@@ -48,11 +48,6 @@ const NoiseStudio=(()=>{
     let cfg=state.get(key),dirty=false,runId=0,compareBox=null,workbench;
     let checkpoint=null,lastRun=null;
     const primary=key==="noise-compare",mitigation=key==="zne"||key==="pec";
-    // T1 cannot excite the ground state. Reuse the ideal Z populations for display
-    // only when every gate preserves it, never by testing how small a tail is.
-    const staysGround=(program,noise)=>primary&&noise.kind==="t1"&&program.ops.every(({g,a})=>
-      ["z","s","t","rz","cz","cp","cx","ccx","swap"].includes(g)||
-      ((g==="rx"||g==="ry")&&Math.abs(a)<=8*Math.PI&&a%(2*Math.PI)===0));
     root.replaceChildren();const page=el("article",null,"noise-studio");page.dataset.noisePage=key;root.append(page);intro(page,key);
     const origin=el("div",null,"ns-origin"),originText=el("p"),reset=el("button","Use shared circuit and noise again");
     reset.type="button";origin.append(originText,reset);page.append(origin);
@@ -228,8 +223,7 @@ const NoiseStudio=(()=>{
         const noise=readNoise(),program={...cfg.program,ops:cfg.program.ops.slice(0,step)},data=NoiseEngine.evaluate(program,noise),q=Number(qubit.value);
         previewStatus.textContent="After gate "+step+" / "+cfg.program.ops.length+" · exact state, not sampled. Final execution below always runs the complete circuit.";
         const pair=el("div",null,"ns-pair"),iv=displayArrow(data.idealBloch[q],step),nv=displayArrow(data.bloch[q],step,iv);
-        const populations=staysGround(program,noise)?data.idealProbabilities:data.stateProbabilities;
-        for(const [name,v,ps] of [["Ideal",iv,data.idealProbabilities],["Configured noise",nv,populations]]){
+        for(const [name,v,ps] of [["Ideal",iv,data.idealProbabilities],["Configured noise",nv,data.stateProbabilities]]){
           const figure=el("figure"),host=el("div"),[x,y]=v;
           // Sum premeasurement populations directly: a rounded Z of 1 can hide a tiny P(1).
           const real=fmt(x/2),imag=fmt(Math.abs(y/2));
@@ -289,9 +283,7 @@ const NoiseStudio=(()=>{
         cfg=state.update(key,{noise,shots,wire,basis,scales,degree});provenance();
         await new Promise(r=>setTimeout(r,25));if(id!==runId||!root.contains(page))return;
         const report=NoiseEngine.runDistribution(cfg.program,noise,{shots,wire,basis,scales,degree,zne:mitigation,pec:key==="pec"});
-        const display=basis==="Z"&&staysGround(cfg.program,noise)
-          ?{...report,raw:{...report.raw,exact:report.idealProbabilities}}:report;
-        DistributionView.render(results,display,{includePec:key==="pec",renderZneExample:baseline?MitigationLesson.zneExample:null});
+        DistributionView.render(results,report,{includePec:key==="pec",renderZneExample:baseline?MitigationLesson.zneExample:null});
         lastRun=report;
         explainWeights(report);
         runStatus.textContent="Completed. "+plural(shots,"shot")+" per available method; "+report.totalShots+" total. Full-register counts, frequencies and TVD are shown below.";

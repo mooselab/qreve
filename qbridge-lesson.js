@@ -81,10 +81,19 @@ const QBridgeLesson=(()=>{
     sim.check(program.n,program.ops);
     if(!Number.isInteger(shots)||shots<1||shots>8192)throw Error("Use 1-8192 whole shots.");
     const probabilities=sim.probabilities(sim.evolve(program.n,program.ops)),counts=sim.sample(probabilities,shots);
-    // Only clean the display for exact quarter turns. A nearby rotation can encode a real, rare outcome.
+    // With free angles, a near-cancellation may be real. Confirm zeros using
+    // Pauli gates for exact half turns (equivalent up to a global phase).
     const exactTurns=program.ops.every(({g,a})=>a==null||a%(g==="cp"?Math.PI:Math.PI/2)===0);
-    const floor=exactTurns?sim.display.amplitudeRoundoff(program.ops.length)**2:0;
-    const displayProbabilities=probabilities.map(p=>p<=floor?0:p);
+    const floor=sim.display.amplitudeRoundoff(program.ops.length)**2;
+    let displayProbabilities=exactTurns?probabilities.map(p=>p<=floor?0:p):probabilities.slice();
+    if(!exactTurns&&probabilities.some(p=>p>0&&p<=floor)){
+      const ops=program.ops.flatMap(op=>{
+        if(!["rx","ry","rz"].includes(op.g)||op.a%Math.PI!==0)return [op];
+        return op.a%(2*Math.PI)===0?[]:[{g:op.g.slice(1),q:op.q}];
+      });
+      const check=sim.probabilities(sim.evolve(program.n,ops));
+      displayProbabilities=probabilities.map((p,i)=>p<=floor&&check[i]===0?0:p);
+    }
     return {n:program.n,shots,probabilities,displayProbabilities,counts,features:counts.map(c=>observation(c,shots))};
   }
   function graphLayout(g){

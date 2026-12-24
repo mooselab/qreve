@@ -105,7 +105,7 @@ const QMonDiagram=(()=>{
       if(e?.kind==="basis")explanation="Apply Uq dagger derived from the expected reference state. It maps that state to |0⟩; it does not prepare a replacement state. This changes the basis of the second read, which is not generally X.";
       const noise=QMonLesson.displayBound(reference,candidate,p.stop,e?.phase===8);
       detail.replaceChildren(el("h4",e?titles[e.phase]+" / "+(e.kind==="gate"?gateText(e):e.kind):"Before the first instruction"),el("p",explanation),
-        el("p","After this instruction, q"+p.wire+" ensemble Bloch vector = ("+state.bloch.map(x=>fmt(Math.abs(x)<=noise?0:x)).join(", ")+"); purity = "+QMonLesson.formatRetention(state.purity,noise)+"."),
+        el("p","After this instruction, q"+p.wire+" ensemble Bloch vector = ("+state.bloch.map(x=>fmt(Math.abs(x)<=noise?0:x)).join(", ")+"); "+("purity = "+QMonLesson.formatRetention(state.purity,noise)).replace("= ≈","≈ ")+"."),
         el("p",state.reads.map((v,i)=>"ec["+i+"]: "+(v===null?"not yet measured":"P(record = 1) = "+fmt(v<=noise**2?0:v))).join("; ")+". Reset does not erase these records."));
       if(e?.kind==="basis"){
         const m=p.basis.matrix,rows=[0,4].map(r=>[0,2].map(c=>QuantumMath.scalar(Ket.format.complex(m[r+c],m[r+c+1]))));

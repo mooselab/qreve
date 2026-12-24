@@ -177,8 +177,9 @@ const QMonLesson=(()=>{
   // A fidelity deficit is a probability, not a gate-amplitude error bound.
   function formatRetention(x,noise){
     if(x>=1)return "1";
-    if(1-x<=2*Number.EPSILON)return noise===0?"≈1":"1";
-    return fmt(x);
+    if(1-x<=2*Number.EPSILON&&noise!==0)return "1";
+    // Gate roundoff alone can leave this much below an exact 1, and a real loss this small looks the same.
+    return 1-x<=1e-13?"≈1":fmt(x);
   }
   // Display only: never round incoming probabilities before sampling or testing.
   function displayBound(reference,candidate,stop,tail=false){
@@ -366,7 +367,7 @@ const QMonLesson=(()=>{
         const show=i=>{
           const t=r.stages[i],noise=i===8?wholeBound:bound;
           stage.replaceChildren(el("h4",(i+1)+". "+t.title),el("p",t.explanation),
-            el("p","Monitored q"+r.plan.wire+" ensemble Bloch vector: ("+t.bloch.map(x=>settled(x,noise)).join(", ")+"); local purity = "+settled(t.purity,noise)+". This averages over measurement records, not a single collapsed shot."));
+            el("p","Monitored q"+r.plan.wire+" ensemble Bloch vector: ("+t.bloch.map(x=>settled(x,noise)).join(", ")+"); "+("local purity = "+settled(t.purity,noise)).replace("= ≈","≈ ")+". This averages over measurement records, not a single collapsed shot."));
           if(i===4){const m=r.plan.basis.matrix;stage.append(math(String.raw`U_q^\dagger=\begin{pmatrix}`+[0,4].map(row=>[0,2].map(col=>QuantumMath.toLatex(QuantumMath.scalar(K.format.complex(m[row+col],m[row+col+1])))).join(" & ")).join(String.raw`\\`)+String.raw`\end{pmatrix}`));}
           if(t.ops.length){const board=el("div",null,"qmon-replay-board board");board.setAttribute("aria-label",t.title);stage.append(board);CircuitEditor.mount({root:board,palette:null,n:r.plan.width,ops:t.ops,step:t.ops.length,edit:false,onStep:()=>{}});}
           else if(i===1||i===5){const dial=el("div",null,"qm-read-dial");dial.innerHTML='<svg viewBox="0 0 64 48" role="img" aria-label="Z measurement"><path d="M8 38a24 24 0 0 1 48 0M32 38l16-23" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="32" cy="38" r="3" fill="currentColor"/></svg>';stage.append(dial,el("p","Measure the original target q"+r.plan.wire+" in Z and store this read's bit."));}

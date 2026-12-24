@@ -20,6 +20,7 @@ const FidelityLesson=(()=>{
   // A cancelled amplitude can leave first-order residue in coherences, but
   // populations and the corresponding pure-state contributions are quadratic.
   function displayCheckpoint(r,beforeCount,selectedCount){
+    if(!r.exactTurns)return; // A free rotation can prepare an arbitrarily small amplitude.
     const {up,down}=r.channel;
     function clean(v,gates,...matrices){
       const eps=NoiseEngine.amplitudeRoundoff(gates);

@@ -37,9 +37,9 @@ const QecCodes = (() => {
     const block=(kind,title,text,gates)=>{const from=ops.length;ops.push(...gates);steps.push({from,to:ops.length,kind,title,text});};
     block("prepare","Prepare the input to protect","RY sets the amplitudes and RZ sets the relative phase of the input on q0. This preparation is not part of error correction. Every other wire starts at zero.",[rot("ry",t),rot("rz",f)]);
     if(combined){
-      block("encode","Outer code: protect against phase flips","CNOTs from q0 to q3 and q6 followed by H on those three wires encode the input as alpha|+++> + beta|---> on the three block leaders.",[cx(0,3),cx(0,6),h(0),h(3),h(6)]);
+      block("encode","Outer code: protect against phase flips","CNOTs from q0 to q3 and q6 followed by H on those three wires encode the input as α|+++⟩ + β|−−−⟩ on the three block leaders.",[cx(0,3),cx(0,6),h(0),h(3),h(6)]);
       block("encode","Inner codes: protect each leader against bit flips","Copy each leader's computational-basis label to two fresh wires with CNOTs. The blocks are q0 q1 q2, q3 q4 q5, q6 q7 q8. This is one encoded quantum state, not nine copies of the input.",[cx(0,1),cx(0,2),cx(3,4),cx(3,5),cx(6,7),cx(6,8)]);
-    }else block("encode","Encode one qubit across three data wires","The two CNOTs map alpha|0> + beta|1> to alpha|000> + beta|111>. Only q0, q1 and q2 store the encoded data. q3 and q4 are check qubits.",[cx(0,1),cx(0,2)]);
+    }else block("encode","Encode one qubit across three data wires","The two CNOTs map α|0⟩ + β|1⟩ to α|000⟩ + β|111⟩. Only q0, q1 and q2 store the encoded data. q3 and q4 are check qubits.",[cx(0,1),cx(0,2)]);
     const encoded=ops.length,selected=[...xs.map(q=>"X on q"+q),...zs.map(q=>"Z on q"+q)].join("; ")||"No injected errors";
     block("fault","Inject the selected errors",selected+". "+(combined?"X and Z on the same wire are equivalent to Y up to a global phase. ":"Only X faults are injected in this experiment. ")+"The recovery gates below are fixed: they are not chosen from this selector.",[...xs.map(q=>g("x",q)),...zs.map(q=>g("z",q))]);
     const faultEnd=ops.length;
@@ -48,7 +48,7 @@ const QecCodes = (() => {
       block("decode","Convert the remaining phase error into a bit flip","The three repaired leaders still carry the outer phase-repetition code. H on q0, q3 and q6 turns their +/− labels back into 0/1 labels. A Z in any one physical block has become an X on that block's leader.",[h(0),h(3),h(6)]);
       block("recover","Repair the phase error across the three blocks","Apply the same coherent majority rule to the leaders. q3 and q6 hold disagreements with q0; CCX corrects q0 when both disagree. q0 now holds the recovered input, while q1 through q8 may retain error information.",[cx(0,3),cx(0,6),ccx(3,6,0)]);
     }else{
-      block("check","Check whether q0 and q1 agree","Two CNOTs write q0 XOR q1 into q3. Both encoded branches give the same answer. Thus this check does not reveal alpha or beta.",[cx(0,3),cx(1,3)]);
+      block("check","Check whether q0 and q1 agree","Two CNOTs write q0 XOR q1 into q3. Both encoded branches give the same answer. Thus this check does not reveal α or β.",[cx(0,3),cx(1,3)]);
       block("check","Check whether q1 and q2 agree","Two more CNOTs write q1 XOR q2 into q4. Read q3 q4 from left to right. Under the single-X assumption, 10 identifies q0, 11 identifies q1, and 01 identifies q2.",[cx(1,4),cx(2,4)]);
       block("decode","Decode to the logical carrier q0","Undo the encoding CNOTs. An X originally on q1 or q2 moves into the discarded work wires; an X originally on q0 still flips the logical carrier.",[cx(0,2),cx(0,1)]);
       block("recover","Apply the majority decision to q0","After decoding, q0 still holds the first data label. Syndrome 10 means both other labels disagree with it, so flip q0; otherwise keep it. X on q4, CCX(q3,q4;q0), X on q4 implements that rule without measuring the data. q3 and q4 retain the error record.",[g("x",4),ccx(3,4,0),g("x",4)]);

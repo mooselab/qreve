@@ -132,10 +132,15 @@ const Classroom = (() => {
         if(by("probes").value==="all"&&c.n>4)throw Error("Choose the zero-register probe for circuits with more than four wires.");
         result=regress(ref,c,by("probes").value==="all");
         const r=result,first=r.firstZeroInputDivergence;
-        by("test-output").textContent=(r.distributionPass?"PASS":"FAIL")+" · Z-basis distribution: max total variation "+escText(r.displayMaxTV)+
-          "\n"+(r.statePass?"PASS":"FAIL")+" · Logical state: min fidelity "+escText(r.displayMinFidelity)+
+        const tv=escText(r.displayMaxTV),fidelity=escText(r.displayMinFidelity);
+        const shownTV=!r.distributionPass&&tv<=tol?r.maxTV:tv;
+        const shownFidelity=fidelity===1&&r.minFidelity<1&&(!r.statePass||!r.distributionPass)
+          ?"1 − "+(1-r.minFidelity):fidelity;
+        by("test-output").textContent=(r.distributionPass?"PASS":"FAIL")+" · Z-basis distribution: max total variation "+shownTV+
+          "\n"+(r.statePass?"PASS":"FAIL")+" · Logical state: min fidelity "+shownFidelity+
           "\n"+plural(r.probes,"test input")+", tolerance "+tol+". "+(first===null?"No divergent zero-input checkpoint.":"First differing zero-input prefix: "+first+"."+
-            (r.statePass?" The final states still agree: the two circuits differ only part of the way through.":""))+
+            (r.statePass&&r.distributionPass?" The final states still agree: the two circuits differ only part of the way through.":""))+
+          (r.statePass&&!r.distributionPass?" The states are close, but the readout probabilities differ. The fidelity loss is within tolerance; the total variation distance is not.":"")+
           " We compare the states after the same number of gates. If one circuit ends first, we use its final state for the remaining steps. Different steps can still lead to the same result.";
         by("debug-step").hidden=first===null;by("fixture").hidden=false;
       }catch(e){invalidate();by("test-output").textContent=e.message}

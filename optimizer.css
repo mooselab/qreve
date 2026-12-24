@@ -91,3 +91,4 @@
 }
 @media (min-width: 551px) { .opt-panel [data-opt-history] td:is(:nth-child(2), :nth-child(5)) { white-space: normal; } }
 .ml-training-panel [data-opt-history] thead th { white-space: normal; }
+.opt-panel .op-number { white-space: nowrap; }

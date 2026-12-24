@@ -42,8 +42,8 @@ const Optimization = (() => {
       reference:-Math.sqrt(1.25), referenceLabel:"Exact ground-state energy",
       parameters:["theta"], initial:[1.1], rate:0.55, iterations:24,
       description:"Choose the rotation that minimizes the mean energy. Neither measuring Z alone nor minimizing the probability of 1 solves this Hamiltonian.",
-      procedure:["Prepare RY(theta)|0>. Replay shows this trial state before measurement.",
-        "Use separate Z and X measurements: for X, append H before reading Z (a basis change: a rotation just before the readout). Add <Z> + 0.5<X>.",
+      procedure:["Prepare RY(theta)|0⟩. Replay shows this trial state before measurement.",
+        "Use separate Z and X measurements: for X, append H before reading Z (a basis change: a rotation just before the readout). Add ⟨Z⟩ + 0.5⟨X⟩.",
         "Descend the energy gradient. Compare against the lower eigenvalue, -sqrt(1.25)."]
     },
     qaoa:{
@@ -52,7 +52,7 @@ const Optimization = (() => {
       reference:1, referenceLabel:"Maximum cut on one edge",
       parameters:["gamma","beta"], initial:[0.42,0.18], rate:0.45, iterations:32,
       description:"Two wires assign the endpoints to sides of a cut. Optimize one cost layer and one mixer layer; the score is one only when the endpoints differ.",
-      procedure:["Prepare |++>. Encode C = (I - ZZ)/2 with CNOT, RZ(-gamma), CNOT (up to global phase).",
+      procedure:["Prepare |++⟩. Encode C = (I - ZZ)/2 with CNOT, RZ(-gamma), CNOT (up to global phase).",
         "Apply RX(2 beta) to each wire. Score the two outcomes with unequal bits.",
         "Ascend the expected-cut gradient. The value 1 is reachable, for example at gamma = pi/2 and beta = pi/8."]
     },
@@ -87,7 +87,7 @@ const Optimization = (() => {
     equation:"H = -0.75 ZZ - XX + 0.5 ZI + 0.25 IZ",
     reference:-2, referenceLabel:"Exact ground-state energy", parameters:["theta","phi"],
     initial:[1.1,0.35], rate:0.55, iterations:28,
-    description:"XX mixes |00> and |11>, while the fields favor |11>. No product state gives the lowest energy.",
+    description:"XX mixes |00⟩ and |11⟩, while the fields favor |11⟩. No product state gives the lowest energy.",
     procedure:["Prepare RY(theta) on q0, then CX(q0,q1). A final RY(phi) on q1 can also explore odd parity.",
       "Read both spins in Z for ZZ and the local fields. For XX, apply H to both spins before readout. Average the product of the selected signs.",
       "Even parity has eigenvalues -0.75 +/- sqrt(1 + 0.75^2); odd parity has +0.75 +/- sqrt(1 + 0.25^2). The lowest of all four is -2."]
@@ -244,7 +244,7 @@ const Optimization = (() => {
         const g=n===1 && layer%2===0?"rz":"ry", name=n===1?"theta"+layer:"theta"+layer+" q"+q, k=parameters.length;
         parameters.push(name);
         ops.push({g,q:[q],parameter:k});
-        annotations.push(note(layer,"Rotation",name,g==="ry"?"Trained RY on q"+q+": moves amplitude between |0> and |1>.":
+        annotations.push(note(layer,"Rotation",name,g==="ry"?"Trained RY on q"+q+": moves amplitude between |0⟩ and |1⟩.":
           "Trained RZ on q0: turns the relative phase, so the state can point away from the X-Z plane.",k));
       }
       for (let q=0; q+1<n; q++) {
@@ -415,7 +415,7 @@ const Optimization = (() => {
     ];
     if (config.example==="one-spin") return {n:1,ops,annotations};
     ops.push(gate("cx",0,1),rot("ry",p[1],1));
-    annotations.push(note(1,"Entangler","","Correlate the |00> and |11> amplitudes."),
+    annotations.push(note(1,"Entangler","","Correlate the |00⟩ and |11⟩ amplitudes."),
       note(1,"Local rotation","phi","Rotate q1 independently, allowing odd-parity amplitudes.",1));
     return {n:2,ops,annotations};
   }
@@ -428,7 +428,7 @@ const Optimization = (() => {
     },
     circuit:([gamma,beta])=>({n:2,ops:[gate("h",0),gate("h",1),gate("cx",0,1),rot("rz",-gamma,1),
       gate("cx",0,1),rot("rx",2*beta,0),rot("rx",2*beta,1)],annotations:[
-      note(0,"Preparation","","Prepare |+> on q0."),note(0,"Preparation","","Prepare |+> on q1."),
+      note(0,"Preparation","","Prepare |+⟩ on q0."),note(0,"Preparation","","Prepare |+⟩ on q1."),
       note(1,"Cost","","Compute edge parity."),note(1,"Cost","-gamma","Phase the odd-parity branch.",0,-1),
       note(1,"Cost","","Uncompute edge parity."),note(1,"Mixer","2 beta","Mix assignments on q0.",1,2),
       note(1,"Mixer","2 beta","Mix assignments on q1.",1,2)]}),

@@ -69,9 +69,9 @@ const SchmidtView=(()=>{
         if(!x.some(Boolean)||!y.some(Boolean))continue;
         terms.push(i===j?String.raw`\left|`+complex(...x)+String.raw`\right|^2`:"("+complex(...x)+")\\overline{("+complex(...y)+")}");
       }
-      const sum=terms.slice(0,4).join("\\\\&{}+")+(terms.length>4?String.raw`+\cdots`:"")||"0";
+      const sum=terms.slice(0,4).join("\\\\&{}+")+(terms.length>4?String.raw`+\cdots`:"");
       const entry="(\\rho_{q_"+s.wire+"})_{"+i+j+"}",value=complex(...s.rho[2*i+j]);
-      reduced.append(eq("\\begin{aligned}&"+entry+"\\\\&\\approx "+sum+"\\\\&\\approx "+value+"\\end{aligned}"));
+      reduced.append(eq("\\begin{aligned}&"+entry+"\\\\&\\approx "+(sum?sum+"\\\\&\\approx ":"")+value+"\\end{aligned}"));
     }
     reduced.append(el("p","Zero products are omitted. Long sums show the first four nonzero terms; every column is included in the computed result."),
       eq("\\rho_{q_"+s.wire+"}\\approx"+matrixTex([s.rho.slice(0,2),s.rho.slice(2)].map(row=>row.map(z=>complex(...z))))),

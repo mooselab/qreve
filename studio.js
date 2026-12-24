@@ -179,7 +179,7 @@ function selectLesson(l){
       OptimizationPanel.render($("optimizer-panel"),l.optimizer,(params,round,config)=>{
         const c=Optimization.circuit(l.optimizer,params,config),spec=Optimization.spec(l.optimizer,config);
         selectLesson({...c,key:l.key,module:l.module,title:spec.title+" · iteration "+round,parentLab:l,
-          stages:[{step:c.ops.length,title:"Inspect the prepared state",text:spec.procedure[0]+" Parameters: "+params.map(x=>+x.toFixed(5)).join(", ")}]});
+          stages:[{step:c.ops.length,title:"Inspect the prepared state",text:spec.procedure[0]+" Parameters: "+params.map(OptimizationPanel.formatParameter).join(", ")}]});
         go(c.ops.length);$("back-to-trace").focus();$("back-to-trace").scrollIntoView({block:"center"});
       },spec=>{
         elText("subtitle","Hybrid optimization   /   "+spec.objective);

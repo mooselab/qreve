@@ -826,7 +826,7 @@ function render(root,key,onInspect,onContext){
     const plot=el("div",undefined,"op-plot");plot.dataset.scoreChart="";
     const legend=el("div",undefined,"op-legend");legend.append(el("span",spec.objective,"op-key"),el("span",spec.referenceLabel+": "+(key==="qaoa"?spec.reference:fmt(spec.reference)),"op-refkey"));
     trace.append(status,plot,legend);
-    const history=section("Iteration history"),scroll=el("div",undefined,"op-scroll"),hist=el("table");hist.dataset.optHistory="";
+    const history=section("Iteration history"),scroll=el("div",undefined,"op-scroll op-history-scroll"),hist=el("table");hist.dataset.optHistory="";
     scroll.tabIndex=0;scroll.setAttribute("role","region");scroll.setAttribute("aria-label","Iteration history");
     const head=el("thead"),hr=el("tr");["Round","Parameters","Objective","Gap","Gradient here","Accepted rate","Replay"].forEach(x=>cell(hr,"th",x,"col"));
     head.append(hr);const body=el("tbody");hist.append(head,body);scroll.append(hist);
@@ -961,8 +961,10 @@ function render(root,key,onInspect,onContext){
         const tr=el("tr");tr.setAttribute("aria-current",s.iteration===selected?"step":"false");
         const selector=button(String(s.iteration),()=>chooseRound(s.iteration));selector.setAttribute("aria-label","View iteration "+s.iteration);
         cell(tr,"th",selector,"row");
-        cell(tr,"td",s.params.map(fmt).join(", ")).dataset.params=JSON.stringify(s.params);
-        for(const v of [fmt(s.value),gapText(s.value),s.gradient.map(fmt).join(", "),s.iteration?fmt(s.stepSize):"—"])cell(tr,"td",v);
+        // A list may wrap between two numbers, never inside one such as -1.260e-5.
+        const list=values=>{const box=el("span");values.forEach((v,i)=>{if(i)box.append(", ");box.append(el("span",fmt(v),"op-number"));});return box;};
+        cell(tr,"td",list(s.params)).dataset.params=JSON.stringify(s.params);
+        for(const v of [fmt(s.value),gapText(s.value),list(s.gradient),s.iteration?fmt(s.stepSize):"—"])cell(tr,"td",v);
         const inspect=button("Inspect circuit",()=>{chooseRound(s.iteration);binding.inspect?.(s.params.slice(),s.iteration,{...config})});
         inspect.setAttribute("aria-label","Inspect circuit at iteration "+s.iteration);cell(tr,"td",inspect);return tr;
       }));
@@ -990,6 +992,6 @@ function render(root,key,onInspect,onContext){
   }
   mountExperiment();
 }
-  return {render,snapshot:root=>mounted.get(root)?.evidence,program:root=>mounted.get(root)?.program};
+  return {render,formatParameter:fmt,snapshot:root=>mounted.get(root)?.evidence,program:root=>mounted.get(root)?.program};
 })();
 if (typeof module !== "undefined") module.exports = OptimizationPanel;
