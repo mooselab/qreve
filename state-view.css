@@ -17,6 +17,7 @@
   overflow-wrap: anywhere;
   font: 500 1.12rem/1.5 var(--serif);
 }
+.sv-number { white-space: nowrap; }
 .sv-note {
   margin: .55em 0;
   max-width: 90ch;

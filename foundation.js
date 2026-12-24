@@ -318,11 +318,9 @@ const Foundation = (() => {
   // These boxes scroll sideways when the window is narrow. Each one says so while part of it is hidden.
   const SCROLL_BOXES=".fd-watch,.qm-equation,.vqe-gradient-math,.qi-math-scroll,.qc-math-scroll,.chart-scroll,.run-table,.dv-table,.ml-table,.ns-table,.sv-scroll,.sl-scroll,.practice-table,.qb-vector-row,.qi-table-scroll,.or-scroll,.op-scroll,.oc-table-scroll,.sp-outcome-chart,.cwb-gate-matrix,#history-rows";
   const updateHints=boxes=>{
-    // The blank padding after the last table column is not hidden content.
-    const cut=boxes.map(box=>{
-      const last=box.querySelector("tr>:last-child"),blank=last?parseFloat(getComputedStyle(last).paddingRight):0;
-      return box.scrollWidth>box.clientWidth+Math.max(1,blank);
-    });
+    // The blank padding at the right end of the box or of its last table column is not hidden content.
+    const blank=node=>node?parseFloat(getComputedStyle(node).paddingRight):0;
+    const cut=boxes.map(box=>box.scrollWidth>box.clientWidth+Math.max(1,blank(box)+blank(box.querySelector("tr>:last-child"))));
     boxes.forEach((box,i)=>box.classList.toggle("fd-scroll-hint",cut[i]));
   };
   const mathResize=typeof ResizeObserver==="undefined"?null:new ResizeObserver(entries=>{

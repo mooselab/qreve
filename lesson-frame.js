@@ -558,7 +558,8 @@ const LessonFrame = (() => {
     // A circuit opened with "Inspect circuit" does not have the controls of its training page.
     if (lesson.parentLab) return {...frame,
       do:"Step through the gates to see how this iteration's angles build the state, then run shots. “Return to iteration history” takes you back to training.",
-      watch:"The angle on each gate, the probabilities after the last gate, and the counts from your shots."};
+      watch:"The angle on each gate, the probabilities after the last gate, and the counts from your shots.",
+      next:"Switch to Edit, choose RY and set Radians. Place the gate at the end of q0 and run again."};
     if (key === "overlap-kernel" && lesson.overlapMeaning) return {...frame, means:lesson.overlapMeaning};
     // Use the built circuit, not the unsubmitted values in the designer.
     if (Object.hasOwn(builtActions,key) && lesson.design?.fields) {

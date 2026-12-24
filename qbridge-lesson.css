@@ -1,7 +1,7 @@
 .qb-lesson {min-width:0;--qb-blue:#174998;--qb-red:#ac263e}
 .qb-lesson .qb-section p {max-width:80ch;line-height:1.6}
 .qb-lesson .qb-caution {padding:.8rem 1rem;border-left:3px solid var(--qb-red);background:#fff2f5;color:#17314e}
-.qb-lesson .qm-math {display:block;overflow:auto;max-width:100%}
+.qb-lesson .qb-section>.qm-math {display:block;overflow:auto;max-width:100%}
 .qb-lesson a {display:inline-block;color:var(--qb-blue);text-decoration:underline;text-underline-offset:.18em;margin:.6rem 0;font-weight:650;overflow-wrap:anywhere}
 .qb-feature-family {min-width:0;margin-top:1.5rem;padding-top:1.2rem;border-top:3px solid var(--qb-blue)}
 .qb-graph-family {border-top-color:var(--qb-red)}

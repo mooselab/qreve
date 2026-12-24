@@ -344,6 +344,7 @@ dialog::backdrop { background: rgb(10 26 54 / 59%); }
   .rail-end { flex-wrap: wrap; gap: .2rem; align-items: center; margin-left: auto; }
   .rail .journal-link { margin: 0; }
   .top { min-height: 2.9rem; }
+  .board-head, .card-head { flex-wrap: wrap; }
 }
 @media (max-width: 640px) {
   :root { --gutter: clamp(.8rem, 4vw, 1.25rem); }

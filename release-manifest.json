@@ -42,8 +42,8 @@
       "bytes": 1509
     },
     "classroom.js": {
-      "sha256": "2271fb92b163929865c3c195c48d77e1894f50e4292a7cfb1c63d672619be128",
-      "bytes": 14639
+      "sha256": "cf436b348f10ed7e0c3c37460c39572d4ce26a06f591305d913a150175892da9",
+      "bytes": 14811
     },
     "curriculum.css": {
       "sha256": "5b9cd97a68d3bd3b6a35eb1e7004212f3ef28d8b25863fc791d190c4e7eb3e26",
@@ -58,8 +58,8 @@
       "bytes": 16991
     },
     "downloads/moose-quantum-local.zip": {
-      "sha256": "3a76e7ea506f310c30d6c46422f5145a9d36473ae3aa62d23bdb6e2c33322c21",
-      "bytes": 1614177
+      "sha256": "5e2c29f0d069d3fc0ec78e4e9299208a12d51c08a5098d7f9d88ef91d57a6fc6",
+      "bytes": 1615947
     },
     "editor.css": {
       "sha256": "5508a43205c8345d141af42c041ea6a5007b9244edc080c6314cdf67a85986df",
@@ -98,8 +98,8 @@
       "bytes": 14750
     },
     "foundation.js": {
-      "sha256": "5490f5d6a83cb801cb4425a4d8a94db3621ee43d903e8740acad8f23924791f1",
-      "bytes": 90088
+      "sha256": "773afcdc10e29fb519ecb3be9c7ff6246f8dc4d4a6d65560bf12a98347a50a05",
+      "bytes": 90105
     },
     "getting-started.css": {
       "sha256": "3993459f18e9de220c83081bf8b909cf64b396c55ba540e8011a5f70e6205a49",
@@ -130,8 +130,8 @@
       "bytes": 4903
     },
     "lesson-frame.js": {
-      "sha256": "6758a065df44e8586236391abdabb09b76e00b4f3c7d2b32d299c6f730b016e3",
-      "bytes": 66896
+      "sha256": "87965117f3f7a018e9d7c9018fb209703e6d9d2784e2b22f0b27ffdb7401c662",
+      "bytes": 67000
     },
     "lessons.js": {
       "sha256": "e362dbed5d22fee370f3488e8b974eb4dedcd6505b77449ea7d3e2bfe9e9f5d6",
@@ -246,8 +246,8 @@
       "bytes": 20148
     },
     "optimizer.css": {
-      "sha256": "73487873526090af7219c3da3b9b0796a9a2a9ed2c2341acce9d604336aababb",
-      "bytes": 4649
+      "sha256": "e055c713ca9601055d89053850b9dea7d2ecf4ec73068a1337469086eaa540be",
+      "bytes": 4939
     },
     "purity-lesson.js": {
       "sha256": "31e6e66459dd20bef8963fc49b8c450f5371e01c121ff3cffe8879dc3d4b88c1",
@@ -270,8 +270,8 @@
       "bytes": 19382
     },
     "qbridge-lesson.css": {
-      "sha256": "926c8b15ad87c873d87f65c9b2c649f83272fcb53e6e2c21e150e54146f6eb58",
-      "bytes": 5889
+      "sha256": "cf6a5ccc34229476846767728595f00bc241df06930100685bb069339228b399",
+      "bytes": 5901
     },
     "qbridge-lesson.js": {
       "sha256": "d29c1ded0088f4aadef4f6171beeaecbfdeb2c768c3bdedf28a73e370a542df2",
@@ -370,12 +370,12 @@
       "bytes": 25370
     },
     "state-view.css": {
-      "sha256": "af56f8b37c46f2e27cc38f4e7de6e48e8e9178ca968142921d0c6ac14ffe5cc5",
-      "bytes": 3356
+      "sha256": "0b7b7f49a4bbeef64a73e385e74710a48785a46d5f94291067b9c3515a0f718f",
+      "bytes": 3392
     },
     "state-view.js": {
-      "sha256": "e780afbbf2979fe7a5066da539dfe550afe423676206971471bd578576be0b62",
-      "bytes": 15986
+      "sha256": "10cbece5d9219703bf2a3553808132ac81728e361ec7009cb4a168d14e7d8107",
+      "bytes": 16150
     },
     "studio.css": {
       "sha256": "c3eb888c99a3e9527d7cf078ea13821e86ab401de2669c7297de1a3de628393e",
@@ -390,8 +390,8 @@
       "bytes": 11587
     },
     "tricolor.css": {
-      "sha256": "1fbde19166093c62746ca3723c6331e926b5ac38dd40f7da2ae8c99dc69c65d3",
-      "bytes": 18761
+      "sha256": "b4a5ccc4120cb528c504e9d0b3a0a6601b8ae8b6d9a2d7168afbe71b17f4931e",
+      "bytes": 18808
     },
     "vqe-energy-guide.js": {
       "sha256": "872651e53d2101e97d9c9eba99658c783a6737d57514d4a42c8f120a305892d7",

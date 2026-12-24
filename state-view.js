@@ -194,8 +194,10 @@ const StateView = (() => {
         distribution[bin]+=p; if (observed) observed[bin]+=counts[i];
       }
       title.textContent="Logical statevector · step "+step;
-      summary.textContent=support.length<=6 ? expression(v,n,support,tiny>0) :
+      const line=support.length<=6 ? expression(v,n,support,tiny>0) :
         support.length+" of "+rows.length+" basis amplitudes above 10⁻¹²";
+      // Keep a number such as 2.5973e-6 on one line.
+      summary.replaceChildren(...line.split(/(\d[\d.]*e-\d+)/).map((part,i)=>i%2?node("span","sv-number",part):part));
       note.textContent=entanglement(input.v,n);
       order.hidden=n===1;
       order.textContent="Read each displayed bitstring from left to right: "+range(n).map(q=>"q"+q).join(", ")+". The first bit belongs to the top circuit wire. Internal Qiskit indexing is converted for display; the circuit has not been reversed.";

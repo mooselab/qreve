@@ -40,6 +40,9 @@
   display: flex; flex-wrap: wrap; gap: .55rem 1rem; align-items: end; margin-top: .7rem;
 }
 .opt-panel .op-fields label { display: grid; gap: .2rem; min-width: 0; font-size: .82rem; font-weight: 600; }
+/* In a grid, "Start θ₁ (rad)" would take three lines: the formula is a grid item of its own. */
+.opt-panel:not(.ml-training-panel) .op-fields label:has(> .qm-math) { display: block; }
+.opt-panel:not(.ml-training-panel) .op-fields .qm-math ~ input { display: block; margin-top: .2rem; }
 .opt-panel input, .opt-panel button {
   border: 1px solid #a7b8aa;
   border-radius: 5px;

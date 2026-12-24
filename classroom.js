@@ -134,8 +134,10 @@ const Classroom = (() => {
         const r=result,first=r.firstZeroInputDivergence;
         const tv=escText(r.displayMaxTV),fidelity=escText(r.displayMinFidelity);
         const shownTV=!r.distributionPass&&tv<=tol?r.maxTV:tv;
-        const shownFidelity=fidelity===1&&r.minFidelity<1&&(!r.statePass||!r.distributionPass)
-          ?"1 − "+(1-r.minFidelity):fidelity;
+        // Three digits, unless rounding would cross the tolerance and contradict PASS or FAIL.
+        const loss=1-r.minFidelity,short=+loss.toPrecision(3);
+        const shownFidelity=fidelity===1&&loss>0&&(!r.statePass||!r.distributionPass)
+          ?"1 − "+((short<=tol)===r.statePass?short:loss):fidelity;
         by("test-output").textContent=(r.distributionPass?"PASS":"FAIL")+" · Z-basis distribution: max total variation "+shownTV+
           "\n"+(r.statePass?"PASS":"FAIL")+" · Logical state: min fidelity "+shownFidelity+
           "\n"+plural(r.probes,"test input")+", tolerance "+tol+". "+(first===null?"No divergent zero-input checkpoint.":"First differing zero-input prefix: "+first+"."+
