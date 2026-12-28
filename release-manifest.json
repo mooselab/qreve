@@ -58,8 +58,8 @@
       "bytes": 16991
     },
     "downloads/moose-quantum-local.zip": {
-      "sha256": "5e2c29f0d069d3fc0ec78e4e9299208a12d51c08a5098d7f9d88ef91d57a6fc6",
-      "bytes": 1615947
+      "sha256": "b4b870661618e1a8da6d823460f0e3303c9d9fdb957e4f9a6fd3894a12353776",
+      "bytes": 1617208
     },
     "editor.css": {
       "sha256": "5508a43205c8345d141af42c041ea6a5007b9244edc080c6314cdf67a85986df",
@@ -70,8 +70,8 @@
       "bytes": 34587
     },
     "engine.js": {
-      "sha256": "8cbd924d85533c2f90fe8cc25d78023473c185d8ff130a44dda264a1e7983559",
-      "bytes": 18558
+      "sha256": "bf12acd7e25cd2a9074253db14e421a1657056d7355b3158b3b37b499aa8b4f4",
+      "bytes": 19000
     },
     "experiment-design.css": {
       "sha256": "a0e3e00f1816d2ecb6160c24b2c6d9ee5e8156d04be2cff20cf09440bd9f492c",
@@ -190,8 +190,8 @@
       "bytes": 12155
     },
     "noise-engine.js": {
-      "sha256": "6805a7653926fd07ea026cecc72c0972ae5242a45b17eee1769397454ad41467",
-      "bytes": 33281
+      "sha256": "38d1e84c0b8b74b03de1bbc565c80b404d768b9c0ce7b88f7dd9513e3b64ac87",
+      "bytes": 33463
     },
     "noise-explorer.js": {
       "sha256": "25258f23af100b34426d4f440f349717e4eb2e6eeff9c3c0dbc0053f500a9593",
@@ -202,8 +202,8 @@
       "bytes": 6449
     },
     "noise-studio.js": {
-      "sha256": "8b589a060275f62c13a60855d0a60af8bb46ff8f2598c97188f16d20f3d66e45",
-      "bytes": 33752
+      "sha256": "c6a19fc5ef0ce8134cd8b528a7ab33a16655534ece0a5734e1a31412b720e293",
+      "bytes": 33739
     },
     "noise-workspace.js": {
       "sha256": "279360f0c0089b5274de94d3b7e0aad479d2ccc3fc878e7bd1b8dea0af9b838f",
@@ -222,8 +222,8 @@
       "bytes": 17422
     },
     "optimization.js": {
-      "sha256": "1f015216eb53b96f50b3c1490f7bd9459a6f35f92fb5e6debb124c420db577c0",
-      "bytes": 40183
+      "sha256": "89b1b11c35f7816c30d04a8d1bf3e4a8d84dd8c68e054fc45a0d0a67e3b9b1a6",
+      "bytes": 40905
     },
     "optimizer-circuit.css": {
       "sha256": "5c265ca440df30c84d3fedc02259bd56b35c5a2bd6051ea3652e8a01c17506e8",

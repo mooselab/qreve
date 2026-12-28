@@ -274,7 +274,9 @@ const NoiseEngine = (() => {
     const events=readout?readoutWires:gates.reduce((z,g)=>z+g.q.length,0);
     const loss=(kind==="phase" || readout)?2*p:p;
     if (events && loss>=1) return {reason:"At this strength the channel is singular: it wipes out part of the state completely, so it has no inverse."};
-    const gamma=events?Math.exp(events*(Math.log1p(depolar?loss/2:0)-Math.log1p(-loss))):1;
+    const computedGamma=events?Math.exp(events*(Math.log1p(depolar?loss/2:0)-Math.log1p(-loss))):1;
+    // The log/exp round trip can miss the inclusive limit by a few ulps.
+    const gamma=Math.abs(computedGamma-maxGamma)<=4*Number.EPSILON*maxGamma?maxGamma:computedGamma;
     if (!Number.isFinite(gamma) || gamma>maxGamma)
       return {reason:"The sampling overhead Γ is above the browser limit of "+maxGamma+".",gamma:Number.isFinite(gamma)?gamma:null};
     // With depolarizing attenuation L=1-p, inverse weights are (1+3/L)/4

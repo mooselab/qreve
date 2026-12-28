@@ -205,6 +205,12 @@ const Ket = (() => {
       ops.push(op);
     }catch(e){e.message+=semi(at);throw e}
     if(!qr)throw Error("Declare a quantum register, such as qreg q[2].");
+    // Only the last write to each classical bit counts toward duplicate outputs.
+    const destination=new Map();
+    for(const [j,i] of bits){
+      if(destination.has(i))throw Error("This site reads only one bit per qubit, but "+cr+"["+destination.get(i)+"] and "+cr+"["+j+"] both hold the final result of "+qr+"["+i+"]. Keep one destination for this qubit and copy the result after readout if needed.");
+      destination.set(i,j);
+    }
     check(n,ops);const out={n,ops};
     // Shots always sample every wire. A file that measures only some wires opens with those
     // Keep engine indices unchanged; the UI presents wires from q0 upward.

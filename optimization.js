@@ -470,10 +470,15 @@ const Optimization = (() => {
     });
   }
   const accuracy = rows => rows.filter(r=>r.predicted===r.label).length/rows.length;
-  function classifierMetrics(trainScores,validScores,data,angles) {
+  function classifierMetrics(trainScores,validScores,data,angles,reflected) {
     const mse=rows=>{
-      const errors=rows.map(r=>(r.score-r.label)**2);
-      return (angles?errors.reduce((a,b)=>a+b,0):kernelSum(errors))/rows.length;
+      const errors=rows.map(r=>{
+        // For a heavy parcel the residual magnitude is P(0). Evaluate it as
+        // P(1; pi-x, -wy, wx) so mirrored samples cancel in central differences.
+        if(reflected?.has(r.z))return probs(model([-angles[0],angles[1]],reflected.get(r.z)))[1]**2;
+        return (r.score-r.label)**2;
+      });
+      return kernelSum(errors)/rows.length;
     };
     const rows=predictions(data?.train||training,trainScores,angles), held=predictions(data?.held||validation,validScores,angles);
     return {value:mse(rows),accuracy:accuracy(rows),predictions:rows,validationLoss:mse(held),
@@ -614,7 +619,17 @@ const Optimization = (() => {
     }
     if (key==="classifier") {
       const score=(rows,p)=>rows.map(({x})=>probs(model(p,x))[1]);
-      return p=>classifierMetrics(score(config.data?.train||training,p),score(config.data?.held||validation,p),config.data,p);
+      const train=config.data?.train||training,held=config.data?.held||validation;
+      const reflected=new Map();
+      if(!config.data||config.data.domain==="parcel-mass-kg"){
+        for(const {z,label} of train.concat(held)){
+          if(!label)continue;
+          // Reflect in decimal kg before encoding, e.g. 10 - 9.9 is exactly 0.1.
+          const {units,places}=decimalUnits([10,z]);
+          reflected.set(z,parcelMassToAngle(Number((units[0]-units[1])+"e-"+places)));
+        }
+      }
+      return p=>classifierMetrics(score(train,p),score(held,p),config.data,p,reflected);
     }
     throw Error("Unknown circuit objective.");
   }

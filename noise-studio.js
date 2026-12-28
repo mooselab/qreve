@@ -165,7 +165,8 @@ const NoiseStudio=(()=>{
     loadExample.onclick=()=>{state.update(key,{program:{n:2,ops:[{g:"h",q:[0]},{g:"cx",q:[0,1]}]},noise:{...cfg.noise,kind:"depolar",p:.06},basis:"Z",wire:0});render(root,key,service);};
     jumps.after(starter);
     function wireOptions(){
-      const q=Number(qubit.value)||cfg.wire;qubit.replaceChildren(...Array.from({length:cfg.program.n},(_,i)=>new Option("q"+i,i)));qubit.value=Math.min(q,cfg.program.n-1);
+      qubit.replaceChildren(...Array.from({length:cfg.program.n},(_,i)=>new Option("q"+i,i)));
+      qubit.value=Math.min(cfg.wire,cfg.program.n-1);
     }
     function invalidate(){++runId;lastRun=null;run.disabled=dirty;results.replaceChildren();pecExample?.replaceChildren();runStatus.textContent="Settings changed. Run again to collect new results.";if(compareBox){SimulatorPanel.close(compareBox);compareBox.remove();compareBox=null;}}
     function commit(change){cfg=state.update(key,change);provenance();invalidate();explainWeights();}
@@ -261,7 +262,7 @@ const NoiseStudio=(()=>{
       }catch(e){previewStatus.textContent=e.message;}
     }
     workbench=CircuitWorkbench.mount(builder,{title:primary?"Shared circuit":"This lesson's circuit",program:cfg.program,maxQubits:5,maxOps:128,onChange:p=>{
-      commit({program:p,wire:Math.min(cfg.wire,p.n-1)});wireOptions();showState();
+      commit({program:p,wire:Math.min(Number(qubit.value),p.n-1)});wireOptions();showState();
     },onStep:()=>showState()});wireOptions();showState();qubit.onchange=showState;
     form.oninput=()=>{
       explain();invalidate();
